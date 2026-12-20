@@ -23,7 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BlockedDomainEntity::class,
         ShieldScheduleEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class CommitmentDatabase : RoomDatabase() {
@@ -179,6 +179,18 @@ abstract class CommitmentDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `recurring_expenses` ADD COLUMN `billingCycleDays` INTEGER NOT NULL DEFAULT 30")
+                db.execSQL("ALTER TABLE `recurring_expenses` ADD COLUMN `startDateIso` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `recurring_expenses` ADD COLUMN `nextRenewalDateIso` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `recurring_expenses` ADD COLUMN `notify7DaysBefore` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `recurring_expenses` ADD COLUMN `notify3DaysBefore` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `recurring_expenses` ADD COLUMN `lastNotified7dRenewalIso` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `recurring_expenses` ADD COLUMN `lastNotified3dRenewalIso` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
     }
 }

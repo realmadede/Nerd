@@ -287,25 +287,8 @@ class MainViewModel @Inject constructor(
 
     private fun reconcileDueRecurringExpenses() {
         viewModelScope.launch(Dispatchers.IO) {
-            val today = LocalDate.now()
-            val monthIso = today.toString().substring(0, 7)
-            val recurring = expenseDao.getRecurringExpensesSnapshot()
-            recurring.forEach { rec ->
-                if (today.dayOfMonth >= rec.dayOfMonth && rec.lastLoggedMonthIso != monthIso) {
-                    expenseDao.insertExpense(
-                        ExpenseEntity(
-                            title = rec.title,
-                            amountMinorUnits = rec.amountMinorUnits,
-                            currencyCode = rec.currencyCode,
-                            category = rec.category,
-                            note = "Auto-logged recurring bill",
-                            timestampEpochMs = System.currentTimeMillis(),
-                            localDateIso = today.toString()
-                        )
-                    )
-                    expenseDao.upsertRecurringExpense(rec.copy(lastLoggedMonthIso = monthIso))
-                }
-            }
+            org.commitmentblocker.expenses.SubscriptionNotifier.scheduleDailyCheck(appContext)
+            org.commitmentblocker.expenses.SubscriptionNotifier.checkAllAndNotify(appContext, expenseDao)
         }
     }
 
@@ -660,18 +643,41 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun addRecurringExpense(title: String, rawAmount: String, currency: SupportedCurrency, category: String, dayOfMonth: Int) {
+    fun upsertSubscription(
+        existingId: Long,
+        title: String,
+        rawAmount: String,
+        currency: SupportedCurrency,
+        category: String,
+        billingCycleDays: Int,
+        startDateIso: String,
+        notify7DaysBefore: Boolean,
+        notify3DaysBefore: Boolean
+    ) {
         val cleaned = title.trim()
         val minorUnits = currency.parseToMinorUnits(rawAmount) ?: return
         if (cleaned.isEmpty()) return
+        val today = LocalDate.now()
+        val parsedStart = runCatching { LocalDate.parse(startDateIso) }.getOrDefault(today)
+        val nextRenewal = org.commitmentblocker.expenses.SubscriptionReminderMath.computeNextRenewalDate(
+            startDate = parsedStart,
+            cycleDays = billingCycleDays,
+            today = today
+        )
         viewModelScope.launch(Dispatchers.IO) {
             expenseDao.upsertRecurringExpense(
                 RecurringExpenseEntity(
+                    id = existingId,
                     title = cleaned,
                     amountMinorUnits = minorUnits,
                     currencyCode = currency.code,
                     category = category,
-                    dayOfMonth = dayOfMonth.coerceIn(1, 28)
+                    dayOfMonth = parsedStart.dayOfMonth.coerceIn(1, 28),
+                    billingCycleDays = billingCycleDays,
+                    startDateIso = parsedStart.toString(),
+                    nextRenewalDateIso = nextRenewal.toString(),
+                    notify7DaysBefore = notify7DaysBefore,
+                    notify3DaysBefore = notify3DaysBefore
                 )
             )
             reconcileDueRecurringExpenses()

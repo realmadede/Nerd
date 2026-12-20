@@ -44,11 +44,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import org.commitmentblocker.expenses.BillingCycle
 import org.commitmentblocker.expenses.ExpenseCategories
 import org.commitmentblocker.expenses.NerdPdfExporter
 import org.commitmentblocker.expenses.PdfExportResult
 import org.commitmentblocker.expenses.PdfVerificationResult
 import org.commitmentblocker.expenses.PdfVerificationStatus
+import org.commitmentblocker.expenses.SubscriptionReminderMath
 import org.commitmentblocker.expenses.SupportedCurrency
 import org.commitmentblocker.persistence.ExpenseBudgetEntity
 import org.commitmentblocker.persistence.ExpenseEntity
@@ -72,6 +74,8 @@ import org.commitmentblocker.ui.components.SpendTrajectoryGlassChart
 import org.commitmentblocker.ui.theme.NerdPalette
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.abs
 
@@ -91,7 +95,17 @@ fun ExpensesScreen(
     onAddIncome: (title: String, rawAmount: String, currency: SupportedCurrency) -> Unit,
     onDeleteIncome: (Long) -> Unit,
     onSetMonthlyBudget: (rawLimit: String, currency: SupportedCurrency) -> Unit,
-    onAddRecurringExpense: (title: String, rawAmount: String, currency: SupportedCurrency, category: String, dayOfMonth: Int) -> Unit,
+    onSaveSubscription: (
+        existingId: Long,
+        title: String,
+        rawAmount: String,
+        currency: SupportedCurrency,
+        category: String,
+        billingCycleDays: Int,
+        startDateIso: String,
+        notify7DaysBefore: Boolean,
+        notify3DaysBefore: Boolean
+    ) -> Unit,
     onDeleteRecurringExpense: (Long) -> Unit,
     onExportPdf: (monthIso: String) -> Unit,
     onClearPdfExportResult: () -> Unit,
@@ -102,7 +116,8 @@ fun ExpensesScreen(
     var editingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
     var showIncomeDialog by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
-    var showRecurringDialog by remember { mutableStateOf(false) }
+    var showSubscriptionDialog by remember { mutableStateOf(false) }
+    var editingSubscription by remember { mutableStateOf<RecurringExpenseEntity?>(null) }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
     var periodMenuExpanded by remember { mutableStateOf(false) }
     var pendingDeleteExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
@@ -283,7 +298,7 @@ fun ExpensesScreen(
             ) {
                 GlassOutlinedPillButton(text = "Budget", onClick = { showBudgetDialog = true })
                 GlassOutlinedPillButton(text = "Income", onClick = { showIncomeDialog = true })
-                GlassOutlinedPillButton(text = "Recurring", onClick = { showRecurringDialog = true })
+                GlassOutlinedPillButton(text = "Subscriptions", onClick = { showSubscriptionDialog = true })
                 GlassOutlinedPillButton(text = "Export PDF", onClick = { onExportPdf(exportMonthIso) })
                 GlassOutlinedPillButton(text = "Verify PDF", onClick = onVerifyPdf)
             }
@@ -418,29 +433,77 @@ fun ExpensesScreen(
 
         if (currencyRecurring.isNotEmpty()) {
             item {
-                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Recurring bills", style = MaterialTheme.typography.titleSmall)
-                        currencyRecurring.forEach { rec ->
+                val subDateFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.US) }
+                val monthlyTotal = remember(currencyRecurring) {
+                    currencyRecurring.sumOf {
+                        SubscriptionReminderMath.monthlyEquivalentMinorUnits(it.amountMinorUnits, it.billingCycleDays)
+                    }
+                }
+                val sortedSubs = remember(currencyRecurring, today) {
+                    currencyRecurring.map { sub ->
+                        val nextRenewal = runCatching { LocalDate.parse(sub.nextRenewalDateIso) }.getOrNull()
+                            ?: SubscriptionReminderMath.computeNextRenewalDate(
+                                startDate = runCatching { LocalDate.parse(sub.startDateIso) }.getOrDefault(today),
+                                cycleDays = sub.billingCycleDays,
+                                today = today
+                            )
+                        val daysLeft = ChronoUnit.DAYS.between(today, nextRenewal).coerceAtLeast(0L)
+                        Triple(sub, nextRenewal, daysLeft)
+                    }.sortedBy { it.third }
+                }
+
+                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Subscriptions", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "${selectedCurrency.formatMinorUnits(monthlyTotal)}/mo",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NerdPalette.LimeAccent
+                            )
+                        }
+                        sortedSubs.forEach { (sub, nextRenewal, daysLeft) ->
+                            val cycle = BillingCycle.fromDays(sub.billingCycleDays)
+                            val badgeColor = when {
+                                daysLeft <= 3L -> NerdPalette.Danger
+                                daysLeft <= 7L -> Color(0xFFFBBF24)
+                                else -> NerdPalette.TextSecondary
+                            }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { editingSubscription = sub }
+                                    .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(rec.title, style = MaterialTheme.typography.bodyMedium)
+                                    Text(sub.title, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        "Day ${rec.dayOfMonth} · ${rec.category}",
+                                        text = "${cycle.label} · Renews ${nextRenewal.format(subDateFmt)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = NerdPalette.TextSecondary
                                     )
                                 }
-                                Text(selectedCurrency.formatMinorUnits(rec.amountMinorUnits), style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    text = if (daysLeft == 0L) "Today" else "${daysLeft}d left",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeColor
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = selectedCurrency.formatMinorUnits(sub.amountMinorUnits),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
                                 Spacer(Modifier.width(8.dp))
                                 LiquidGlassIconButton(
                                     size = 32.dp,
-                                    onClick = { pendingDeleteRecurring = rec }
+                                    onClick = { pendingDeleteRecurring = sub }
                                 ) {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete recurring", modifier = Modifier.size(16.dp), tint = NerdPalette.TextMuted)
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete subscription", modifier = Modifier.size(16.dp), tint = NerdPalette.TextMuted)
                                 }
                             }
                         }
@@ -720,36 +783,42 @@ fun ExpensesScreen(
         }
     }
 
-    if (showRecurringDialog) {
-        var title by remember { mutableStateOf("") }
-        var amount by remember { mutableStateOf("") }
-        var day by remember { mutableStateOf("1") }
-        LiquidGlassModal(
-            title = "Recurring bill (${selectedCurrency.code})",
-            onDismiss = { showRecurringDialog = false },
-            confirmText = "Save",
-            confirmEnabled = title.trim().isNotEmpty() && selectedCurrency.parseToMinorUnits(amount) != null,
-            onConfirm = {
-                onAddRecurringExpense(title, amount, selectedCurrency, "Bills", day.toIntOrNull() ?: 1)
-                showRecurringDialog = false
+    if (showSubscriptionDialog) {
+        SubscriptionDialog(
+            initialCurrency = selectedCurrency,
+            onDismiss = { showSubscriptionDialog = false },
+            onConfirm = { title, amount, currency, cycleDays, startDateIso, notify7d, notify3d ->
+                onSaveSubscription(0L, title, amount, currency, "Bills", cycleDays, startDateIso, notify7d, notify3d)
+                showSubscriptionDialog = false
             }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlisseGlassTextField(value = title, onValueChange = { title = it }, placeholder = "Bill name (e.g. Internet)")
-                GlisseGlassTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    placeholder = "Amount (${selectedCurrency.code})",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                )
-                GlisseGlassTextField(
-                    value = day,
-                    onValueChange = { day = it.filter { ch -> ch.isDigit() } },
-                    placeholder = "Day of month (1-28)",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-            }
+        )
+    }
+
+    editingSubscription?.let { sub ->
+        val subCurrency = SupportedCurrency.fromCode(sub.currencyCode)
+        val initialAmt = if (subCurrency.decimals == 0) {
+            sub.amountMinorUnits.toString()
+        } else {
+            val whole = sub.amountMinorUnits / 100
+            val frac = abs(sub.amountMinorUnits % 100)
+            "$whole.${frac.toString().padStart(2, '0')}"
         }
+        val initialStart = runCatching { LocalDate.parse(sub.startDateIso) }.getOrDefault(today)
+        SubscriptionDialog(
+            initialCurrency = subCurrency,
+            dialogTitle = "Edit subscription",
+            initialTitle = sub.title,
+            initialAmount = initialAmt,
+            initialCycleDays = sub.billingCycleDays,
+            initialStartDate = initialStart,
+            initialNotify7d = sub.notify7DaysBefore,
+            initialNotify3d = sub.notify3DaysBefore,
+            onDismiss = { editingSubscription = null },
+            onConfirm = { title, amount, currency, cycleDays, startDateIso, notify7d, notify3d ->
+                onSaveSubscription(sub.id, title, amount, currency, sub.category, cycleDays, startDateIso, notify7d, notify3d)
+                editingSubscription = null
+            }
+        )
     }
 
     if (lastPdfVerificationResult != null) {
@@ -886,6 +955,149 @@ private fun AddExpenseDialog(
                 selectedDate = selectedDate,
                 onSelectDate = { selectedDate = it }
             )
+        }
+    }
+}
+
+@Composable
+private fun SubscriptionDialog(
+    initialCurrency: SupportedCurrency,
+    dialogTitle: String = "Add subscription",
+    initialTitle: String = "",
+    initialAmount: String = "",
+    initialCycleDays: Int = BillingCycle.MONTHLY.days,
+    initialStartDate: LocalDate = LocalDate.now(),
+    initialNotify7d: Boolean = true,
+    initialNotify3d: Boolean = true,
+    onDismiss: () -> Unit,
+    onConfirm: (
+        title: String,
+        amount: String,
+        currency: SupportedCurrency,
+        cycleDays: Int,
+        startDateIso: String,
+        notify7d: Boolean,
+        notify3d: Boolean
+    ) -> Unit
+) {
+    var title by remember { mutableStateOf(initialTitle) }
+    var amount by remember { mutableStateOf(initialAmount) }
+    var currency by remember { mutableStateOf(initialCurrency) }
+    var currencyDropdown by remember { mutableStateOf(false) }
+    var selectedCycle by remember { mutableStateOf(BillingCycle.fromDays(initialCycleDays)) }
+    var startDate by remember { mutableStateOf(initialStartDate) }
+    var notify7d by remember { mutableStateOf(initialNotify7d) }
+    var notify3d by remember { mutableStateOf(initialNotify3d) }
+
+    val today = remember { LocalDate.now() }
+    val nextRenewal = remember(startDate, selectedCycle, today) {
+        SubscriptionReminderMath.computeNextRenewalDate(startDate, selectedCycle.days, today)
+    }
+    val daysUntilRenewal = remember(nextRenewal, today) {
+        ChronoUnit.DAYS.between(today, nextRenewal).coerceAtLeast(0L)
+    }
+    val renewalFmt = remember { DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US) }
+
+    LiquidGlassModal(
+        title = dialogTitle,
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        confirmAccent = true,
+        confirmEnabled = title.trim().isNotEmpty() && currency.parseToMinorUnits(amount) != null,
+        onConfirm = {
+            onConfirm(title, amount, currency, selectedCycle.days, startDate.toString(), notify7d, notify3d)
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GlisseGlassTextField(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = "Service (e.g. Netflix, Spotify, Wi-Fi)"
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GlisseGlassTextField(
+                    value = amount,
+                    onValueChange = { amount = it },
+                    placeholder = "Amount",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+                Box {
+                    GlassOutlinedPillButton(
+                        text = currency.code,
+                        onClick = { currencyDropdown = !currencyDropdown },
+                        trailing = {
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    )
+                    LiquidGlassMenuPopup(
+                        expanded = currencyDropdown,
+                        onDismiss = { currencyDropdown = false },
+                        items = SupportedCurrency.entries,
+                        selectedItem = currency,
+                        itemLabel = { it.code },
+                        itemSublabel = { it.displayName },
+                        onSelect = { currency = it }
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Billing cycle", style = MaterialTheme.typography.labelLarge, color = NerdPalette.TextSecondary)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    BillingCycle.entries.forEach { cycle ->
+                        GlassStretchChip(
+                            text = cycle.label,
+                            selected = cycle == selectedCycle,
+                            onClick = { selectedCycle = cycle },
+                            height = 34.dp
+                        )
+                    }
+                }
+            }
+
+            InlineLiquidGlassDatePicker(
+                selectedDate = startDate,
+                onSelectDate = { startDate = it }
+            )
+
+            Text(
+                text = "Next renewal: ${nextRenewal.format(renewalFmt)} (${daysUntilRenewal}d left)",
+                style = MaterialTheme.typography.labelMedium,
+                color = NerdPalette.LimeAccent
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Reminders", style = MaterialTheme.typography.labelLarge, color = NerdPalette.TextSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GlassStretchChip(
+                        text = "7 days before",
+                        selected = notify7d,
+                        onClick = { notify7d = !notify7d },
+                        modifier = Modifier.weight(1f),
+                        height = 34.dp
+                    )
+                    GlassStretchChip(
+                        text = "3 days before",
+                        selected = notify3d,
+                        onClick = { notify3d = !notify3d },
+                        modifier = Modifier.weight(1f),
+                        height = 34.dp
+                    )
+                }
+            }
         }
     }
 }

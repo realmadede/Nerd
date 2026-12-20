@@ -53,7 +53,14 @@ data class RecurringExpenseEntity(
     val currencyCode: String,
     val category: String,
     val dayOfMonth: Int,
-    val lastLoggedMonthIso: String = ""
+    val lastLoggedMonthIso: String = "",
+    val billingCycleDays: Int = 30,
+    val startDateIso: String = "",
+    val nextRenewalDateIso: String = "",
+    val notify7DaysBefore: Boolean = true,
+    val notify3DaysBefore: Boolean = true,
+    val lastNotified7dRenewalIso: String = "",
+    val lastNotified3dRenewalIso: String = ""
 )
 
 @Entity(

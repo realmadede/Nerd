@@ -3,6 +3,7 @@ package org.commitmentblocker.ui
 import android.content.Intent
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -90,6 +91,9 @@ fun WelcomeAndOnboardingFlow(
     onCompleteOnboarding: (String) -> Unit
 ) {
     var step by remember { mutableIntStateOf(0) }
+    BackHandler(enabled = step > 0) {
+        step -= 1
+    }
     var nameInput by remember { mutableStateOf("") }
     val context = LocalContext.current
 

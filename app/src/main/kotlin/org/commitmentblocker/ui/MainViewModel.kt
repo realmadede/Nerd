@@ -155,6 +155,7 @@ data class CommitmentUiState(
     val biometricLockEnabled: Boolean = false,
     val showStarPrompt: Boolean = false,
     val lastBackupResult: BackupResult? = null,
+    val cloudSyncUri: String = "",
     // Opt-in Update Handler (in-app download + SHA-256 verify + FileProvider install)
     val isCheckingUpdates: Boolean = false,
     val updateCheckResult: UpdateCheckResult? = null,
@@ -226,6 +227,11 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { preferences.focusSuspendTrackedApps.collectLatest { v -> _uiState.update { it.copy(focusSuspendTrackedApps = v) } } }
         viewModelScope.launch { preferences.mindfulFrictionEnabled.collectLatest { v -> _uiState.update { it.copy(mindfulFrictionEnabled = v) } } }
         viewModelScope.launch { preferences.biometricLockEnabled.collectLatest { v -> _uiState.update { it.copy(biometricLockEnabled = v) } } }
+        viewModelScope.launch {
+            preferences.cloudSyncUri.collectLatest { uri ->
+                _uiState.update { it.copy(cloudSyncUri = uri) }
+            }
+        }
         viewModelScope.launch {
             preferences.starPromptState.collectLatest { (starred, dismissedAtMs) ->
                 latestStarPromptState = starred to dismissedAtMs
@@ -648,6 +654,30 @@ class MainViewModel @Inject constructor(
             val res = backupManager.importEncryptedBackup(rawContent, passphrase)
             _uiState.update { it.copy(lastBackupResult = res) }
         }
+    }
+
+    fun linkCloudSyncUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                appContext.contentResolver.takePersistableUriPermission(uri, flags)
+            } catch (_: Exception) {
+                // Some providers grant temporary write permission without persistable flag
+            }
+            preferences.setCloudSyncUri(uri.toString())
+        }
+    }
+
+    fun syncEncryptedBackupToDrive(uri: Uri, passphrase: String) {
+        viewModelScope.launch {
+            val res = backupManager.exportEncryptedBackupToUri(uri, passphrase)
+            _uiState.update { it.copy(lastBackupResult = res) }
+        }
+    }
+
+    fun clearBackupResult() {
+        _uiState.update { it.copy(lastBackupResult = null) }
     }
 
     // --- Opt-in Update Handler ---

@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +43,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -111,8 +113,27 @@ private fun NerdAppRoot(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    val tabBackStack = remember { mutableStateListOf(0) }
     var setupStep by remember { mutableIntStateOf(0) }
     var expensesUnlocked by remember { mutableStateOf(false) }
+
+    fun navigateToTab(tab: Int) {
+        if (tab == selectedTab) return
+        tabBackStack.remove(tab)
+        tabBackStack.add(tab)
+        selectedTab = tab
+    }
+
+    // Proper backstack: step back through Shield setup -> pop previous tabs -> exit only at root
+    BackHandler(enabled = (selectedTab == 0 && setupStep > 0) || tabBackStack.size > 1) {
+        when {
+            selectedTab == 0 && setupStep > 0 -> setupStep -= 1
+            tabBackStack.size > 1 -> {
+                tabBackStack.removeAt(tabBackStack.lastIndex)
+                selectedTab = tabBackStack.last()
+            }
+        }
+    }
 
     val unlockExpensesLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -327,6 +348,7 @@ private fun NerdAppRoot(
                 mindfulFrictionEnabled = state.mindfulFrictionEnabled,
                 biometricLockEnabled = state.biometricLockEnabled,
                 lastBackupResult = state.lastBackupResult,
+                cloudSyncUri = state.cloudSyncUri,
                 isCheckingUpdates = state.isCheckingUpdates,
                 updateCheckResult = state.updateCheckResult,
                 updateDownloadProgress = state.updateDownloadProgress,
@@ -338,6 +360,9 @@ private fun NerdAppRoot(
                 onToggleBiometricLock = viewModel::toggleBiometricLock,
                 onExportBackup = viewModel::exportEncryptedBackup,
                 onImportBackup = viewModel::importEncryptedBackup,
+                onLinkCloudSyncUri = viewModel::linkCloudSyncUri,
+                onSyncToDrive = viewModel::syncEncryptedBackupToDrive,
+                onClearBackupResult = viewModel::clearBackupResult,
                 onOpenDndSettings = { context.startActivity(viewModel.openDndSettingsIntent()) },
                 onCheckForUpdates = viewModel::checkForUpdates,
                 onInstallUpdateInApp = viewModel::downloadAndInstallUpdate,
@@ -350,7 +375,7 @@ private fun NerdAppRoot(
             LiquidGlassBottomDock(
                 tabs = dockTabs,
                 selectedIndex = selectedTab,
-                onSelectTab = { selectedTab = it },
+                onSelectTab = { navigateToTab(it) },
                 scrollingContentBackdrop = scrollingContentBackdrop,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

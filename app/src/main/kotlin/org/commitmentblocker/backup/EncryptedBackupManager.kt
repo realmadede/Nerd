@@ -2,6 +2,7 @@ package org.commitmentblocker.backup
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -103,100 +104,120 @@ class EncryptedBackupManager @Inject constructor(
     private val focusAndTodoDao: FocusAndTodoDao
 ) {
 
+    private suspend fun buildEncryptedPayload(passphrase: String): String {
+        val payload = JSONObject().apply {
+            put("exportedDate", LocalDate.now().toString())
+            put("expenses", JSONArray().apply {
+                expenseDao.getAllExpensesSnapshot().forEach { e ->
+                    put(JSONObject().apply {
+                        put("title", e.title)
+                        put("amountMinorUnits", e.amountMinorUnits)
+                        put("currencyCode", e.currencyCode)
+                        put("category", e.category)
+                        put("note", e.note)
+                        put("timestampEpochMs", e.timestampEpochMs)
+                        put("localDateIso", e.localDateIso)
+                    })
+                }
+            })
+            put("budgets", JSONArray().apply {
+                expenseDao.getBudgetsSnapshot().forEach { b ->
+                    put(JSONObject().apply {
+                        put("currencyCode", b.currencyCode)
+                        put("category", b.category)
+                        put("monthlyLimitMinorUnits", b.monthlyLimitMinorUnits)
+                    })
+                }
+            })
+            put("income", JSONArray().apply {
+                expenseDao.getIncomeSnapshot().forEach { i ->
+                    put(JSONObject().apply {
+                        put("title", i.title)
+                        put("amountMinorUnits", i.amountMinorUnits)
+                        put("currencyCode", i.currencyCode)
+                        put("timestampEpochMs", i.timestampEpochMs)
+                        put("localDateIso", i.localDateIso)
+                    })
+                }
+            })
+            put("recurring", JSONArray().apply {
+                expenseDao.getRecurringExpensesSnapshot().forEach { r ->
+                    put(JSONObject().apply {
+                        put("title", r.title)
+                        put("amountMinorUnits", r.amountMinorUnits)
+                        put("currencyCode", r.currencyCode)
+                        put("category", r.category)
+                        put("dayOfMonth", r.dayOfMonth)
+                        put("lastLoggedMonthIso", r.lastLoggedMonthIso)
+                    })
+                }
+            })
+            put("tasks", JSONArray().apply {
+                focusAndTodoDao.getAllTasksSnapshot().forEach { t ->
+                    put(JSONObject().apply {
+                        put("title", t.title)
+                        put("category", t.category)
+                        put("estimatedMinutes", t.estimatedMinutes)
+                        put("isCompleted", t.isCompleted)
+                        put("createdAtEpochMs", t.createdAtEpochMs)
+                    })
+                }
+            })
+            put("habits", JSONArray().apply {
+                focusAndTodoDao.getHabitsSnapshot().forEach { h ->
+                    put(JSONObject().apply {
+                        put("title", h.title)
+                        put("createdAtEpochMs", h.createdAtEpochMs)
+                        put("lastCompletedDateIso", h.lastCompletedDateIso)
+                        put("currentStreak", h.currentStreak)
+                    })
+                }
+            })
+            put("focusSessions", JSONArray().apply {
+                focusAndTodoDao.getFocusSessionsSnapshot().forEach { f ->
+                    put(JSONObject().apply {
+                        put("taskTitle", f.taskTitle)
+                        put("category", f.category)
+                        put("plannedMinutes", f.plannedMinutes)
+                        put("completedMillis", f.completedMillis)
+                        put("dndEnabled", f.dndEnabled)
+                        put("completedFully", f.completedFully)
+                        put("startedAtEpochMs", f.startedAtEpochMs)
+                        put("endedAtEpochMs", f.endedAtEpochMs)
+                        put("localDateIso", f.localDateIso)
+                        put("completionNote", f.completionNote)
+                    })
+                }
+            })
+        }
+        return BackupCrypto.encrypt(payload.toString(), passphrase)
+    }
+
     suspend fun exportEncryptedBackup(passphrase: String): BackupResult = withContext(Dispatchers.IO) {
         try {
-            val payload = JSONObject().apply {
-                put("exportedDate", LocalDate.now().toString())
-                put("expenses", JSONArray().apply {
-                    expenseDao.getAllExpensesSnapshot().forEach { e ->
-                        put(JSONObject().apply {
-                            put("title", e.title)
-                            put("amountMinorUnits", e.amountMinorUnits)
-                            put("currencyCode", e.currencyCode)
-                            put("category", e.category)
-                            put("note", e.note)
-                            put("timestampEpochMs", e.timestampEpochMs)
-                            put("localDateIso", e.localDateIso)
-                        })
-                    }
-                })
-                put("budgets", JSONArray().apply {
-                    expenseDao.getBudgetsSnapshot().forEach { b ->
-                        put(JSONObject().apply {
-                            put("currencyCode", b.currencyCode)
-                            put("category", b.category)
-                            put("monthlyLimitMinorUnits", b.monthlyLimitMinorUnits)
-                        })
-                    }
-                })
-                put("income", JSONArray().apply {
-                    expenseDao.getIncomeSnapshot().forEach { i ->
-                        put(JSONObject().apply {
-                            put("title", i.title)
-                            put("amountMinorUnits", i.amountMinorUnits)
-                            put("currencyCode", i.currencyCode)
-                            put("timestampEpochMs", i.timestampEpochMs)
-                            put("localDateIso", i.localDateIso)
-                        })
-                    }
-                })
-                put("recurring", JSONArray().apply {
-                    expenseDao.getRecurringExpensesSnapshot().forEach { r ->
-                        put(JSONObject().apply {
-                            put("title", r.title)
-                            put("amountMinorUnits", r.amountMinorUnits)
-                            put("currencyCode", r.currencyCode)
-                            put("category", r.category)
-                            put("dayOfMonth", r.dayOfMonth)
-                            put("lastLoggedMonthIso", r.lastLoggedMonthIso)
-                        })
-                    }
-                })
-                put("tasks", JSONArray().apply {
-                    focusAndTodoDao.getAllTasksSnapshot().forEach { t ->
-                        put(JSONObject().apply {
-                            put("title", t.title)
-                            put("category", t.category)
-                            put("estimatedMinutes", t.estimatedMinutes)
-                            put("isCompleted", t.isCompleted)
-                            put("createdAtEpochMs", t.createdAtEpochMs)
-                        })
-                    }
-                })
-                put("habits", JSONArray().apply {
-                    focusAndTodoDao.getHabitsSnapshot().forEach { h ->
-                        put(JSONObject().apply {
-                            put("title", h.title)
-                            put("createdAtEpochMs", h.createdAtEpochMs)
-                            put("lastCompletedDateIso", h.lastCompletedDateIso)
-                            put("currentStreak", h.currentStreak)
-                        })
-                    }
-                })
-                put("focusSessions", JSONArray().apply {
-                    focusAndTodoDao.getFocusSessionsSnapshot().forEach { f ->
-                        put(JSONObject().apply {
-                            put("taskTitle", f.taskTitle)
-                            put("category", f.category)
-                            put("plannedMinutes", f.plannedMinutes)
-                            put("completedMillis", f.completedMillis)
-                            put("dndEnabled", f.dndEnabled)
-                            put("completedFully", f.completedFully)
-                            put("startedAtEpochMs", f.startedAtEpochMs)
-                            put("endedAtEpochMs", f.endedAtEpochMs)
-                            put("localDateIso", f.localDateIso)
-                            put("completionNote", f.completionNote)
-                        })
-                    }
-                })
-            }
-
-            val encrypted = BackupCrypto.encrypt(payload.toString(), passphrase)
+            val encrypted = buildEncryptedPayload(passphrase)
             val fileName = "Nerd-Backup-${LocalDate.now()}.nerdbackup"
             val path = saveBackupToDownloads(encrypted, fileName)
-            BackupResult(true, "Encrypted backup saved to $path")
+            BackupResult(true, "Backup saved to $path")
         } catch (e: Exception) {
             BackupResult(false, "Backup failed: ${e.message}")
+        }
+    }
+
+    /**
+     * Syncs an end-to-end encrypted `.nerdbackup` file to any Android Storage Access Framework
+     * Document Provider (Google Drive, OneDrive, Samsung, Nextcloud, Proton Drive, Dropbox, etc.).
+     */
+    suspend fun exportEncryptedBackupToUri(uri: Uri, passphrase: String): BackupResult = withContext(Dispatchers.IO) {
+        try {
+            val encrypted = buildEncryptedPayload(passphrase)
+            context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                out.write(encrypted.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: return@withContext BackupResult(false, "Could not write to Drive file")
+            BackupResult(true, "Encrypted backup synced to Drive")
+        } catch (e: Exception) {
+            BackupResult(false, "Drive sync failed: ${e.message}")
         }
     }
 

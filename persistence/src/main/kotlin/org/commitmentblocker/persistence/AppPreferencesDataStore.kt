@@ -64,6 +64,10 @@ class AppPreferencesDataStore @Inject constructor(
         starred to dismissedAt
     }
 
+    val cloudSyncUri: Flow<String> = dataStore.data.map { prefs ->
+        prefs[KEY_CLOUD_SYNC_URI] ?: ""
+    }
+
     val lastProtectedPackages: Flow<Set<String>> = dataStore.data.map { prefs ->
         prefs[KEY_FAIL_CLOSED_PACKAGES] ?: emptySet()
     }
@@ -127,6 +131,10 @@ class AppPreferencesDataStore @Inject constructor(
         }
     }
 
+    suspend fun setCloudSyncUri(uri: String) {
+        dataStore.edit { prefs -> prefs[KEY_CLOUD_SYNC_URI] = uri }
+    }
+
     suspend fun isMindfulFrictionEnabledNow(): Boolean =
         dataStore.data.first()[KEY_MINDFUL_FRICTION] ?: false
 
@@ -185,5 +193,6 @@ class AppPreferencesDataStore @Inject constructor(
         private val KEY_STAR_PROMPT_DISMISSED = booleanPreferencesKey("star_prompt_dismissed")
         private val KEY_STAR_PROMPT_STARRED = booleanPreferencesKey("star_prompt_starred")
         private val KEY_STAR_PROMPT_DISMISSED_AT_MS = longPreferencesKey("star_prompt_dismissed_at_ms")
+        private val KEY_CLOUD_SYNC_URI = stringPreferencesKey("cloud_sync_uri")
     }
 }

@@ -365,6 +365,7 @@ fun ProtectionStatusScreen(
     mindfulFrictionEnabled: Boolean,
     biometricLockEnabled: Boolean,
     lastBackupResult: BackupResult?,
+    cloudSyncUri: String,
     isCheckingUpdates: Boolean,
     updateCheckResult: UpdateCheckResult?,
     updateDownloadProgress: Float?,
@@ -376,6 +377,9 @@ fun ProtectionStatusScreen(
     onToggleBiometricLock: (Boolean) -> Unit,
     onExportBackup: (String) -> Unit,
     onImportBackup: (String, String) -> Unit,
+    onLinkCloudSyncUri: (Uri) -> Unit,
+    onSyncToDrive: (Uri, String) -> Unit,
+    onClearBackupResult: () -> Unit,
     onOpenDndSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onInstallUpdateInApp: () -> Unit,
@@ -383,8 +387,26 @@ fun ProtectionStatusScreen(
 ) {
     val context = LocalContext.current
     var showBackupExportDialog by remember { mutableStateOf(false) }
+    var pendingDriveSyncUri by remember { mutableStateOf<Uri?>(null) }
     var pendingRestoreContent by remember { mutableStateOf<String?>(null) }
     var activeLegalDoc by remember { mutableStateOf<String?>(null) }
+
+    // Auto-dismiss transient backup status after 4 seconds
+    LaunchedEffect(lastBackupResult) {
+        if (lastBackupResult != null) {
+            kotlinx.coroutines.delay(4_000L)
+            onClearBackupResult()
+        }
+    }
+
+    val createDriveBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            onLinkCloudSyncUri(uri)
+            pendingDriveSyncUri = uri
+        }
+    }
 
     // Auto-dismiss transient update status messages after 3 seconds
     LaunchedEffect(updateCheckResult, updateDownloadStatus) {
@@ -524,19 +546,39 @@ fun ProtectionStatusScreen(
             }
         }
 
-        // Password-Encrypted Local Backup (.nerdbackup)
+        // Password-Encrypted Local Backup & Universal Cloud Drive Sync (Google Drive, OneDrive, Samsung, Nextcloud, etc.)
         item {
             LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Encrypted local backup", style = MaterialTheme.typography.titleMedium)
+                    Text("Encrypted backup & Drive sync", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Save an encrypted backup of your expenses, tasks, habits, and focus history on this device.",
+                        text = if (cloudSyncUri.isNotBlank()) {
+                            "Drive linked — backups are encrypted on your phone before syncing."
+                        } else {
+                            "Back up locally or sync an encrypted file to Google Drive, OneDrive, Nextcloud, or any Drive on your phone."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = NerdPalette.TextSecondary
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GlassOutlinedPillButton(text = "Export backup", onClick = { showBackupExportDialog = true })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassOutlinedPillButton(
+                            text = if (cloudSyncUri.isNotBlank()) "Sync to Drive" else "Link Drive",
+                            onClick = {
+                                if (cloudSyncUri.isNotBlank()) {
+                                    pendingDriveSyncUri = Uri.parse(cloudSyncUri)
+                                } else {
+                                    createDriveBackupLauncher.launch("Nerd-Sync.nerdbackup")
+                                }
+                            }
+                        )
+                        GlassOutlinedPillButton(text = "Local", onClick = { showBackupExportDialog = true })
                         GlassOutlinedPillButton(text = "Restore", onClick = { openBackupLauncher.launch(arrayOf("*/*")) })
+                    }
+                    if (cloudSyncUri.isNotBlank()) {
+                        GlassOutlinedPillButton(
+                            text = "Change Drive",
+                            onClick = { createDriveBackupLauncher.launch("Nerd-Sync.nerdbackup") }
+                        )
                     }
                     if (lastBackupResult != null) {
                         Text(
@@ -691,6 +733,27 @@ fun ProtectionStatusScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (pendingDriveSyncUri != null) {
+        var pass by remember { mutableStateOf("") }
+        LiquidGlassModal(
+            title = "Encrypt & sync to Drive",
+            onDismiss = { pendingDriveSyncUri = null },
+            confirmText = "Sync",
+            confirmEnabled = pass.length >= 6,
+            onConfirm = {
+                onSyncToDrive(pendingDriveSyncUri!!, pass)
+                pendingDriveSyncUri = null
+            }
+        ) {
+            GlisseGlassTextField(
+                value = pass,
+                onValueChange = { pass = it },
+                placeholder = "Passphrase (min 6 chars)",
+                visualTransformation = PasswordVisualTransformation()
+            )
         }
     }
 

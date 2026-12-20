@@ -58,8 +58,10 @@ class AppPreferencesDataStore @Inject constructor(
         prefs[KEY_BIOMETRIC_LOCK] ?: false
     }
 
-    val starPromptDismissed: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[KEY_STAR_PROMPT_DISMISSED] ?: false
+    val starPromptState: Flow<Pair<Boolean, Long>> = dataStore.data.map { prefs ->
+        val starred = prefs[KEY_STAR_PROMPT_STARRED] ?: false
+        val dismissedAt = prefs[KEY_STAR_PROMPT_DISMISSED_AT_MS] ?: 0L
+        starred to dismissedAt
     }
 
     val lastProtectedPackages: Flow<Set<String>> = dataStore.data.map { prefs ->
@@ -111,8 +113,18 @@ class AppPreferencesDataStore @Inject constructor(
         dataStore.edit { prefs -> prefs[KEY_BIOMETRIC_LOCK] = enabled }
     }
 
-    suspend fun setStarPromptDismissed(dismissed: Boolean) {
-        dataStore.edit { prefs -> prefs[KEY_STAR_PROMPT_DISMISSED] = dismissed }
+    suspend fun dismissStarPrompt(nowEpochMs: Long = System.currentTimeMillis()) {
+        dataStore.edit { prefs ->
+            prefs[KEY_STAR_PROMPT_DISMISSED] = true
+            prefs[KEY_STAR_PROMPT_DISMISSED_AT_MS] = nowEpochMs
+        }
+    }
+
+    suspend fun markStarredOnGitHub() {
+        dataStore.edit { prefs ->
+            prefs[KEY_STAR_PROMPT_STARRED] = true
+            prefs[KEY_STAR_PROMPT_DISMISSED] = true
+        }
     }
 
     suspend fun isMindfulFrictionEnabledNow(): Boolean =
@@ -144,6 +156,17 @@ class AppPreferencesDataStore @Inject constructor(
 
     companion object {
         const val DEFAULT_CURRENCY_TZS = "TZS"
+        const val STAR_PROMPT_REPEAT_INTERVAL_MS = 30L * 24L * 60L * 60L * 1000L
+
+        fun shouldShowStarPrompt(
+            starred: Boolean,
+            dismissedAtEpochMs: Long,
+            nowEpochMs: Long
+        ): Boolean {
+            if (starred) return false
+            if (dismissedAtEpochMs <= 0L) return true
+            return (nowEpochMs - dismissedAtEpochMs) >= STAR_PROMPT_REPEAT_INTERVAL_MS
+        }
 
         fun formatDisplayName(raw: String): String =
             raw.trim()
@@ -163,5 +186,7 @@ class AppPreferencesDataStore @Inject constructor(
         private val KEY_MINDFUL_FRICTION = booleanPreferencesKey("mindful_friction")
         private val KEY_BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
         private val KEY_STAR_PROMPT_DISMISSED = booleanPreferencesKey("star_prompt_dismissed")
+        private val KEY_STAR_PROMPT_STARRED = booleanPreferencesKey("star_prompt_starred")
+        private val KEY_STAR_PROMPT_DISMISSED_AT_MS = longPreferencesKey("star_prompt_dismissed_at_ms")
     }
 }

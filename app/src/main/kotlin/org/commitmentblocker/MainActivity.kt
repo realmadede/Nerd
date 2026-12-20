@@ -331,8 +331,8 @@ private fun NerdAppRoot(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             )
 
-            // One-time "Star Nerd on GitHub" Liquid Glass modal
-            if (!state.starPromptDismissed) {
+            // "Star Nerd on GitHub" Liquid Glass modal (repeats every 30 days if dismissed; stops once starred)
+            if (state.showStarPrompt) {
                 org.commitmentblocker.ui.components.LiquidGlassModal(
                     title = "Enjoying Nerd?",
                     onDismiss = viewModel::dismissStarPrompt,
@@ -340,7 +340,7 @@ private fun NerdAppRoot(
                     cancelText = "Later",
                     confirmAccent = true,
                     onConfirm = {
-                        viewModel.dismissStarPrompt()
+                        viewModel.confirmStarredOnGitHub()
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/realmadede/Nerd"))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

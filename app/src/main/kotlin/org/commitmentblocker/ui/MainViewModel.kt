@@ -134,7 +134,7 @@ data class CommitmentUiState(
     val focusSuspendTrackedApps: Boolean = true,
     val mindfulFrictionEnabled: Boolean = false,
     val biometricLockEnabled: Boolean = false,
-    val starPromptDismissed: Boolean = true,
+    val showStarPrompt: Boolean = false,
     val lastBackupResult: BackupResult? = null,
     // Opt-in Update Handler (in-app download + SHA-256 verify + FileProvider install)
     val isCheckingUpdates: Boolean = false,
@@ -171,6 +171,7 @@ class MainViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val analyticsEngine = AdaptiveAnalysisEngine()
+    private var latestStarPromptState: Pair<Boolean, Long>? = null
     private val _uiState = MutableStateFlow(CommitmentUiState())
     val uiState: StateFlow<CommitmentUiState> = _uiState.asStateFlow()
 
@@ -204,7 +205,17 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { preferences.focusSuspendTrackedApps.collectLatest { v -> _uiState.update { it.copy(focusSuspendTrackedApps = v) } } }
         viewModelScope.launch { preferences.mindfulFrictionEnabled.collectLatest { v -> _uiState.update { it.copy(mindfulFrictionEnabled = v) } } }
         viewModelScope.launch { preferences.biometricLockEnabled.collectLatest { v -> _uiState.update { it.copy(biometricLockEnabled = v) } } }
-        viewModelScope.launch { preferences.starPromptDismissed.collectLatest { v -> _uiState.update { it.copy(starPromptDismissed = v) } } }
+        viewModelScope.launch {
+            preferences.starPromptState.collectLatest { (starred, dismissedAtMs) ->
+                latestStarPromptState = starred to dismissedAtMs
+                val shouldShow = AppPreferencesDataStore.shouldShowStarPrompt(
+                    starred = starred,
+                    dismissedAtEpochMs = dismissedAtMs,
+                    nowEpochMs = System.currentTimeMillis()
+                )
+                _uiState.update { it.copy(showStarPrompt = shouldShow) }
+            }
+        }
     }
 
     private fun observeExpensesAndFocus() {
@@ -329,13 +340,22 @@ class MainViewModel @Inject constructor(
                 usageStatsTracker.reconcileUsageAndEnforce()
             }
 
+            val refreshedStarPrompt = latestStarPromptState?.let { (starred, dismissedAtMs) ->
+                AppPreferencesDataStore.shouldShowStarPrompt(
+                    starred = starred,
+                    dismissedAtEpochMs = dismissedAtMs,
+                    nowEpochMs = System.currentTimeMillis()
+                )
+            }
+
             _uiState.update { state ->
                 state.copy(
                     installedApps = apps,
                     appLabels = state.appLabels + labels,
                     protectionStatus = status,
                     hasDndPermission = dndGranted,
-                    trustedNowEpochMs = outcome.trustedNowEpochMs
+                    trustedNowEpochMs = outcome.trustedNowEpochMs,
+                    showStarPrompt = refreshedStarPrompt ?: state.showStarPrompt
                 )
             }
         }
@@ -559,7 +579,8 @@ class MainViewModel @Inject constructor(
     fun toggleFocusSuspendTrackedApps(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setFocusSuspendTrackedApps(enabled) } }
     fun toggleMindfulFriction(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setMindfulFrictionEnabled(enabled) } }
     fun toggleBiometricLock(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setBiometricLockEnabled(enabled) } }
-    fun dismissStarPrompt() { viewModelScope.launch(Dispatchers.IO) { preferences.setStarPromptDismissed(true) } }
+    fun dismissStarPrompt() { viewModelScope.launch(Dispatchers.IO) { preferences.dismissStarPrompt() } }
+    fun confirmStarredOnGitHub() { viewModelScope.launch(Dispatchers.IO) { preferences.markStarredOnGitHub() } }
 
     fun exportEncryptedBackup(passphrase: String) {
         viewModelScope.launch {

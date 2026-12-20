@@ -75,6 +75,7 @@ fun FocusAndTodoScreen(
     onLinkTask: (TodoTaskEntity?) -> Unit,
     onStartFocus: () -> Unit,
     onStopFocus: (String) -> Unit,
+    onSkipBreak: () -> Unit,
     onOpenDndSettings: () -> Unit,
     onAddTask: (title: String, category: String, estimatedMinutes: Int) -> Unit,
     onToggleTask: (TodoTaskEntity) -> Unit,
@@ -147,7 +148,11 @@ fun FocusAndTodoScreen(
             LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 26.dp,
-                tintColor = NerdPalette.IndigoGlassTint,
+                tintColor = if (focusState.isRunning && focusState.isBreakPhase) {
+                    Color(0xFF17352B)
+                } else {
+                    NerdPalette.IndigoGlassTint
+                },
                 tintStrength = 0.56f
             ) {
                 Column(
@@ -220,10 +225,16 @@ fun FocusAndTodoScreen(
                         RadialFocusDial(
                             progress = focusState.progress,
                             timeLabel = focusState.formattedRemaining,
-                            subtitle = if (focusState.mode == "Stopwatch") {
-                                "elapsed · DND active"
-                            } else {
-                                "remaining of ${focusState.plannedMinutes} min"
+                            subtitle = when {
+                                focusState.mode == "Stopwatch" -> "elapsed · DND active"
+                                focusState.mode == "Pomodoro" && focusState.isBreakPhase -> {
+                                    val breakLabel = if (focusState.isLongBreak) "Long break" else "Short break"
+                                    "$breakLabel · Round ${focusState.pomodoroRound}"
+                                }
+                                focusState.mode == "Pomodoro" -> {
+                                    "Round ${focusState.pomodoroRound} · focus · ${focusState.plannedMinutes}m"
+                                }
+                                else -> "remaining of ${focusState.plannedMinutes} min"
                             }
                         )
                     } else {
@@ -235,7 +246,11 @@ fun FocusAndTodoScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = if (focusState.mode == "Stopwatch") "stopwatch" else "minutes",
+                            text = when (focusState.mode) {
+                                "Stopwatch" -> "stopwatch"
+                                "Pomodoro" -> "${focusState.plannedMinutes}m focus · ${focusState.pomodoroShortBreakMinutes}m break · ${focusState.pomodoroLongBreakMinutes}m long break (4th)"
+                                else -> "minutes"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = NerdPalette.TextSecondary
                         )
@@ -346,6 +361,23 @@ fun FocusAndTodoScreen(
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 )
+            } else if (focusState.mode == "Pomodoro" && focusState.isBreakPhase) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GlassOutlinedPillButton(
+                        text = "End focus",
+                        onClick = { showStopNoteDialog = true },
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassPillButton(
+                        text = "Skip break",
+                        accent = true,
+                        onClick = onSkipBreak,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             } else {
                 GlassOutlinedPillButton(
                     text = "End focus",

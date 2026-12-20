@@ -243,6 +243,7 @@ private fun NerdAppRoot(
                 onLinkTask = viewModel::linkFocusTask,
                 onStartFocus = viewModel::startFocusSession,
                 onStopFocus = viewModel::stopFocusSession,
+                onSkipBreak = viewModel::skipPomodoroBreak,
                 onOpenDndSettings = { context.startActivity(viewModel.openDndSettingsIntent()) },
                 onAddTask = viewModel::addTodoTask,
                 onToggleTask = viewModel::toggleTodoTask,

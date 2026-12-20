@@ -88,6 +88,10 @@ class FocusTimerService : Service() {
                 stopSession(completedFully = false, completionNote = note)
                 return START_NOT_STICKY
             }
+            ACTION_SKIP_BREAK -> {
+                transitionPomodoroPhase()
+                return START_STICKY
+            }
             ACTION_START -> {
                 val mode = intent.getStringExtra(EXTRA_MODE) ?: controller.state.value.mode
                 val minutes = intent.getIntExtra(EXTRA_MINUTES, controller.state.value.plannedMinutes)
@@ -120,18 +124,52 @@ class FocusTimerService : Service() {
                 linkedTaskTitle = title,
                 linkedCategory = category,
                 dndActive = dndActive,
-                startedAtEpochMs = nowMs
+                startedAtEpochMs = nowMs,
+                isBreakPhase = false,
+                pomodoroRound = 1
             )
         }
 
-        val initialNotif = buildNotification(title, controller.state.value.formattedRemaining, dndActive)
+        val initialNotif = buildNotification(controller.state.value)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, initialNotif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, initialNotif)
         }
 
-        // Apply optional Device Owner grayscale & focus-locked app suspension
+        applyFocusRestrictions()
+
+        tickJob?.cancel()
+        tickJob = scope.launch {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            while (isActive) {
+                delay(1_000L)
+                val current = controller.state.value
+                if (!current.isRunning) break
+
+                if (current.mode == "Stopwatch") {
+                    controller.updateState { it.copy(elapsedStopwatchSeconds = current.elapsedStopwatchSeconds + 1) }
+                    nm.notify(NOTIFICATION_ID, buildNotification(controller.state.value))
+                } else {
+                    val nextRem = (current.remainingSeconds - 1).coerceAtLeast(0)
+                    if (nextRem == 0) {
+                        if (current.mode == "Pomodoro") {
+                            transitionPomodoroPhase()
+                            nm.notify(NOTIFICATION_ID, buildNotification(controller.state.value))
+                        } else {
+                            stopSession(completedFully = true, completionNote = "")
+                            break
+                        }
+                    } else {
+                        controller.updateState { it.copy(remainingSeconds = nextRem) }
+                        nm.notify(NOTIFICATION_ID, buildNotification(controller.state.value))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyFocusRestrictions() {
         scope.launch {
             if (preferences.grayscaleDuringFocus.first()) {
                 grayscaleApplied = policyController.setGrayscaleEnabled(true).succeeded
@@ -151,34 +189,65 @@ class FocusTimerService : Service() {
                 }
             }
         }
+    }
 
-        tickJob?.cancel()
-        tickJob = scope.launch {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            while (isActive) {
-                delay(1_000L)
-                val current = controller.state.value
-                if (!current.isRunning) break
-
-                if (current.mode == "Stopwatch") {
-                    controller.updateState { it.copy(elapsedStopwatchSeconds = current.elapsedStopwatchSeconds + 1) }
-                    nm.notify(
-                        NOTIFICATION_ID,
-                        buildNotification(current.linkedTaskTitle, controller.state.value.formattedRemaining, current.dndActive)
-                    )
-                } else {
-                    val nextRem = (current.remainingSeconds - 1).coerceAtLeast(0)
-                    if (nextRem == 0) {
-                        stopSession(completedFully = true, completionNote = "")
-                        break
-                    } else {
-                        controller.updateState { it.copy(remainingSeconds = nextRem) }
-                        nm.notify(
-                            NOTIFICATION_ID,
-                            buildNotification(current.linkedTaskTitle, controller.state.value.formattedRemaining, current.dndActive)
-                        )
-                    }
+    private fun releaseFocusRestrictions() {
+        if (grayscaleApplied) {
+            policyController.setGrayscaleEnabled(false)
+            grayscaleApplied = false
+        }
+        scope.launch {
+            if (focusSuspendedPackages.isNotEmpty()) {
+                focusSuspendedPackages.forEach { pkg ->
+                    policyController.unsuspendPackage(pkg)
                 }
+                focusSuspendedPackages = emptySet()
+                enforcementCoordinator.reconcile()
+            }
+        }
+    }
+
+    private fun transitionPomodoroPhase() {
+        val current = controller.state.value
+        if (!current.isRunning || current.mode != "Pomodoro") return
+        val nowMs = System.currentTimeMillis()
+
+        if (!current.isBreakPhase) {
+            // Focus round finished -> log focus session, relax DND/locks, enter automatic break!
+            val elapsedMs = (nowMs - current.startedAtEpochMs).coerceAtLeast(0L)
+            scope.launch {
+                if (current.startedAtEpochMs > 0L) {
+                    focusAndTodoDao.insertFocusSession(
+                        FocusSessionEntity(
+                            taskId = current.linkedTaskId,
+                            taskTitle = "${current.linkedTaskTitle} (Round ${current.pomodoroRound})",
+                            category = current.linkedCategory,
+                            plannedMinutes = current.plannedMinutes,
+                            completedMillis = elapsedMs,
+                            dndEnabled = current.dndActive,
+                            completedFully = true,
+                            startedAtEpochMs = current.startedAtEpochMs,
+                            endedAtEpochMs = nowMs,
+                            localDateIso = LocalDate.now().toString(),
+                            completionNote = ""
+                        )
+                    )
+                }
+            }
+            dndController.restorePreviousDndState()
+            releaseFocusRestrictions()
+
+            val next = nextPomodoroPhase(current)
+            controller.updateState {
+                next.copy(dndActive = false, startedAtEpochMs = 0L)
+            }
+        } else {
+            // Break finished (or skipped) -> re-enable DND/locks and start next Focus round!
+            val dndActive = dndController.enableFocusDnd()
+            applyFocusRestrictions()
+            val next = nextPomodoroPhase(current)
+            controller.updateState {
+                next.copy(dndActive = dndActive, startedAtEpochMs = nowMs)
             }
         }
     }
@@ -208,7 +277,7 @@ class FocusTimerService : Service() {
                 enforcementCoordinator.reconcile()
             }
 
-            if (snapshot.startedAtEpochMs > 0L) {
+            if (snapshot.startedAtEpochMs > 0L && !snapshot.isBreakPhase) {
                 focusAndTodoDao.insertFocusSession(
                     FocusSessionEntity(
                         taskId = snapshot.linkedTaskId,
@@ -234,6 +303,8 @@ class FocusTimerService : Service() {
             it.copy(
                 isRunning = false,
                 dndActive = false,
+                isBreakPhase = false,
+                pomodoroRound = 1,
                 remainingSeconds = it.plannedMinutes * 60,
                 elapsedStopwatchSeconds = 0
             )
@@ -264,7 +335,7 @@ class FocusTimerService : Service() {
         nm.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(title: String, timeLabel: String, dndOn: Boolean): Notification {
+    private fun buildNotification(state: ActiveFocusState): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
             0,
@@ -277,15 +348,38 @@ class FocusTimerService : Service() {
             Intent(this, FocusTimerService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val titleText = when {
+            state.mode == "Pomodoro" && state.isBreakPhase -> {
+                val label = if (state.isLongBreak) "Long Break" else "Short Break"
+                "$label · ${state.formattedRemaining}"
+            }
+            state.mode == "Pomodoro" -> "${state.linkedTaskTitle} (Round ${state.pomodoroRound}) · ${state.formattedRemaining}"
+            else -> "${state.linkedTaskTitle} · ${state.formattedRemaining}"
+        }
+        val bodyText = when {
+            state.mode == "Pomodoro" && state.isBreakPhase -> "Rest up — Round ${state.pomodoroRound + 1} starts automatically"
+            state.dndActive -> "Do Not Disturb active"
+            else -> "Focus session active"
+        }
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("$title · $timeLabel")
-            .setContentText(if (dndOn) "Do Not Disturb active" else "Focus session active")
+            .setContentTitle(titleText)
+            .setContentText(bodyText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
             .addAction(android.R.drawable.ic_media_pause, "End Focus", stopIntent)
-            .build()
+
+        if (state.mode == "Pomodoro" && state.isBreakPhase) {
+            val skipIntent = PendingIntent.getService(
+                this,
+                2,
+                Intent(this, FocusTimerService::class.java).setAction(ACTION_SKIP_BREAK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(android.R.drawable.ic_media_next, "Skip Break", skipIntent)
+        }
+        return builder.build()
     }
 
     companion object {
@@ -293,12 +387,37 @@ class FocusTimerService : Service() {
         private const val NOTIFICATION_ID = 4201
         const val ACTION_START = "org.commitmentblocker.focus.ACTION_START"
         const val ACTION_STOP = "org.commitmentblocker.focus.ACTION_STOP"
+        const val ACTION_SKIP_BREAK = "org.commitmentblocker.focus.ACTION_SKIP_BREAK"
         const val EXTRA_MODE = "extra_mode"
         const val EXTRA_MINUTES = "extra_minutes"
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_CATEGORY = "extra_category"
         const val EXTRA_TASK_ID = "extra_task_id"
         const val EXTRA_COMPLETION_NOTE = "extra_completion_note"
+
+        /**
+         * Pure Pomodoro cycle transition:
+         * Focus (round R) -> Short Break (5m) or Long Break (15m on every 4th round) -> Focus (round R+1).
+         */
+        fun nextPomodoroPhase(current: ActiveFocusState): ActiveFocusState {
+            return if (!current.isBreakPhase) {
+                val breakMins = if (current.pomodoroRound % 4 == 0) {
+                    current.pomodoroLongBreakMinutes
+                } else {
+                    current.pomodoroShortBreakMinutes
+                }
+                current.copy(
+                    isBreakPhase = true,
+                    remainingSeconds = breakMins * 60
+                )
+            } else {
+                current.copy(
+                    isBreakPhase = false,
+                    pomodoroRound = current.pomodoroRound + 1,
+                    remainingSeconds = current.plannedMinutes * 60
+                )
+            }
+        }
 
         fun start(
             context: Context,
@@ -323,6 +442,13 @@ class FocusTimerService : Service() {
             val intent = Intent(context, FocusTimerService::class.java).apply {
                 action = ACTION_STOP
                 putExtra(EXTRA_COMPLETION_NOTE, completionNote)
+            }
+            context.startService(intent)
+        }
+
+        fun skipBreak(context: Context) {
+            val intent = Intent(context, FocusTimerService::class.java).apply {
+                action = ACTION_SKIP_BREAK
             }
             context.startService(intent)
         }

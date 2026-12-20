@@ -79,12 +79,27 @@ data class ActiveFocusState(
     val linkedTaskTitle: String = "Deep Focus",
     val linkedCategory: String = "",
     val dndActive: Boolean = false,
-    val startedAtEpochMs: Long = 0L
+    val startedAtEpochMs: Long = 0L,
+    val isBreakPhase: Boolean = false,
+    val pomodoroRound: Int = 1,
+    val pomodoroShortBreakMinutes: Int = 5,
+    val pomodoroLongBreakMinutes: Int = 15
 ) {
+    val isLongBreak: Boolean
+        get() = isBreakPhase && pomodoroRound % 4 == 0
+
+    val currentPhaseTotalSeconds: Int
+        get() = when {
+            mode == "Pomodoro" && isBreakPhase -> {
+                (if (isLongBreak) pomodoroLongBreakMinutes else pomodoroShortBreakMinutes) * 60
+            }
+            else -> (plannedMinutes * 60).coerceAtLeast(1)
+        }
+
     val progress: Float
         get() {
             if (mode == "Stopwatch") return ((elapsedStopwatchSeconds % 60) / 60f)
-            val total = (plannedMinutes * 60).coerceAtLeast(1)
+            val total = currentPhaseTotalSeconds.coerceAtLeast(1)
             return ((total - remainingSeconds).toFloat() / total.toFloat()).coerceIn(0f, 1f)
         }
 
@@ -423,6 +438,12 @@ class MainViewModel @Inject constructor(
     fun stopFocusSession(completionNote: String = "") {
         if (!focusTimerController.state.value.isRunning) return
         FocusTimerService.stop(appContext, completionNote)
+    }
+
+    fun skipPomodoroBreak() {
+        val current = focusTimerController.state.value
+        if (!current.isRunning || current.mode != "Pomodoro" || !current.isBreakPhase) return
+        FocusTimerService.skipBreak(appContext)
     }
 
     fun addTodoTask(title: String, category: String, estimatedMinutes: Int) {

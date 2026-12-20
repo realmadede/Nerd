@@ -103,6 +103,20 @@ class UpdateHandler @Inject constructor() {
             val latest = SemVer.parse(tagName)
                 ?: return UpdateCheckResult.Failed("Could not parse release tag '$tagName'.")
             val htmlUrl = obj.optString("html_url", "")
+            val assets = obj.optJSONArray("assets")
+            var directApkUrl = ""
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    val name = asset.optString("name", "")
+                    val url = asset.optString("browser_download_url", "")
+                    if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+                        directApkUrl = url
+                        if (name.equals("Nerd-latest.apk", ignoreCase = true)) break
+                    }
+                }
+            }
+            val downloadUrl = directApkUrl.ifBlank { htmlUrl }
             val notes = obj.optString("body", "").take(600)
 
             if (latest > current) {
@@ -110,7 +124,7 @@ class UpdateHandler @Inject constructor() {
                     currentVersion = currentVersionName,
                     latestVersion = tagName,
                     releaseNotes = notes,
-                    releaseUrl = htmlUrl
+                    releaseUrl = downloadUrl
                 )
             } else {
                 UpdateCheckResult.UpToDate(currentVersionName)

@@ -48,21 +48,23 @@ jobs:
               --key-pass "pass:$KEY_PASSWORD" \
               --out "dist/nerd-${GITHUB_REF_NAME}.apk" \
               app/build/outputs/apk/release/app-release-unsigned.apk
+            cp "dist/nerd-${GITHUB_REF_NAME}.apk" "dist/Nerd-latest.apk"
             rm -f release.keystore
           else
             ./gradlew :app:assembleDebug --no-daemon
             cp app/build/outputs/apk/debug/app-debug.apk "dist/nerd-${GITHUB_REF_NAME}-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/Nerd-latest.apk"
           fi
 
       - name: Generate SHA-256 checksums
         run: |
           cd dist
-          sha256sum nerd-${GITHUB_REF_NAME}*.apk > SHA256SUMS.txt
+          sha256sum *.apk > SHA256SUMS.txt
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           files: |
-            dist/nerd-${GITHUB_REF_NAME}*.apk
+            dist/*.apk
             dist/SHA256SUMS.txt

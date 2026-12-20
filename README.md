@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/realmadede/Nerd/actions/workflows/ci.yml/badge.svg)](https://github.com/realmadede/Nerd/actions/workflows/ci.yml)
 [![Release](https://github.com/realmadede/Nerd/actions/workflows/release.yml/badge.svg)](https://github.com/realmadede/Nerd/actions/workflows/release.yml)
-[![Latest Release](https://img.shields.io/github/v/release/realmadede/Nerd?label=Download%20APK&color=2D6A3E)](https://github.com/realmadede/Nerd/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/realmadede/Nerd?label=Download%20APK&color=2D6A3E)](https://github.com/realmadede/Nerd/releases/latest/download/Nerd-latest.apk)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3--or--later-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84.svg?logo=android&logoColor=white)](https://developer.android.com)
 
@@ -20,8 +20,9 @@ Inside one cohesive local app, **Nerd** combines:
 > Once a commitment is activated, the user cannot change, weaken, pause, override, or cancel its restrictions until the commitment reaches its persisted expiration timestamp.
 
 ## Download
-- **Latest APK (GitHub Releases)**: [Download Nerd APK](https://github.com/realmadede/Nerd/releases/latest)
-- Every tagged release (`v*`) automatically builds the APK and publishes `SHA256SUMS.txt` via [.github/workflows/release.yml](.github/workflows/release.yml).
+- **Direct APK Download**: [Download Nerd-latest.apk](https://github.com/realmadede/Nerd/releases/latest/download/Nerd-latest.apk) *(starts downloading immediately on phone or desktop)*
+- **All Releases & SHA-256 Checksums**: [GitHub Releases](https://github.com/realmadede/Nerd/releases)
+- Every tagged release (`v*`) automatically builds the APK and publishes `Nerd-latest.apk` and `SHA256SUMS.txt` via [.github/workflows/release.yml](.github/workflows/release.yml).
 
 ## Design & Attribution
 - Visual direction and UI craft follow **Unslop** by Damir Sokolovsky (`@heydamir`, CC-BY-4.0): matte graphite dark / warm paper light palettes, quiet neutral chrome, single accent, dot-matrix tabular numerals, and native Jetpack Compose AGSL Liquid Glass surfaces (API 33+ with frosted fallback on API 26–32).

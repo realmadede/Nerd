@@ -483,7 +483,7 @@ fun ProtectionStatusScreen(
                                     },
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text("Open release page")
+                                    Text("Download APK")
                                 }
                             }
                         }

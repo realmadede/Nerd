@@ -1,6 +1,20 @@
 # Nerd — Personal Commitment Blocker
 
-A fully open-source (`GPL-3.0-or-later`), local-first, native Android discipline instrument built in Kotlin and Jetpack Compose. **Nerd** enforces user-defined immutable application limits via Android **Device Owner** (`DevicePolicyManager`), paired with a **Focus Mode + To-Do** timer with automatic **Do Not Disturb**, a 6-currency **Expenses Tracker** (`TZS` default), and an opt-in GitHub Releases **Update Handler**.
+[![CI](https://github.com/realmadede/Nerd/actions/workflows/ci.yml/badge.svg)](https://github.com/realmadede/Nerd/actions/workflows/ci.yml)
+[![Release](https://github.com/realmadede/Nerd/actions/workflows/release.yml/badge.svg)](https://github.com/realmadede/Nerd/actions/workflows/release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/realmadede/Nerd?label=Download%20APK&color=2D6A3E)](https://github.com/realmadede/Nerd/releases/latest)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3--or--later-blue.svg)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84.svg?logo=android&logoColor=white)](https://developer.android.com)
+
+## About This Repository
+
+**Nerd** is a fully open-source (`GPL-3.0-or-later`), local-first, native Android discipline instrument built in Kotlin and Jetpack Compose. It is designed to help you make deliberate decisions about your digital habits when thinking clearly and prevent you from impulsively reversing them later—with zero accounts, zero cloud sync, and zero telemetry.
+
+Inside one cohesive local app, **Nerd** combines:
+- **Immutable App Commitments (Device Owner)**: Lock independent daily usage allowances (30–120 min) for any installed apps for at least 14 consecutive days via `DevicePolicyManager`.
+- **Focus Mode + To-Do with Automatic DND**: Link tasks to a dot-matrix focus timer that automatically enables Android Do Not Disturb and restores your prior notification policy when finished.
+- **Private Expenses Tracker**: Local-only expense logging across 6 currencies (`USD`, `EUR`, `GBP`, `KES`, `UGX`, and `TZS` as default).
+- **Opt-in GitHub Releases Updater**: Manual, user-triggered version checks against GitHub Releases.
 
 > **Core Product Principle**
 > Once a commitment is activated, the user cannot change, weaken, pause, override, or cancel its restrictions until the commitment reaches its persisted expiration timestamp.

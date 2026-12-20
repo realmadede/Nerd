@@ -570,9 +570,13 @@ fun ProtectionStatusScreen(
                     StatusRow("Accessibility (optional friction)", protectionStatus?.isAccessibilityEnabled == true)
 
                     Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         GlassOutlinedPillButton(
                             text = "Usage",
+                            modifier = Modifier.weight(0.95f),
                             onClick = {
                                 context.startActivity(
                                     Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
@@ -580,9 +584,14 @@ fun ProtectionStatusScreen(
                                 )
                             }
                         )
-                        GlassOutlinedPillButton(text = "DND", onClick = onOpenDndSettings)
+                        GlassOutlinedPillButton(
+                            text = "DND",
+                            modifier = Modifier.weight(0.85f),
+                            onClick = onOpenDndSettings
+                        )
                         GlassOutlinedPillButton(
                             text = "Accessibility",
+                            modifier = Modifier.weight(1.25f),
                             onClick = {
                                 context.startActivity(
                                     Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
@@ -667,9 +676,13 @@ fun ProtectionStatusScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = NerdPalette.TextSecondary
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         GlassOutlinedPillButton(
-                            text = if (cloudSyncUri.isNotBlank()) "Sync to Drive" else "Link Drive",
+                            text = if (cloudSyncUri.isNotBlank()) "Sync Drive" else "Link Drive",
+                            modifier = Modifier.weight(1.15f),
                             onClick = {
                                 if (cloudSyncUri.isNotBlank()) {
                                     pendingDriveSyncUri = Uri.parse(cloudSyncUri)
@@ -678,12 +691,21 @@ fun ProtectionStatusScreen(
                                 }
                             }
                         )
-                        GlassOutlinedPillButton(text = "Local", onClick = { showBackupExportDialog = true })
-                        GlassOutlinedPillButton(text = "Restore", onClick = { openBackupLauncher.launch(arrayOf("*/*")) })
+                        GlassOutlinedPillButton(
+                            text = "Local",
+                            modifier = Modifier.weight(0.9f),
+                            onClick = { showBackupExportDialog = true }
+                        )
+                        GlassOutlinedPillButton(
+                            text = "Restore",
+                            modifier = Modifier.weight(0.95f),
+                            onClick = { openBackupLauncher.launch(arrayOf("*/*")) }
+                        )
                     }
                     if (cloudSyncUri.isNotBlank()) {
                         GlassOutlinedPillButton(
                             text = "Change Drive",
+                            modifier = Modifier.fillMaxWidth(),
                             onClick = { createDriveBackupLauncher.launch("Nerd-Sync.nerdbackup") }
                         )
                     }

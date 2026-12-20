@@ -9,9 +9,12 @@ import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.CommitmentStatus
 import org.commitmentblocker.commitment.DailyAppUsage
 import org.commitmentblocker.commitment.DailyResetEvaluator
+import org.commitmentblocker.commitment.ScheduleEvaluator
+import org.commitmentblocker.commitment.ShieldTimeWindow
 import org.commitmentblocker.commitment.TimeIntegrityEngine
 import org.commitmentblocker.persistence.CommitmentLoadResult
 import org.commitmentblocker.persistence.CommitmentRepository
+import org.commitmentblocker.persistence.FocusAndTodoDao
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,6 +40,7 @@ data class ReconciliationOutcome(
 class EnforcementCoordinator @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: CommitmentRepository,
+    private val focusAndTodoDao: FocusAndTodoDao,
     private val policyController: PackagePolicyController,
     private val timeIntegrityEngine: TimeIntegrityEngine,
     private val dailyResetEvaluator: DailyResetEvaluator
@@ -99,6 +103,18 @@ class EnforcementCoordinator @Inject constructor(
                 packageName = rule.packageName,
                 details = pkgBlock.message,
                 policyVerified = pkgBlock.verifiedBySystem
+            )
+        }
+        val domains = focusAndTodoDao.getBlockedDomains(commitment.id).map { it.domain }
+        if (domains.isNotEmpty()) {
+            val urlRes = policyController.applyBrowserUrlBlocklist(domains)
+            repository.recordAuditEvent(
+                commitmentId = commitment.id,
+                timestampEpochMs = nowEpochMs,
+                eventType = "BROWSER_URL_BLOCKLIST",
+                packageName = null,
+                details = urlRes.message,
+                policyVerified = urlRes.verifiedBySystem
             )
         }
         return selfBlock.verifiedBySystem
@@ -170,6 +186,8 @@ class EnforcementCoordinator @Inject constructor(
                         policyController.unsuspendPackage(rule.packageName)
                         policyController.setPackageUninstallBlocked(rule.packageName, false)
                     }
+                    policyController.clearBrowserUrlBlocklist()
+                    policyController.setGrayscaleEnabled(false)
                     policyController.setSelfUninstallBlocked(false)
                     return ReconciliationOutcome(
                         trustedNowEpochMs = trustedNow,
@@ -190,10 +208,20 @@ class EnforcementCoordinator @Inject constructor(
                     trustedNowEpochMs = trustedNow
                 )
 
+                val schedules = focusAndTodoDao.getShieldSchedules(evaluated.id).map {
+                    ShieldTimeWindow(it.label, it.startHour, it.startMinute, it.endHour, it.endMinute)
+                }
+                val inScheduledLockdown = ScheduleEvaluator.isAnyWindowActive(
+                    windows = schedules,
+                    trustedNowEpochMs = trustedNow,
+                    commitmentTimezoneId = evaluated.timezoneId
+                )
+
                 val (suspended, active) = enforcePerAppState(
                     commitment = evaluated,
                     todayUsages = todayUsages,
-                    trustedNowEpochMs = trustedNow
+                    trustedNowEpochMs = trustedNow,
+                    forceLockAll = inScheduledLockdown
                 )
 
                 ReconciliationOutcome(
@@ -218,14 +246,15 @@ class EnforcementCoordinator @Inject constructor(
     suspend fun enforcePerAppState(
         commitment: Commitment,
         todayUsages: List<DailyAppUsage>,
-        trustedNowEpochMs: Long
+        trustedNowEpochMs: Long,
+        forceLockAll: Boolean = false
     ): Pair<Set<String>, Set<String>> {
         val todayIso = dailyResetEvaluator.currentLocalDate(trustedNowEpochMs, commitment.timezoneId).toString()
         val suspended = mutableSetOf<String>()
         val active = mutableSetOf<String>()
 
         todayUsages.forEach { usage ->
-            if (usage.isLimitReached) {
+            if (forceLockAll || usage.isLimitReached) {
                 val result = policyController.suspendPackage(usage.packageName)
                 if (result.verifiedBySystem) {
                     suspended += usage.packageName

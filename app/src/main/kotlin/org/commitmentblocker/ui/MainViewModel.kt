@@ -7,20 +7,21 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.commitmentblocker.BuildConfig
 import org.commitmentblocker.analytics.AdaptiveAnalysisEngine
 import org.commitmentblocker.analytics.AdaptiveAnalysisReport
+import org.commitmentblocker.analytics.DisciplineScoreBreakdown
+import org.commitmentblocker.analytics.DisciplineScoreCalculator
 import org.commitmentblocker.analytics.UsageSessionSummary
+import org.commitmentblocker.backup.BackupResult
+import org.commitmentblocker.backup.EncryptedBackupManager
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.CommitmentConstraints
 import org.commitmentblocker.commitment.CommitmentEngine
@@ -29,17 +30,28 @@ import org.commitmentblocker.commitment.CommitmentStatus
 import org.commitmentblocker.commitment.DailyAppUsage
 import org.commitmentblocker.commitment.DailyResetEvaluator
 import org.commitmentblocker.commitment.DraftCommitment
+import org.commitmentblocker.commitment.ShieldTimeWindow
 import org.commitmentblocker.commitment.ValidationReport
 import org.commitmentblocker.enforcement.EnforcementCoordinator
+import org.commitmentblocker.expenses.NerdPdfExporter
+import org.commitmentblocker.expenses.PdfExportResult
 import org.commitmentblocker.expenses.SupportedCurrency
 import org.commitmentblocker.focus.DndController
+import org.commitmentblocker.focus.FocusTimerController
+import org.commitmentblocker.focus.FocusTimerService
 import org.commitmentblocker.persistence.AppPreferencesDataStore
+import org.commitmentblocker.persistence.BlockedDomainEntity
 import org.commitmentblocker.persistence.CommitmentRepository
+import org.commitmentblocker.persistence.DailyHabitEntity
 import org.commitmentblocker.persistence.EnforcementAuditEntity
+import org.commitmentblocker.persistence.ExpenseBudgetEntity
 import org.commitmentblocker.persistence.ExpenseDao
 import org.commitmentblocker.persistence.ExpenseEntity
 import org.commitmentblocker.persistence.FocusAndTodoDao
 import org.commitmentblocker.persistence.FocusSessionEntity
+import org.commitmentblocker.persistence.IncomeEntity
+import org.commitmentblocker.persistence.RecurringExpenseEntity
+import org.commitmentblocker.persistence.ShieldScheduleEntity
 import org.commitmentblocker.persistence.TodoTaskEntity
 import org.commitmentblocker.scheduler.CommitmentScheduler
 import org.commitmentblocker.security.DeviceProtectionStatus
@@ -90,23 +102,39 @@ data class CommitmentUiState(
     val todayUsage: List<DailyAppUsage> = emptyList(),
     val historicalUsage: List<DailyAppUsage> = emptyList(),
     val adaptiveReport: AdaptiveAnalysisReport? = null,
+    val disciplineScore: DisciplineScoreBreakdown? = null,
     val auditEvents: List<EnforcementAuditEntity> = emptyList(),
     val protectionStatus: DeviceProtectionStatus? = null,
     val hasDndPermission: Boolean = false,
     val installedApps: List<InstalledAppInfo> = emptyList(),
     val appLabels: Map<String, String> = emptyMap(),
     val draft: DraftCommitment = DraftCommitment(),
+    val draftBlockedDomains: List<String> = emptyList(),
+    val draftSchedules: List<ShieldTimeWindow> = emptyList(),
     val validationReport: ValidationReport? = null,
     val trustedNowEpochMs: Long = System.currentTimeMillis(),
     val errorMessage: String? = null,
+    val statusToastMessage: String? = null,
     val isConfiguringNewCommitment: Boolean = false,
-    // Expenses (6 currencies, TZS default)
+    // Expenses + Budgets + Income + Recurring + PDF
     val selectedCurrency: SupportedCurrency = SupportedCurrency.DEFAULT,
     val expenses: List<ExpenseEntity> = emptyList(),
-    // Focus + To-Do + DND
+    val budgets: List<ExpenseBudgetEntity> = emptyList(),
+    val incomes: List<IncomeEntity> = emptyList(),
+    val recurringExpenses: List<RecurringExpenseEntity> = emptyList(),
+    val lastPdfExportResult: PdfExportResult? = null,
+    // Focus + To-Do + Habits
     val tasks: List<TodoTaskEntity> = emptyList(),
+    val habits: List<DailyHabitEntity> = emptyList(),
     val focusSessions: List<FocusSessionEntity> = emptyList(),
     val focusState: ActiveFocusState = ActiveFocusState(),
+    // Preferences & Security toggles
+    val grayscaleDuringFocus: Boolean = false,
+    val focusSuspendTrackedApps: Boolean = true,
+    val mindfulFrictionEnabled: Boolean = false,
+    val biometricLockEnabled: Boolean = false,
+    val smsParserEnabled: Boolean = false,
+    val lastBackupResult: BackupResult? = null,
     // Opt-in Update Handler
     val isCheckingUpdates: Boolean = false,
     val updateCheckResult: UpdateCheckResult? = null
@@ -125,7 +153,10 @@ class MainViewModel @Inject constructor(
     private val preferences: AppPreferencesDataStore,
     private val expenseDao: ExpenseDao,
     private val focusAndTodoDao: FocusAndTodoDao,
+    private val focusTimerController: FocusTimerController,
     private val dndController: DndController,
+    private val pdfExporter: NerdPdfExporter,
+    private val backupManager: EncryptedBackupManager,
     private val updateHandler: UpdateHandler,
     private val engine: CommitmentEngine,
     private val policyVerifier: PolicyVerifier,
@@ -140,47 +171,88 @@ class MainViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(CommitmentUiState())
     val uiState: StateFlow<CommitmentUiState> = _uiState.asStateFlow()
 
-    private var focusTimerJob: Job? = null
-
     init {
         observePreferences()
         observeExpensesAndFocus()
+        observeFocusTimerController()
         refreshSystemState()
         observeCommitmentState()
+        reconcileDueRecurringExpenses()
+    }
+
+    private fun observeFocusTimerController() {
+        viewModelScope.launch {
+            focusTimerController.state.collectLatest { timerState ->
+                _uiState.update { it.copy(focusState = timerState) }
+            }
+        }
     }
 
     private fun observePreferences() {
-        viewModelScope.launch {
-            preferences.onboardingCompleted.collectLatest { done ->
-                _uiState.update { it.copy(onboardingCompleted = done) }
-            }
-        }
-        viewModelScope.launch {
-            preferences.userDisplayName.collectLatest { name ->
-                _uiState.update { it.copy(userDisplayName = name) }
-            }
-        }
-        viewModelScope.launch {
-            preferences.defaultCurrencyCode.collectLatest { code ->
-                _uiState.update { it.copy(selectedCurrency = SupportedCurrency.fromCode(code)) }
-            }
-        }
+        viewModelScope.launch { preferences.onboardingCompleted.collectLatest { v -> _uiState.update { it.copy(onboardingCompleted = v) } } }
+        viewModelScope.launch { preferences.userDisplayName.collectLatest { v -> _uiState.update { it.copy(userDisplayName = v) } } }
+        viewModelScope.launch { preferences.defaultCurrencyCode.collectLatest { code -> _uiState.update { it.copy(selectedCurrency = SupportedCurrency.fromCode(code)) }; recomputeDisciplineScore() } }
+        viewModelScope.launch { preferences.grayscaleDuringFocus.collectLatest { v -> _uiState.update { it.copy(grayscaleDuringFocus = v) } } }
+        viewModelScope.launch { preferences.focusSuspendTrackedApps.collectLatest { v -> _uiState.update { it.copy(focusSuspendTrackedApps = v) } } }
+        viewModelScope.launch { preferences.mindfulFrictionEnabled.collectLatest { v -> _uiState.update { it.copy(mindfulFrictionEnabled = v) } } }
+        viewModelScope.launch { preferences.biometricLockEnabled.collectLatest { v -> _uiState.update { it.copy(biometricLockEnabled = v) } } }
+        viewModelScope.launch { preferences.smsParserEnabled.collectLatest { v -> _uiState.update { it.copy(smsParserEnabled = v) } } }
     }
 
     private fun observeExpensesAndFocus() {
-        viewModelScope.launch {
-            expenseDao.observeAllExpenses().collectLatest { list ->
-                _uiState.update { it.copy(expenses = list) }
-            }
-        }
-        viewModelScope.launch {
-            focusAndTodoDao.observeAllTasks().collectLatest { list ->
-                _uiState.update { it.copy(tasks = list) }
-            }
-        }
-        viewModelScope.launch {
-            focusAndTodoDao.observeFocusSessions().collectLatest { list ->
-                _uiState.update { it.copy(focusSessions = list) }
+        viewModelScope.launch { expenseDao.observeAllExpenses().collectLatest { list -> _uiState.update { it.copy(expenses = list) }; recomputeDisciplineScore() } }
+        viewModelScope.launch { expenseDao.observeBudgets().collectLatest { list -> _uiState.update { it.copy(budgets = list) }; recomputeDisciplineScore() } }
+        viewModelScope.launch { expenseDao.observeAllIncome().collectLatest { list -> _uiState.update { it.copy(incomes = list) } } }
+        viewModelScope.launch { expenseDao.observeRecurringExpenses().collectLatest { list -> _uiState.update { it.copy(recurringExpenses = list) } } }
+        viewModelScope.launch { focusAndTodoDao.observeAllTasks().collectLatest { list -> _uiState.update { it.copy(tasks = list) } } }
+        viewModelScope.launch { focusAndTodoDao.observeHabits().collectLatest { list -> _uiState.update { it.copy(habits = list) }; recomputeDisciplineScore() } }
+        viewModelScope.launch { focusAndTodoDao.observeFocusSessions().collectLatest { list -> _uiState.update { it.copy(focusSessions = list) }; recomputeDisciplineScore() } }
+    }
+
+    private fun recomputeDisciplineScore() {
+        val s = _uiState.value
+        val todayIso = LocalDate.now().toString()
+        val monthPrefix = todayIso.substring(0, 7)
+        val todayFocusMins = (s.focusSessions.filter { it.localDateIso == todayIso }.sumOf { it.completedMillis } / 60_000L).toInt()
+        val monthSpent = s.expenses
+            .filter { it.currencyCode.equals(s.selectedCurrency.code, true) && it.localDateIso.startsWith(monthPrefix) }
+            .sumOf { it.amountMinorUnits }
+        val monthBudget = s.budgets.firstOrNull {
+            it.currencyCode.equals(s.selectedCurrency.code, true) && it.category == NerdPdfExporter.TOTAL_BUDGET_KEY
+        }?.monthlyLimitMinorUnits
+        val habitsDone = s.habits.count { it.lastCompletedDateIso == todayIso }
+
+        val breakdown = DisciplineScoreCalculator.calculate(
+            todayAppUsage = s.todayUsage,
+            todayFocusMinutes = todayFocusMins,
+            monthSpentMinorUnits = monthSpent,
+            monthBudgetMinorUnits = monthBudget,
+            habitsCompletedToday = habitsDone,
+            totalHabits = s.habits.size
+        )
+        _uiState.update { it.copy(disciplineScore = breakdown) }
+    }
+
+    private fun reconcileDueRecurringExpenses() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val today = LocalDate.now()
+            val monthIso = today.toString().substring(0, 7)
+            val recurring = expenseDao.getRecurringExpensesSnapshot()
+            recurring.forEach { rec ->
+                if (today.dayOfMonth >= rec.dayOfMonth && rec.lastLoggedMonthIso != monthIso) {
+                    expenseDao.insertExpense(
+                        ExpenseEntity(
+                            title = rec.title,
+                            amountMinorUnits = rec.amountMinorUnits,
+                            currencyCode = rec.currencyCode,
+                            category = rec.category,
+                            note = "Auto-logged recurring bill",
+                            timestampEpochMs = System.currentTimeMillis(),
+                            localDateIso = today.toString()
+                        )
+                    )
+                    expenseDao.upsertRecurringExpense(rec.copy(lastLoggedMonthIso = monthIso))
+                }
             }
         }
     }
@@ -196,20 +268,12 @@ class MainViewModel @Inject constructor(
                         isLoading = false,
                         latestCommitment = commitment,
                         trustedNowEpochMs = trustedNow,
-                        isConfiguringNewCommitment = if (commitment?.status == CommitmentStatus.ACTIVE) {
-                            false
-                        } else {
-                            it.isConfiguringNewCommitment
-                        }
+                        isConfiguringNewCommitment = if (commitment?.status == CommitmentStatus.ACTIVE) false else it.isConfiguringNewCommitment
                     )
                 }
-
-                if (commitment != null) {
-                    observeCommitmentDetails(commitment, trustedNow)
-                }
+                if (commitment != null) observeCommitmentDetails(commitment, trustedNow)
             }
         }
-
         viewModelScope.launch {
             repository.observeRecentAuditEvents(40).collectLatest { events ->
                 _uiState.update { it.copy(auditEvents = events) }
@@ -219,37 +283,21 @@ class MainViewModel @Inject constructor(
 
     private fun observeCommitmentDetails(commitment: Commitment, trustedNow: Long) {
         val todayIso = dailyResetEvaluator.currentLocalDate(trustedNow, commitment.timezoneId).toString()
-
         viewModelScope.launch {
             repository.observeDailyUsageForDate(commitment.id, todayIso).collectLatest { usageList ->
                 _uiState.update { it.copy(todayUsage = usageList) }
+                recomputeDisciplineScore()
             }
         }
-
         viewModelScope.launch {
             repository.observeAllDailyUsage(commitment.id).collectLatest { allUsage ->
                 val sessions = withContext(Dispatchers.IO) {
                     repository.getUsageSessions(commitment.id).map { s ->
-                        UsageSessionSummary(
-                            packageName = s.packageName,
-                            localDateIso = s.localDateIso,
-                            hourOfDay = s.hourOfDay,
-                            durationMillis = s.durationMillis
-                        )
+                        UsageSessionSummary(s.packageName, s.localDateIso, s.hourOfDay, s.durationMillis)
                     }
                 }
-                val report = analyticsEngine.analyze(
-                    commitment = commitment,
-                    dailyRecords = allUsage,
-                    sessions = sessions,
-                    trustedNowEpochMs = _uiState.value.trustedNowEpochMs
-                )
-                _uiState.update {
-                    it.copy(
-                        historicalUsage = allUsage,
-                        adaptiveReport = report
-                    )
-                }
+                val report = analyticsEngine.analyze(commitment, allUsage, sessions, _uiState.value.trustedNowEpochMs)
+                _uiState.update { it.copy(historicalUsage = allUsage, adaptiveReport = report) }
             }
         }
     }
@@ -285,148 +333,65 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    // --- Focus Mode + To-Do + Automatic DND ---
+    // --- Focus Mode (backed by persistent FocusTimerService) ---
 
     fun setFocusMode(mode: String) {
-        if (_uiState.value.focusState.isRunning) return
+        if (focusTimerController.state.value.isRunning) return
         val defaultMins = when (mode) {
             "Pomodoro" -> 25
             "Stopwatch" -> 0
-            else -> _uiState.value.focusState.plannedMinutes.coerceAtLeast(5)
+            else -> focusTimerController.state.value.plannedMinutes.coerceAtLeast(5)
         }
-        _uiState.update {
+        focusTimerController.updateState {
             it.copy(
-                focusState = it.focusState.copy(
-                    mode = mode,
-                    plannedMinutes = if (mode == "Stopwatch") it.focusState.plannedMinutes else defaultMins,
-                    remainingSeconds = defaultMins * 60,
-                    elapsedStopwatchSeconds = 0
-                )
+                mode = mode,
+                plannedMinutes = if (mode == "Stopwatch") it.plannedMinutes else defaultMins,
+                remainingSeconds = defaultMins * 60,
+                elapsedStopwatchSeconds = 0
             )
         }
     }
 
     fun setFocusSessionTitle(title: String) {
-        if (_uiState.value.focusState.isRunning) return
-        _uiState.update {
-            it.copy(focusState = it.focusState.copy(linkedTaskTitle = title.ifBlank { "Deep Focus" }))
-        }
+        if (focusTimerController.state.value.isRunning) return
+        focusTimerController.updateState { it.copy(linkedTaskTitle = title.ifBlank { "Deep Focus" }) }
     }
 
     fun setFocusDurationMinutes(minutes: Int) {
-        if (_uiState.value.focusState.isRunning) return
+        if (focusTimerController.state.value.isRunning) return
         val clamped = minutes.coerceIn(5, 180)
-        _uiState.update {
-            it.copy(
-                focusState = it.focusState.copy(
-                    plannedMinutes = clamped,
-                    remainingSeconds = clamped * 60
-                )
-            )
-        }
+        focusTimerController.updateState { it.copy(plannedMinutes = clamped, remainingSeconds = clamped * 60) }
     }
 
     fun linkFocusTask(task: TodoTaskEntity?) {
-        if (_uiState.value.focusState.isRunning) return
-        _uiState.update {
+        if (focusTimerController.state.value.isRunning) return
+        focusTimerController.updateState {
             it.copy(
-                focusState = it.focusState.copy(
-                    linkedTaskId = task?.id,
-                    linkedTaskTitle = task?.title ?: "Deep Focus",
-                    linkedCategory = task?.category ?: "",
-                    plannedMinutes = task?.estimatedMinutes ?: it.focusState.plannedMinutes,
-                    remainingSeconds = (task?.estimatedMinutes ?: it.focusState.plannedMinutes) * 60
-                )
+                linkedTaskId = task?.id,
+                linkedTaskTitle = task?.title ?: "Deep Focus",
+                linkedCategory = task?.category ?: "",
+                plannedMinutes = task?.estimatedMinutes ?: it.plannedMinutes,
+                remainingSeconds = (task?.estimatedMinutes ?: it.plannedMinutes) * 60
             )
         }
     }
 
     fun startFocusSession() {
-        val current = _uiState.value.focusState
+        val current = focusTimerController.state.value
         if (current.isRunning) return
-
-        val dndEnabled = dndController.enableFocusDnd()
-        val nowMs = System.currentTimeMillis()
-        _uiState.update {
-            it.copy(
-                hasDndPermission = dndController.hasDndPermission(),
-                focusState = current.copy(
-                    isRunning = true,
-                    remainingSeconds = current.plannedMinutes * 60,
-                    elapsedStopwatchSeconds = 0,
-                    dndActive = dndEnabled,
-                    startedAtEpochMs = nowMs
-                )
-            )
-        }
-
-        focusTimerJob?.cancel()
-        focusTimerJob = viewModelScope.launch {
-            while (isActive) {
-                delay(1_000L)
-                val stateNow = _uiState.value.focusState
-                if (stateNow.mode == "Stopwatch") {
-                    _uiState.update {
-                        it.copy(focusState = it.focusState.copy(elapsedStopwatchSeconds = stateNow.elapsedStopwatchSeconds + 1))
-                    }
-                } else {
-                    val nextRemaining = (stateNow.remainingSeconds - 1).coerceAtLeast(0)
-                    if (nextRemaining == 0) {
-                        finishFocusSession(completedFully = true)
-                        break
-                    } else {
-                        _uiState.update {
-                            it.copy(focusState = it.focusState.copy(remainingSeconds = nextRemaining))
-                        }
-                    }
-                }
-            }
-        }
+        FocusTimerService.start(
+            context = appContext,
+            mode = current.mode,
+            plannedMinutes = current.plannedMinutes,
+            title = current.linkedTaskTitle,
+            category = current.linkedCategory,
+            taskId = current.linkedTaskId
+        )
     }
 
-    fun stopFocusSession() {
-        if (!_uiState.value.focusState.isRunning) return
-        finishFocusSession(completedFully = false)
-    }
-
-    private fun finishFocusSession(completedFully: Boolean) {
-        focusTimerJob?.cancel()
-        focusTimerJob = null
-        val snapshot = _uiState.value.focusState
-        dndController.restorePreviousDndState()
-
-        val endedMs = System.currentTimeMillis()
-        val elapsedMillis = (endedMs - snapshot.startedAtEpochMs).coerceAtLeast(0L)
-
-        viewModelScope.launch(Dispatchers.IO) {
-            focusAndTodoDao.insertFocusSession(
-                FocusSessionEntity(
-                    taskId = snapshot.linkedTaskId,
-                    taskTitle = snapshot.linkedTaskTitle,
-                    category = snapshot.linkedCategory,
-                    plannedMinutes = snapshot.plannedMinutes,
-                    completedMillis = elapsedMillis,
-                    dndEnabled = snapshot.dndActive,
-                    completedFully = completedFully,
-                    startedAtEpochMs = snapshot.startedAtEpochMs,
-                    endedAtEpochMs = endedMs,
-                    localDateIso = LocalDate.now().toString()
-                )
-            )
-            if (completedFully && snapshot.linkedTaskId != null) {
-                focusAndTodoDao.setTaskCompleted(snapshot.linkedTaskId, true, endedMs)
-            }
-        }
-
-        _uiState.update {
-            it.copy(
-                focusState = snapshot.copy(
-                    isRunning = false,
-                    dndActive = false,
-                    remainingSeconds = snapshot.plannedMinutes * 60
-                )
-            )
-        }
+    fun stopFocusSession(completionNote: String = "") {
+        if (!focusTimerController.state.value.isRunning) return
+        FocusTimerService.stop(appContext, completionNote)
     }
 
     fun addTodoTask(title: String, category: String, estimatedMinutes: Int) {
@@ -448,35 +413,55 @@ class MainViewModel @Inject constructor(
     fun toggleTodoTask(task: TodoTaskEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             val nextDone = !task.isCompleted
-            focusAndTodoDao.setTaskCompleted(
-                id = task.id,
-                completed = nextDone,
-                completedAtEpochMs = if (nextDone) System.currentTimeMillis() else null
-            )
+            focusAndTodoDao.setTaskCompleted(task.id, nextDone, if (nextDone) System.currentTimeMillis() else null)
         }
     }
 
     fun deleteTodoTask(taskId: Long) {
+        viewModelScope.launch(Dispatchers.IO) { focusAndTodoDao.deleteTask(taskId) }
+    }
+
+    // --- Daily Habits ---
+
+    fun addHabit(title: String) {
+        val cleaned = title.trim()
+        if (cleaned.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            focusAndTodoDao.deleteTask(taskId)
+            focusAndTodoDao.upsertHabit(DailyHabitEntity(title = cleaned, createdAtEpochMs = System.currentTimeMillis()))
         }
+    }
+
+    fun toggleHabitToday(habit: DailyHabitEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val today = LocalDate.now()
+            val todayIso = today.toString()
+            val yesterdayIso = today.minusDays(1).toString()
+            val updated = if (habit.lastCompletedDateIso == todayIso) {
+                habit.copy(lastCompletedDateIso = "", currentStreak = (habit.currentStreak - 1).coerceAtLeast(0))
+            } else {
+                val nextStreak = if (habit.lastCompletedDateIso == yesterdayIso) habit.currentStreak + 1 else 1
+                habit.copy(lastCompletedDateIso = todayIso, currentStreak = nextStreak)
+            }
+            focusAndTodoDao.upsertHabit(updated)
+        }
+    }
+
+    fun deleteHabit(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) { focusAndTodoDao.deleteHabit(id) }
     }
 
     fun openDndSettingsIntent() = dndController.createDndSettingsIntent()
 
-    // --- Expenses (6 currencies, TZS default) ---
+    // --- Expenses, Budgets, Income, Recurring, PDF ---
 
     fun selectCurrency(currency: SupportedCurrency) {
-        viewModelScope.launch(Dispatchers.IO) {
-            preferences.setDefaultCurrencyCode(currency.code)
-        }
+        viewModelScope.launch(Dispatchers.IO) { preferences.setDefaultCurrencyCode(currency.code) }
     }
 
     fun addExpense(title: String, rawAmount: String, currency: SupportedCurrency, category: String, note: String) {
         val cleanedTitle = title.trim()
         val minorUnits = currency.parseToMinorUnits(rawAmount) ?: return
         if (cleanedTitle.isEmpty()) return
-
         viewModelScope.launch(Dispatchers.IO) {
             expenseDao.insertExpense(
                 ExpenseEntity(
@@ -493,8 +478,92 @@ class MainViewModel @Inject constructor(
     }
 
     fun deleteExpense(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) { expenseDao.deleteExpense(id) }
+    }
+
+    fun addIncome(title: String, rawAmount: String, currency: SupportedCurrency) {
+        val cleanedTitle = title.trim()
+        val minorUnits = currency.parseToMinorUnits(rawAmount) ?: return
+        if (cleanedTitle.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            expenseDao.deleteExpense(id)
+            expenseDao.insertIncome(
+                IncomeEntity(
+                    title = cleanedTitle,
+                    amountMinorUnits = minorUnits,
+                    currencyCode = currency.code,
+                    timestampEpochMs = System.currentTimeMillis(),
+                    localDateIso = LocalDate.now().toString()
+                )
+            )
+        }
+    }
+
+    fun setMonthlyBudget(rawLimit: String, currency: SupportedCurrency, category: String = NerdPdfExporter.TOTAL_BUDGET_KEY) {
+        val minorUnits = currency.parseToMinorUnits(rawLimit) ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            expenseDao.upsertBudget(
+                ExpenseBudgetEntity(currencyCode = currency.code, category = category, monthlyLimitMinorUnits = minorUnits)
+            )
+        }
+    }
+
+    fun addRecurringExpense(title: String, rawAmount: String, currency: SupportedCurrency, category: String, dayOfMonth: Int) {
+        val cleaned = title.trim()
+        val minorUnits = currency.parseToMinorUnits(rawAmount) ?: return
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            expenseDao.upsertRecurringExpense(
+                RecurringExpenseEntity(
+                    title = cleaned,
+                    amountMinorUnits = minorUnits,
+                    currencyCode = currency.code,
+                    category = category,
+                    dayOfMonth = dayOfMonth.coerceIn(1, 28)
+                )
+            )
+            reconcileDueRecurringExpenses()
+        }
+    }
+
+    fun deleteRecurringExpense(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) { expenseDao.deleteRecurringExpense(id) }
+    }
+
+    fun exportCurrentMonthPdf() {
+        viewModelScope.launch {
+            val s = _uiState.value
+            val monthIso = LocalDate.now().toString().substring(0, 7)
+            val result = pdfExporter.exportMonthlyExpensesPdf(
+                userDisplayName = s.userDisplayName,
+                currency = s.selectedCurrency,
+                monthIso = monthIso,
+                expenses = s.expenses,
+                incomes = s.incomes,
+                budgets = s.budgets
+            )
+            _uiState.update { it.copy(lastPdfExportResult = result) }
+        }
+    }
+
+    // --- System Toggles & Encrypted Local Backup ---
+
+    fun toggleGrayscaleDuringFocus(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setGrayscaleDuringFocus(enabled) } }
+    fun toggleFocusSuspendTrackedApps(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setFocusSuspendTrackedApps(enabled) } }
+    fun toggleMindfulFriction(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setMindfulFrictionEnabled(enabled) } }
+    fun toggleBiometricLock(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setBiometricLockEnabled(enabled) } }
+    fun toggleSmsParser(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setSmsParserEnabled(enabled) } }
+
+    fun exportEncryptedBackup(passphrase: String) {
+        viewModelScope.launch {
+            val res = backupManager.exportEncryptedBackup(passphrase)
+            _uiState.update { it.copy(lastBackupResult = res) }
+        }
+    }
+
+    fun importEncryptedBackup(rawContent: String, passphrase: String) {
+        viewModelScope.launch {
+            val res = backupManager.importEncryptedBackup(rawContent, passphrase)
+            _uiState.update { it.copy(lastBackupResult = res) }
         }
     }
 
@@ -504,16 +573,11 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isCheckingUpdates = true) }
             val result = updateHandler.checkForUpdates(BuildConfig.VERSION_NAME)
-            _uiState.update {
-                it.copy(
-                    isCheckingUpdates = false,
-                    updateCheckResult = result
-                )
-            }
+            _uiState.update { it.copy(isCheckingUpdates = false, updateCheckResult = result) }
         }
     }
 
-    // --- Commitment Draft & Activation (Immutable once ACTIVE) ---
+    // --- Commitment Draft & Activation ---
 
     fun startNewCommitmentFlow() {
         try {
@@ -522,6 +586,8 @@ class MainViewModel @Inject constructor(
                 it.copy(
                     isConfiguringNewCommitment = true,
                     draft = DraftCommitment(),
+                    draftBlockedDomains = emptyList(),
+                    draftSchedules = emptyList(),
                     validationReport = null,
                     errorMessage = null
                 )
@@ -531,21 +597,35 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun addDraftBlockedDomain(domain: String) {
+        val cleaned = domain.trim().lowercase().removePrefix("https://").removePrefix("http://").substringBefore("/")
+        if (cleaned.isBlank() || !cleaned.contains(".")) return
+        _uiState.update { state ->
+            if (cleaned in state.draftBlockedDomains) state
+            else state.copy(draftBlockedDomains = state.draftBlockedDomains + cleaned)
+        }
+    }
+
+    fun removeDraftBlockedDomain(domain: String) {
+        _uiState.update { state -> state.copy(draftBlockedDomains = state.draftBlockedDomains - domain) }
+    }
+
+    fun addDraftSchedule(window: ShieldTimeWindow) {
+        _uiState.update { state -> state.copy(draftSchedules = state.draftSchedules + window) }
+    }
+
+    fun removeDraftSchedule(window: ShieldTimeWindow) {
+        _uiState.update { state -> state.copy(draftSchedules = state.draftSchedules - window) }
+    }
+
     fun toggleDraftApp(packageName: String) {
         try {
             engine.requireMutableForDraftEdit(_uiState.value.activeCommitment, "toggleDraftApp")
             _uiState.update { state ->
                 val updated = state.draft.apps.toMutableMap()
-                if (updated.containsKey(packageName)) {
-                    updated.remove(packageName)
-                } else {
-                    updated[packageName] = CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES
-                }
-                state.copy(
-                    draft = state.draft.copy(apps = updated),
-                    validationReport = null,
-                    errorMessage = null
-                )
+                if (updated.containsKey(packageName)) updated.remove(packageName)
+                else updated[packageName] = CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES
+                state.copy(draft = state.draft.copy(apps = updated), validationReport = null, errorMessage = null)
             }
         } catch (e: CommitmentException) {
             _uiState.update { it.copy(errorMessage = e.message) }
@@ -555,18 +635,12 @@ class MainViewModel @Inject constructor(
     fun updateDraftAppLimit(packageName: String, limitMinutes: Int) {
         try {
             engine.requireMutableForDraftEdit(_uiState.value.activeCommitment, "updateDraftAppLimit")
-            val clamped = limitMinutes.coerceIn(
-                CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES,
-                CommitmentConstraints.MAX_DAILY_LIMIT_MINUTES
-            )
+            val clamped = limitMinutes.coerceIn(CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES, CommitmentConstraints.MAX_DAILY_LIMIT_MINUTES)
             _uiState.update { state ->
                 if (!state.draft.apps.containsKey(packageName)) return@update state
                 val updated = state.draft.apps.toMutableMap()
                 updated[packageName] = clamped
-                state.copy(
-                    draft = state.draft.copy(apps = updated),
-                    errorMessage = null
-                )
+                state.copy(draft = state.draft.copy(apps = updated), errorMessage = null)
             }
         } catch (e: CommitmentException) {
             _uiState.update { it.copy(errorMessage = e.message) }
@@ -576,12 +650,7 @@ class MainViewModel @Inject constructor(
     fun updateDraftDurationDays(days: Int) {
         try {
             engine.requireMutableForDraftEdit(_uiState.value.activeCommitment, "updateDraftDurationDays")
-            _uiState.update { state ->
-                state.copy(
-                    draft = state.draft.copy(durationDays = days),
-                    errorMessage = null
-                )
-            }
+            _uiState.update { state -> state.copy(draft = state.draft.copy(durationDays = days), errorMessage = null) }
         } catch (e: CommitmentException) {
             _uiState.update { it.copy(errorMessage = e.message) }
         }
@@ -591,50 +660,45 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val storageOk = repository.verifyStorageOperational()
             val selectedPackages = _uiState.value.draft.apps.keys.sorted()
-            val report = policyVerifier.runPreActivationValidation(
-                selectedPackages = selectedPackages,
-                storageOperational = storageOk,
-                rebootRecoveryConfigured = true
-            )
+            val report = policyVerifier.runPreActivationValidation(selectedPackages, storageOk, true)
             val status = policyVerifier.getProtectionStatus(isAccessibilityServiceEnabled())
-            _uiState.update {
-                it.copy(
-                    validationReport = report,
-                    protectionStatus = status,
-                    errorMessage = null
-                )
-            }
+            _uiState.update { it.copy(validationReport = report, protectionStatus = status, errorMessage = null) }
         }
     }
 
     fun activateDraftCommitment() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val draft = _uiState.value.draft
+                val state = _uiState.value
                 val storageOk = repository.verifyStorageOperational()
-                val report = policyVerifier.runPreActivationValidation(
-                    selectedPackages = draft.apps.keys.sorted(),
-                    storageOperational = storageOk,
-                    rebootRecoveryConfigured = true
-                )
+                val report = policyVerifier.runPreActivationValidation(state.draft.apps.keys.sorted(), storageOk, true)
                 _uiState.update { it.copy(validationReport = report) }
 
                 val nowMs = System.currentTimeMillis()
-                val zone = ZoneId.systemDefault()
-                val activated = repository.activateCommitment(
-                    draft = draft,
-                    validationReport = report,
-                    nowWallClockMs = nowMs,
-                    zoneId = zone
-                )
+                val activated = repository.activateCommitment(state.draft, report, nowMs, ZoneId.systemDefault())
 
-                val selfProtected = enforcementCoordinator.applyActivationProtections(activated, nowMs)
-                if (!selfProtected) {
-                    _uiState.update {
-                        it.copy(errorMessage = "DevicePolicyManager did not confirm self-uninstall protection.")
-                    }
+                // Persist immutable blocked domains and lockdown schedules for this commitment
+                if (state.draftBlockedDomains.isNotEmpty()) {
+                    focusAndTodoDao.insertBlockedDomains(
+                        state.draftBlockedDomains.map { BlockedDomainEntity(activated.id, it, nowMs) }
+                    )
+                }
+                if (state.draftSchedules.isNotEmpty()) {
+                    focusAndTodoDao.insertShieldSchedules(
+                        state.draftSchedules.map {
+                            ShieldScheduleEntity(
+                                commitmentId = activated.id,
+                                label = it.label,
+                                startHour = it.startHour,
+                                startMinute = it.startMinute,
+                                endHour = it.endHour,
+                                endMinute = it.endMinute
+                            )
+                        }
+                    )
                 }
 
+                enforcementCoordinator.applyActivationProtections(activated, nowMs)
                 ForegroundMonitorService.start(appContext)
                 scheduler.schedulePeriodicReconciliation()
                 scheduler.scheduleNextMidnightReset(nowMs, activated.timezoneId)
@@ -664,12 +728,5 @@ class MainViewModel @Inject constructor(
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: return false
         return enabledServices.contains(appContext.packageName, ignoreCase = true)
-    }
-
-    override fun onCleared() {
-        if (_uiState.value.focusState.isRunning) {
-            dndController.restorePreviousDndState()
-        }
-        super.onCleared()
     }
 }

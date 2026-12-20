@@ -1,8 +1,11 @@
 package org.commitmentblocker.ui
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,25 +26,37 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import org.commitmentblocker.BuildConfig
 import org.commitmentblocker.analytics.AdaptiveAnalysisReport
+import org.commitmentblocker.analytics.DisciplineScoreBreakdown
+import org.commitmentblocker.backup.BackupResult
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.DailyAppUsage
 import org.commitmentblocker.persistence.EnforcementAuditEntity
 import org.commitmentblocker.persistence.FocusSessionEntity
 import org.commitmentblocker.security.DeviceProtectionStatus
+import org.commitmentblocker.ui.components.DotMatrixText
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.LiquidGlassSurface
@@ -58,6 +73,7 @@ fun UsageReportsScreen(
     historicalUsage: List<DailyAppUsage>,
     focusSessions: List<FocusSessionEntity>,
     adaptiveReport: AdaptiveAnalysisReport?,
+    disciplineScore: DisciplineScoreBreakdown?,
     resolveLabel: (String) -> String
 ) {
     val weeklyFocusBars = remember(focusSessions) {
@@ -90,6 +106,55 @@ fun UsageReportsScreen(
                 style = MaterialTheme.typography.headlineLarge,
                 color = NerdPalette.TextPrimary
             )
+        }
+
+        // Unified Daily Discipline Score Hero Card (matches reference dot-matrix score)
+        if (disciplineScore != null) {
+            item {
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 26.dp,
+                    tintColor = NerdPalette.PlumGlassTint,
+                    tintStrength = 0.46f
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Discipline score", style = MaterialTheme.typography.titleMedium)
+                            Text("Today", style = MaterialTheme.typography.labelMedium, color = NerdPalette.LimeAccent)
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        DotMatrixText(
+                            text = "%02d".format(disciplineScore.totalScore),
+                            dotSize = 6.dp,
+                            dotGap = 2.5.dp,
+                            charGap = 10.dp
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = disciplineScore.summaryInsight,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceAround
+                        ) {
+                            ScorePill("Shield", "${disciplineScore.shieldPoints}/40")
+                            ScorePill("Focus", "${disciplineScore.focusPoints}/35")
+                            ScorePill("Budget", "${disciplineScore.budgetPoints}/25")
+                        }
+                    }
+                }
+            }
         }
 
         item {
@@ -294,12 +359,44 @@ fun ProtectionStatusScreen(
     protectionStatus: DeviceProtectionStatus?,
     hasDndPermission: Boolean,
     auditEvents: List<EnforcementAuditEntity>,
+    grayscaleDuringFocus: Boolean,
+    focusSuspendTrackedApps: Boolean,
+    mindfulFrictionEnabled: Boolean,
+    biometricLockEnabled: Boolean,
+    smsParserEnabled: Boolean,
+    lastBackupResult: BackupResult?,
     isCheckingUpdates: Boolean,
     updateCheckResult: UpdateCheckResult?,
+    onToggleGrayscale: (Boolean) -> Unit,
+    onToggleFocusSuspendApps: (Boolean) -> Unit,
+    onToggleMindfulFriction: (Boolean) -> Unit,
+    onToggleBiometricLock: (Boolean) -> Unit,
+    onToggleSmsParser: (Boolean) -> Unit,
+    onExportBackup: (String) -> Unit,
+    onImportBackup: (String, String) -> Unit,
     onOpenDndSettings: () -> Unit,
     onCheckForUpdates: () -> Unit
 ) {
     val context = LocalContext.current
+    var showBackupExportDialog by remember { mutableStateOf(false) }
+    var pendingRestoreContent by remember { mutableStateOf<String?>(null) }
+
+    val smsPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) onToggleSmsParser(true)
+    }
+
+    val openBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val content = try {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            } catch (_: Exception) {
+                null
+            }
+            if (!content.isNullOrBlank()) {
+                pendingRestoreContent = content
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -353,6 +450,52 @@ fun ProtectionStatusScreen(
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
                             }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Discipline, Privacy & Offline Automation Toggles
+        item {
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Controls & privacy", style = MaterialTheme.typography.titleMedium)
+                    ToggleRow("Grayscale during Focus (Device Owner)", grayscaleDuringFocus, onToggleGrayscale)
+                    ToggleRow("Lock tracked apps during Focus", focusSuspendTrackedApps, onToggleFocusSuspendApps)
+                    ToggleRow("10s Mindful Friction pause", mindfulFrictionEnabled, onToggleMindfulFriction)
+                    ToggleRow("Device PIN / Biometric lock (Expenses)", biometricLockEnabled, onToggleBiometricLock)
+                    ToggleRow(
+                        label = "Offline Mobile Money SMS parser",
+                        checked = smsParserEnabled,
+                        onCheckedChange = { enable ->
+                            if (enable) smsPermLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                            else onToggleSmsParser(false)
+                        }
+                    )
+                }
+            }
+        }
+
+        // Password-Encrypted Local Backup (.nerdbackup)
+        item {
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Encrypted local backup", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "AES-256-GCM .nerdbackup for Expenses, Tasks, Habits, and Focus logs. Never overrides an active commitment.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NerdPalette.TextSecondary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GlassOutlinedPillButton(text = "Export backup", onClick = { showBackupExportDialog = true })
+                        GlassOutlinedPillButton(text = "Restore", onClick = { openBackupLauncher.launch(arrayOf("*/*")) })
+                    }
+                    if (lastBackupResult != null) {
+                        Text(
+                            text = lastBackupResult.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (lastBackupResult.succeeded) NerdPalette.LimeAccent else NerdPalette.Danger
                         )
                     }
                 }
@@ -470,6 +613,88 @@ fun ProtectionStatusScreen(
                 }
             }
         }
+    }
+
+    if (showBackupExportDialog) {
+        var pass by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showBackupExportDialog = false },
+            title = { Text("Encrypt backup") },
+            text = {
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text("Passphrase (min 6 chars)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                GlassPillButton(
+                    text = "Export",
+                    enabled = pass.length >= 6,
+                    onClick = {
+                        onExportBackup(pass)
+                        showBackupExportDialog = false
+                    }
+                )
+            },
+            dismissButton = { TextButton(onClick = { showBackupExportDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (pendingRestoreContent != null) {
+        var pass by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { pendingRestoreContent = null },
+            title = { Text("Decrypt & restore backup") },
+            text = {
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text("Backup passphrase") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                GlassPillButton(
+                    text = "Restore",
+                    enabled = pass.length >= 6,
+                    onClick = {
+                        onImportBackup(pendingRestoreContent!!, pass)
+                        pendingRestoreContent = null
+                    }
+                )
+            },
+            dismissButton = { TextButton(onClick = { pendingRestoreContent = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun ScorePill(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium, color = NerdPalette.TextPrimary)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = NerdPalette.TextSecondary)
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = NerdPalette.ObsidianBg, checkedTrackColor = NerdPalette.LimeAccent)
+        )
     }
 }
 

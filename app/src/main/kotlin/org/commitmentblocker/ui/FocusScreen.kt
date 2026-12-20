@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import org.commitmentblocker.persistence.DailyHabitEntity
 import org.commitmentblocker.persistence.TodoTaskEntity
 import org.commitmentblocker.ui.components.DotMatrixText
 import org.commitmentblocker.ui.components.FocusRulerScrubber
@@ -55,6 +56,7 @@ import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.RadialFocusDial
 import org.commitmentblocker.ui.theme.NerdPalette
+import java.time.LocalDate
 
 private val FOCUS_MODES = listOf("Timer", "Pomodoro", "Stopwatch")
 private val FOCUS_PRESETS = listOf(15, 25, 45, 60, 90)
@@ -63,20 +65,27 @@ private val FOCUS_PRESETS = listOf(15, 25, 45, 60, 90)
 fun FocusAndTodoScreen(
     focusState: ActiveFocusState,
     tasks: List<TodoTaskEntity>,
+    habits: List<DailyHabitEntity>,
     hasDndPermission: Boolean,
     onSelectMode: (String) -> Unit,
     onEditTitle: (String) -> Unit,
     onSelectDuration: (Int) -> Unit,
     onLinkTask: (TodoTaskEntity?) -> Unit,
     onStartFocus: () -> Unit,
-    onStopFocus: () -> Unit,
+    onStopFocus: (String) -> Unit,
     onOpenDndSettings: () -> Unit,
     onAddTask: (title: String, category: String, estimatedMinutes: Int) -> Unit,
     onToggleTask: (TodoTaskEntity) -> Unit,
-    onDeleteTask: (Long) -> Unit
+    onDeleteTask: (Long) -> Unit,
+    onAddHabit: (String) -> Unit,
+    onToggleHabit: (DailyHabitEntity) -> Unit,
+    onDeleteHabit: (Long) -> Unit
 ) {
     var showAddTaskDialog by remember { mutableStateOf(false) }
+    var showAddHabitDialog by remember { mutableStateOf(false) }
     var showEditTitleDialog by remember { mutableStateOf(false) }
+    var showStopNoteDialog by remember { mutableStateOf(false) }
+    val todayIso = remember { LocalDate.now().toString() }
 
     LazyColumn(
         modifier = Modifier
@@ -361,7 +370,7 @@ fun FocusAndTodoScreen(
             } else {
                 GlassOutlinedPillButton(
                     text = "End focus",
-                    onClick = onStopFocus,
+                    onClick = { showStopNoteDialog = true },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -456,6 +465,141 @@ fun FocusAndTodoScreen(
                 }
             }
         }
+
+        // Daily Non-Negotiable Habits
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val doneToday = habits.count { it.lastCompletedDateIso == todayIso }
+                Text(
+                    text = "Daily habits · $doneToday/${habits.size}",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                GlassOutlinedPillButton(
+                    text = "Add habit",
+                    onClick = { showAddHabitDialog = true }
+                )
+            }
+        }
+
+        if (habits.isEmpty()) {
+            item {
+                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                    Text(
+                        text = "Add recurring daily habits to track streaks alongside your focus score.",
+                        modifier = Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NerdPalette.TextSecondary
+                    )
+                }
+            }
+        } else {
+            items(habits, key = { it.id }) { habit ->
+                val done = habit.lastCompletedDateIso == todayIso
+                LiquidGlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleHabit(habit) },
+                    cornerRadius = 18.dp,
+                    tintColor = if (done) Color(0xFF1F3824) else Color(0xFF1D1E26),
+                    tintStrength = if (done) 0.42f else 0.24f
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = if (done) NerdPalette.LimeAccent else NerdPalette.TextSecondary
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(habit.title, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "${habit.currentStreak} day streak",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (done) NerdPalette.LimeAccent else NerdPalette.TextSecondary
+                            )
+                        }
+                        IconButton(onClick = { onDeleteHabit(habit.id) }) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = "Delete habit",
+                                modifier = Modifier.size(18.dp),
+                                tint = NerdPalette.TextMuted
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showStopNoteDialog) {
+        var note by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showStopNoteDialog = false },
+            title = { Text("End focus session") },
+            text = {
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("What did you finish? (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                GlassPillButton(
+                    text = "Finish",
+                    accent = true,
+                    onClick = {
+                        onStopFocus(note)
+                        showStopNoteDialog = false
+                    }
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showStopNoteDialog = false }) { Text("Keep going") }
+            }
+        )
+    }
+
+    if (showAddHabitDialog) {
+        var habitTitle by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddHabitDialog = false },
+            title = { Text("New daily habit") },
+            text = {
+                OutlinedTextField(
+                    value = habitTitle,
+                    onValueChange = { habitTitle = it },
+                    label = { Text("Habit (e.g. Read 30m, Workout)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                GlassPillButton(
+                    text = "Save",
+                    enabled = habitTitle.trim().isNotEmpty(),
+                    onClick = {
+                        onAddHabit(habitTitle)
+                        showAddHabitDialog = false
+                    }
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddHabitDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showEditTitleDialog) {

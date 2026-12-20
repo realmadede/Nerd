@@ -47,24 +47,42 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.commitmentblocker.expenses.ExpenseCategories
+import org.commitmentblocker.expenses.NerdPdfExporter
+import org.commitmentblocker.expenses.PdfExportResult
 import org.commitmentblocker.expenses.SupportedCurrency
+import org.commitmentblocker.persistence.ExpenseBudgetEntity
 import org.commitmentblocker.persistence.ExpenseEntity
+import org.commitmentblocker.persistence.IncomeEntity
+import org.commitmentblocker.persistence.RecurringExpenseEntity
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.LiquidGlassMenuPopup
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.theme.NerdPalette
 import java.time.LocalDate
+import kotlin.math.abs
 
 @Composable
 fun ExpensesScreen(
     selectedCurrency: SupportedCurrency,
     expenses: List<ExpenseEntity>,
+    budgets: List<ExpenseBudgetEntity>,
+    incomes: List<IncomeEntity>,
+    recurringExpenses: List<RecurringExpenseEntity>,
+    lastPdfExportResult: PdfExportResult?,
     onSelectCurrency: (SupportedCurrency) -> Unit,
     onAddExpense: (title: String, rawAmount: String, currency: SupportedCurrency, category: String, note: String) -> Unit,
-    onDeleteExpense: (Long) -> Unit
+    onDeleteExpense: (Long) -> Unit,
+    onAddIncome: (title: String, rawAmount: String, currency: SupportedCurrency) -> Unit,
+    onSetMonthlyBudget: (rawLimit: String, currency: SupportedCurrency) -> Unit,
+    onAddRecurringExpense: (title: String, rawAmount: String, currency: SupportedCurrency, category: String, dayOfMonth: Int) -> Unit,
+    onDeleteRecurringExpense: (Long) -> Unit,
+    onExportPdf: () -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var showIncomeDialog by remember { mutableStateOf(false) }
+    var showBudgetDialog by remember { mutableStateOf(false) }
+    var showRecurringDialog by remember { mutableStateOf(false) }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
 
     val filtered = remember(expenses, selectedCurrency) {
@@ -78,6 +96,20 @@ fun ExpensesScreen(
     }
     val monthTotal = remember(filtered, monthPrefix) {
         filtered.filter { it.localDateIso.startsWith(monthPrefix) }.sumOf { it.amountMinorUnits }
+    }
+    val monthIncomeTotal = remember(incomes, selectedCurrency, monthPrefix) {
+        incomes
+            .filter { it.currencyCode.equals(selectedCurrency.code, true) && it.localDateIso.startsWith(monthPrefix) }
+            .sumOf { it.amountMinorUnits }
+    }
+    val monthBudgetCap = remember(budgets, selectedCurrency) {
+        budgets.firstOrNull {
+            it.currencyCode.equals(selectedCurrency.code, true) && it.category == NerdPdfExporter.TOTAL_BUDGET_KEY
+        }?.monthlyLimitMinorUnits
+    }
+    val netBalance = monthIncomeTotal - monthTotal
+    val currencyRecurring = remember(recurringExpenses, selectedCurrency) {
+        recurringExpenses.filter { it.currencyCode.equals(selectedCurrency.code, true) }
     }
     val categoryTotals = remember(filtered, monthPrefix) {
         filtered
@@ -150,50 +182,147 @@ fun ExpensesScreen(
             }
         }
 
-        // Glass summary cards
+        // Compact Glass Tools Row: Budget, Income, Recurring, Export PDF
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                GlassOutlinedPillButton(text = "Budget", onClick = { showBudgetDialog = true })
+                GlassOutlinedPillButton(text = "Income", onClick = { showIncomeDialog = true })
+                GlassOutlinedPillButton(text = "Recurring", onClick = { showRecurringDialog = true })
+                GlassOutlinedPillButton(text = "Export PDF", onClick = onExportPdf)
+            }
+        }
+
+        if (lastPdfExportResult != null) {
+            item {
                 LiquidGlassSurface(
-                    modifier = Modifier.weight(1f),
-                    cornerRadius = 20.dp,
-                    tintColor = NerdPalette.PlumGlassTint,
-                    tintStrength = 0.35f
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    tintColor = if (lastPdfExportResult.succeeded) Color(0xFF1F3824) else Color(0xFF4D1F1F),
+                    tintStrength = 0.42f
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "This month",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NerdPalette.TextSecondary
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = selectedCurrency.formatMinorUnits(monthTotal),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = NerdPalette.TextPrimary
-                        )
+                    Text(
+                        text = if (lastPdfExportResult.succeeded) {
+                            "PDF saved to ${lastPdfExportResult.displayPath}"
+                        } else {
+                            lastPdfExportResult.error ?: "PDF export failed"
+                        },
+                        modifier = Modifier.padding(14.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (lastPdfExportResult.succeeded) NerdPalette.LimeAccent else NerdPalette.Danger
+                    )
+                }
+            }
+        }
+
+        // Glass summary cards (Spent, Today, Net Balance, Budget Progress)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    LiquidGlassSurface(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = 20.dp,
+                        tintColor = NerdPalette.PlumGlassTint,
+                        tintStrength = 0.35f
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("This month", style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
+                            Spacer(Modifier.height(6.dp))
+                            Text(selectedCurrency.formatMinorUnits(monthTotal), style = MaterialTheme.typography.titleLarge)
+                            if (monthIncomeTotal > 0L) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "Net: ${if (netBalance < 0) "-" else ""}${selectedCurrency.formatMinorUnits(abs(netBalance))}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (netBalance >= 0) NerdPalette.LimeAccent else NerdPalette.Danger
+                                )
+                            }
+                        }
+                    }
+                    LiquidGlassSurface(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = 20.dp,
+                        tintColor = NerdPalette.AmberGlassTint,
+                        tintStrength = 0.35f
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("Today", style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
+                            Spacer(Modifier.height(6.dp))
+                            Text(selectedCurrency.formatMinorUnits(todayTotal), style = MaterialTheme.typography.titleLarge, color = NerdPalette.LimeAccent)
+                            if (monthIncomeTotal > 0L) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "Income: ${selectedCurrency.formatMinorUnits(monthIncomeTotal)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.TextSecondary
+                                )
+                            }
+                        }
                     }
                 }
-                LiquidGlassSurface(
-                    modifier = Modifier.weight(1f),
-                    cornerRadius = 20.dp,
-                    tintColor = NerdPalette.AmberGlassTint,
-                    tintStrength = 0.35f
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Today",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NerdPalette.TextSecondary
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = selectedCurrency.formatMinorUnits(todayTotal),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = NerdPalette.LimeAccent
-                        )
+
+                if (monthBudgetCap != null && monthBudgetCap > 0L) {
+                    val ratio = (monthTotal.toFloat() / monthBudgetCap.toFloat()).coerceIn(0f, 1f)
+                    val overBudget = monthTotal > monthBudgetCap
+                    LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Monthly budget", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = "${selectedCurrency.formatMinorUnits(monthTotal)} / ${selectedCurrency.formatMinorUnits(monthBudgetCap)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (overBudget) NerdPalette.Danger else NerdPalette.LimeAccent
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = { ratio },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp),
+                                color = if (overBudget) NerdPalette.Danger else NerdPalette.LimeAccent,
+                                trackColor = Color(0x1EFFFFFF)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (currencyRecurring.isNotEmpty()) {
+            item {
+                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Recurring bills", style = MaterialTheme.typography.titleSmall)
+                        currencyRecurring.forEach { rec ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(rec.title, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "Day ${rec.dayOfMonth} · ${rec.category}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NerdPalette.TextSecondary
+                                    )
+                                }
+                                Text(selectedCurrency.formatMinorUnits(rec.amountMinorUnits), style = MaterialTheme.typography.labelMedium)
+                                IconButton(onClick = { onDeleteRecurringExpense(rec.id) }) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = NerdPalette.TextMuted)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -310,6 +439,110 @@ fun ExpensesScreen(
                 onAddExpense(title, amount, currency, category, note)
                 showAddDialog = false
             }
+        )
+    }
+
+    if (showBudgetDialog) {
+        var limit by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showBudgetDialog = false },
+            title = { Text("Monthly budget (${selectedCurrency.code})") },
+            text = {
+                OutlinedTextField(
+                    value = limit,
+                    onValueChange = { limit = it },
+                    label = { Text("Monthly cap (${selectedCurrency.code})") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                GlassPillButton(
+                    text = "Save",
+                    enabled = selectedCurrency.parseToMinorUnits(limit) != null,
+                    onClick = {
+                        onSetMonthlyBudget(limit, selectedCurrency)
+                        showBudgetDialog = false
+                    }
+                )
+            },
+            dismissButton = { TextButton(onClick = { showBudgetDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showIncomeDialog) {
+        var title by remember { mutableStateOf("") }
+        var amount by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showIncomeDialog = false },
+            title = { Text("Log income (${selectedCurrency.code})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Source") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = amount,
+                        onValueChange = { amount = it },
+                        label = { Text("Amount (${selectedCurrency.code})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                GlassPillButton(
+                    text = "Save",
+                    enabled = title.trim().isNotEmpty() && selectedCurrency.parseToMinorUnits(amount) != null,
+                    onClick = {
+                        onAddIncome(title, amount, selectedCurrency)
+                        showIncomeDialog = false
+                    }
+                )
+            },
+            dismissButton = { TextButton(onClick = { showIncomeDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showRecurringDialog) {
+        var title by remember { mutableStateOf("") }
+        var amount by remember { mutableStateOf("") }
+        var day by remember { mutableStateOf("1") }
+        AlertDialog(
+            onDismissRequest = { showRecurringDialog = false },
+            title = { Text("Add recurring bill (${selectedCurrency.code})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Bill name (e.g. Internet)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = amount,
+                        onValueChange = { amount = it },
+                        label = { Text("Amount (${selectedCurrency.code})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = day,
+                        onValueChange = { day = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Day of month (1-28)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                GlassPillButton(
+                    text = "Save",
+                    enabled = title.trim().isNotEmpty() && selectedCurrency.parseToMinorUnits(amount) != null,
+                    onClick = {
+                        onAddRecurringExpense(title, amount, selectedCurrency, "Bills", day.toIntOrNull() ?: 1)
+                        showRecurringDialog = false
+                    }
+                )
+            },
+            dismissButton = { TextButton(onClick = { showRecurringDialog = false }) { Text("Cancel") } }
         )
     }
 }

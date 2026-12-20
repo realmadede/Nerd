@@ -22,6 +22,9 @@
     <!-- Opt-in, strictly user-triggered GitHub Releases update check (zero telemetry, zero background calls) -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Optional, strictly on-device East Africa Mobile Money SMS expense parser (disabled by default) -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+
     <!--
         Package visibility: request ONLY launcher-visible applications and default
         home/dialer resolution needed for dynamic app selection and safety exclusions.
@@ -118,6 +121,61 @@
         <receiver
             android:name="org.commitmentblocker.scheduler.MidnightResetReceiver"
             android:exported="false" />
+
+        <!-- Persistent Focus Timer Foreground Service -->
+        <service
+            android:name="org.commitmentblocker.focus.FocusTimerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs active Focus Mode countdown timer and Do Not Disturb lock." />
+        </service>
+
+        <!-- Android Quick Settings Tile for 1-tap 25m DND Focus -->
+        <service
+            android:name="org.commitmentblocker.focus.NerdFocusTileService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="Nerd Focus"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Optional 10-second Mindful Friction Pause Activity -->
+        <activity
+            android:name="org.commitmentblocker.focus.MindfulFrictionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <!-- Opt-in 100% Offline Mobile Money SMS Parser & 1-tap Log Action -->
+        <receiver
+            android:name="org.commitmentblocker.expenses.MobileMoneySmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name="org.commitmentblocker.expenses.LogParsedExpenseReceiver"
+            android:exported="false" />
+
+        <!-- Home Screen Widget -->
+        <receiver
+            android:name="org.commitmentblocker.widget.NerdWidgetProvider"
+            android:exported="true"
+            android:label="Nerd Focus Widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nerd_widget_info" />
+        </receiver>
 
         <!-- Disable default WorkManager initializer so HiltWorkerFactory is used -->
         <provider

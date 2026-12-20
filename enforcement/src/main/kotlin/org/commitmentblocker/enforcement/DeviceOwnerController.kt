@@ -3,7 +3,9 @@ package org.commitmentblocker.enforcement
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Bundle
 import dagger.hilt.android.qualifiers.ApplicationContext
+import org.json.JSONArray
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,6 +22,9 @@ interface PackagePolicyController {
     fun suspendPackage(packageName: String): PolicyActionResult
     fun unsuspendPackage(packageName: String): PolicyActionResult
     fun isPackageSuspended(packageName: String): Boolean
+    fun applyBrowserUrlBlocklist(domains: List<String>): PolicyActionResult
+    fun clearBrowserUrlBlocklist(): PolicyActionResult
+    fun setGrayscaleEnabled(enabled: Boolean): PolicyActionResult
 }
 
 /**
@@ -91,6 +96,72 @@ class DeviceOwnerController @Inject constructor(
         } catch (_: Exception) {
             false
         }
+    }
+
+    /**
+     * Pushes managed Chrome/Chromium URLBlocklist restrictions via DevicePolicyManager
+     * so users cannot bypass suspended apps by opening their mobile web versions.
+     */
+    override fun applyBrowserUrlBlocklist(domains: List<String>): PolicyActionResult {
+        if (!isDeviceOwner()) {
+            return PolicyActionResult(false, false, "Device Owner required for managed browser URL blocking.")
+        }
+        val cleaned = domains.map { it.trim().lowercase().removePrefix("https://").removePrefix("http://") }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val jsonArray = JSONArray(cleaned).toString()
+        val bundle = Bundle().apply {
+            putString("URLBlocklist", jsonArray)
+        }
+        return try {
+            var appliedCount = 0
+            MANAGED_BROWSER_PACKAGES.forEach { browserPkg ->
+                try {
+                    context.packageManager.getApplicationInfo(browserPkg, 0)
+                    dpm.setApplicationRestrictions(admin, browserPkg, bundle)
+                    appliedCount++
+                } catch (_: PackageManager.NameNotFoundException) {
+                    // Browser not installed on this device
+                }
+            }
+            PolicyActionResult(
+                succeeded = true,
+                verifiedBySystem = true,
+                message = "Applied URLBlocklist (${cleaned.size} domains) to $appliedCount browser(s)."
+            )
+        } catch (e: Exception) {
+            PolicyActionResult(false, false, "Failed to apply browser URL blocklist: ${e.message}")
+        }
+    }
+
+    override fun clearBrowserUrlBlocklist(): PolicyActionResult =
+        applyBrowserUrlBlocklist(emptyList())
+
+    /**
+     * Toggles Android system grayscale (monochrome daltonizer) via Device Owner secure settings.
+     */
+    override fun setGrayscaleEnabled(enabled: Boolean): PolicyActionResult {
+        if (!isDeviceOwner()) {
+            return PolicyActionResult(false, false, "Device Owner required for system grayscale.")
+        }
+        return try {
+            dpm.setSecureSetting(admin, "accessibility_display_daltonizer_enabled", if (enabled) "1" else "0")
+            if (enabled) {
+                dpm.setSecureSetting(admin, "accessibility_display_daltonizer", "0") // Monochrome
+            }
+            PolicyActionResult(true, true, "System grayscale=${enabled} applied.")
+        } catch (e: Exception) {
+            PolicyActionResult(false, false, "Failed to toggle grayscale: ${e.message}")
+        }
+    }
+
+    companion object {
+        private val MANAGED_BROWSER_PACKAGES = listOf(
+            "com.android.chrome",
+            "com.chrome.beta",
+            "com.brave.browser",
+            "com.microsoft.emmx"
+        )
     }
 
     private fun setPackageSuspendedInternal(

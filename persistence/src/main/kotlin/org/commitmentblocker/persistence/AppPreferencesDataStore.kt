@@ -42,6 +42,26 @@ class AppPreferencesDataStore @Inject constructor(
         prefs[KEY_DEFAULT_CURRENCY] ?: DEFAULT_CURRENCY_TZS
     }
 
+    val grayscaleDuringFocus: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_GRAYSCALE_DURING_FOCUS] ?: false
+    }
+
+    val focusSuspendTrackedApps: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_FOCUS_SUSPEND_APPS] ?: true
+    }
+
+    val mindfulFrictionEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_MINDFUL_FRICTION] ?: false
+    }
+
+    val biometricLockEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_BIOMETRIC_LOCK] ?: false
+    }
+
+    val smsParserEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_SMS_PARSER_ENABLED] ?: false
+    }
+
     val lastProtectedPackages: Flow<Set<String>> = dataStore.data.map { prefs ->
         prefs[KEY_FAIL_CLOSED_PACKAGES] ?: emptySet()
     }
@@ -72,6 +92,32 @@ class AppPreferencesDataStore @Inject constructor(
             prefs[KEY_DEFAULT_CURRENCY] = code
         }
     }
+
+    suspend fun setGrayscaleDuringFocus(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_GRAYSCALE_DURING_FOCUS] = enabled }
+    }
+
+    suspend fun setFocusSuspendTrackedApps(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_FOCUS_SUSPEND_APPS] = enabled }
+    }
+
+    suspend fun setMindfulFrictionEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_MINDFUL_FRICTION] = enabled }
+    }
+
+    suspend fun setBiometricLockEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_BIOMETRIC_LOCK] = enabled }
+    }
+
+    suspend fun setSmsParserEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_SMS_PARSER_ENABLED] = enabled }
+    }
+
+    suspend fun isSmsParserEnabledNow(): Boolean =
+        dataStore.data.first()[KEY_SMS_PARSER_ENABLED] ?: false
+
+    suspend fun isMindfulFrictionEnabledNow(): Boolean =
+        dataStore.data.first()[KEY_MINDFUL_FRICTION] ?: false
 
     suspend fun setActiveCommitmentFailClosedMarker(active: Boolean, packages: Set<String>) {
         dataStore.edit { prefs ->
@@ -105,5 +151,10 @@ class AppPreferencesDataStore @Inject constructor(
         private val KEY_ACTIVE_COMMITMENT_MARKER = booleanPreferencesKey("active_commitment_marker")
         private val KEY_FAIL_CLOSED_PACKAGES = stringSetPreferencesKey("fail_closed_packages")
         private val KEY_LAST_USAGE_QUERY_EPOCH_MS = longPreferencesKey("last_usage_query_epoch_ms")
+        private val KEY_GRAYSCALE_DURING_FOCUS = booleanPreferencesKey("grayscale_during_focus")
+        private val KEY_FOCUS_SUSPEND_APPS = booleanPreferencesKey("focus_suspend_apps")
+        private val KEY_MINDFUL_FRICTION = booleanPreferencesKey("mindful_friction")
+        private val KEY_BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
+        private val KEY_SMS_PARSER_ENABLED = booleanPreferencesKey("sms_parser_enabled")
     }
 }

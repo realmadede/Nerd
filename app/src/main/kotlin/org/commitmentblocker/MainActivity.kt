@@ -1,11 +1,16 @@
 package org.commitmentblocker
 
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -103,6 +109,15 @@ private fun NerdAppRoot(
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var setupStep by remember { mutableIntStateOf(0) }
+    var expensesUnlocked by remember { mutableStateOf(false) }
+
+    val unlockExpensesLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            expensesUnlocked = true
+        }
+    }
 
     // Automatically refresh Usage Access, DND, and Device Owner checks whenever returning to Nerd
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -183,7 +198,13 @@ private fun NerdAppRoot(
                             )
                             2 -> DurationConfigScreen(
                                 durationDays = state.draft.durationDays,
+                                blockedDomains = state.draftBlockedDomains,
+                                schedules = state.draftSchedules,
                                 onUpdateDuration = viewModel::updateDraftDurationDays,
+                                onAddBlockedDomain = viewModel::addDraftBlockedDomain,
+                                onRemoveBlockedDomain = viewModel::removeDraftBlockedDomain,
+                                onAddSchedule = viewModel::addDraftSchedule,
+                                onRemoveSchedule = viewModel::removeDraftSchedule,
                                 onBack = { setupStep = 1 },
                                 onContinue = { setupStep = 3 }
                             )
@@ -204,6 +225,7 @@ private fun NerdAppRoot(
             1 -> FocusAndTodoScreen(
                 focusState = state.focusState,
                 tasks = state.tasks,
+                habits = state.habits,
                 hasDndPermission = state.hasDndPermission,
                 onSelectMode = viewModel::setFocusMode,
                 onEditTitle = viewModel::setFocusSessionTitle,
@@ -214,22 +236,57 @@ private fun NerdAppRoot(
                 onOpenDndSettings = { context.startActivity(viewModel.openDndSettingsIntent()) },
                 onAddTask = viewModel::addTodoTask,
                 onToggleTask = viewModel::toggleTodoTask,
-                onDeleteTask = viewModel::deleteTodoTask
+                onDeleteTask = viewModel::deleteTodoTask,
+                onAddHabit = viewModel::addHabit,
+                onToggleHabit = viewModel::toggleHabitToday,
+                onDeleteHabit = viewModel::deleteHabit
             )
 
-            2 -> ExpensesScreen(
-                selectedCurrency = state.selectedCurrency,
-                expenses = state.expenses,
-                onSelectCurrency = viewModel::selectCurrency,
-                onAddExpense = viewModel::addExpense,
-                onDeleteExpense = viewModel::deleteExpense
-            )
+            2 -> {
+                if (state.biometricLockEnabled && !expensesUnlocked) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Expenses locked", style = MaterialTheme.typography.headlineSmall)
+                            Spacer(Modifier.height(12.dp))
+                            org.commitmentblocker.ui.components.GlassPillButton(
+                                text = "Unlock with device PIN / Biometric",
+                                accent = true,
+                                onClick = {
+                                    val km = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                                    @Suppress("DEPRECATION")
+                                    val intent = km.createConfirmDeviceCredentialIntent("Unlock Nerd Expenses", "Confirm your device PIN or biometric")
+                                    if (intent != null) unlockExpensesLauncher.launch(intent)
+                                    else expensesUnlocked = true
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    ExpensesScreen(
+                        selectedCurrency = state.selectedCurrency,
+                        expenses = state.expenses,
+                        budgets = state.budgets,
+                        incomes = state.incomes,
+                        recurringExpenses = state.recurringExpenses,
+                        lastPdfExportResult = state.lastPdfExportResult,
+                        onSelectCurrency = viewModel::selectCurrency,
+                        onAddExpense = viewModel::addExpense,
+                        onDeleteExpense = viewModel::deleteExpense,
+                        onAddIncome = viewModel::addIncome,
+                        onSetMonthlyBudget = viewModel::setMonthlyBudget,
+                        onAddRecurringExpense = viewModel::addRecurringExpense,
+                        onDeleteRecurringExpense = viewModel::deleteRecurringExpense,
+                        onExportPdf = viewModel::exportCurrentMonthPdf
+                    )
+                }
+            }
 
             3 -> UsageReportsScreen(
                 commitment = state.latestCommitment,
                 historicalUsage = state.historicalUsage,
                 focusSessions = state.focusSessions,
                 adaptiveReport = state.adaptiveReport,
+                disciplineScore = state.disciplineScore,
                 resolveLabel = viewModel::resolveLabel
             )
 
@@ -238,8 +295,21 @@ private fun NerdAppRoot(
                 protectionStatus = state.protectionStatus,
                 hasDndPermission = state.hasDndPermission,
                 auditEvents = state.auditEvents,
+                grayscaleDuringFocus = state.grayscaleDuringFocus,
+                focusSuspendTrackedApps = state.focusSuspendTrackedApps,
+                mindfulFrictionEnabled = state.mindfulFrictionEnabled,
+                biometricLockEnabled = state.biometricLockEnabled,
+                smsParserEnabled = state.smsParserEnabled,
+                lastBackupResult = state.lastBackupResult,
                 isCheckingUpdates = state.isCheckingUpdates,
                 updateCheckResult = state.updateCheckResult,
+                onToggleGrayscale = viewModel::toggleGrayscaleDuringFocus,
+                onToggleFocusSuspendApps = viewModel::toggleFocusSuspendTrackedApps,
+                onToggleMindfulFriction = viewModel::toggleMindfulFriction,
+                onToggleBiometricLock = viewModel::toggleBiometricLock,
+                onToggleSmsParser = viewModel::toggleSmsParser,
+                onExportBackup = viewModel::exportEncryptedBackup,
+                onImportBackup = viewModel::importEncryptedBackup,
                 onOpenDndSettings = { context.startActivity(viewModel.openDndSettingsIntent()) },
                 onCheckForUpdates = viewModel::checkForUpdates
             )

@@ -14,10 +14,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EnforcementAuditEntity::class,
         TimeAnchorEntity::class,
         ExpenseEntity::class,
+        ExpenseBudgetEntity::class,
+        IncomeEntity::class,
+        RecurringExpenseEntity::class,
         TodoTaskEntity::class,
-        FocusSessionEntity::class
+        FocusSessionEntity::class,
+        DailyHabitEntity::class,
+        BlockedDomainEntity::class,
+        ShieldScheduleEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class CommitmentDatabase : RoomDatabase() {
@@ -86,11 +92,93 @@ abstract class CommitmentDatabase : RoomDatabase() {
             }
         }
 
-        /**
-         * Explicit migrations array. Production builds must NEVER use
-         * fallbackToDestructiveMigration(), as wiping the database would violate
-         * commitment immutability and fail-closed integrity.
-         */
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `focus_sessions` ADD COLUMN `completionNote` TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `expense_budgets` (
+                        `currencyCode` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `monthlyLimitMinorUnits` INTEGER NOT NULL,
+                        PRIMARY KEY(`currencyCode`, `category`)
+                    )
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `income_entries` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `amountMinorUnits` INTEGER NOT NULL,
+                        `currencyCode` TEXT NOT NULL,
+                        `timestampEpochMs` INTEGER NOT NULL,
+                        `localDateIso` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_income_entries_currencyCode` ON `income_entries` (`currencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_income_entries_localDateIso` ON `income_entries` (`localDateIso`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recurring_expenses` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `amountMinorUnits` INTEGER NOT NULL,
+                        `currencyCode` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `dayOfMonth` INTEGER NOT NULL,
+                        `lastLoggedMonthIso` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_expenses_currencyCode` ON `recurring_expenses` (`currencyCode`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `daily_habits` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `lastCompletedDateIso` TEXT NOT NULL,
+                        `currentStreak` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_daily_habits_createdAtEpochMs` ON `daily_habits` (`createdAtEpochMs`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `blocked_domains` (
+                        `commitmentId` TEXT NOT NULL,
+                        `domain` TEXT NOT NULL,
+                        `addedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`commitmentId`, `domain`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_blocked_domains_commitmentId` ON `blocked_domains` (`commitmentId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `shield_schedules` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `commitmentId` TEXT NOT NULL,
+                        `label` TEXT NOT NULL,
+                        `startHour` INTEGER NOT NULL,
+                        `startMinute` INTEGER NOT NULL,
+                        `endHour` INTEGER NOT NULL,
+                        `endMinute` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_shield_schedules_commitmentId` ON `shield_schedules` (`commitmentId`)")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
     }
 }

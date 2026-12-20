@@ -1,0 +1,347 @@
+package org.commitmentblocker.backup
+
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.commitmentblocker.persistence.DailyHabitEntity
+import org.commitmentblocker.persistence.ExpenseBudgetEntity
+import org.commitmentblocker.persistence.ExpenseDao
+import org.commitmentblocker.persistence.ExpenseEntity
+import org.commitmentblocker.persistence.FocusAndTodoDao
+import org.commitmentblocker.persistence.FocusSessionEntity
+import org.commitmentblocker.persistence.IncomeEntity
+import org.commitmentblocker.persistence.RecurringExpenseEntity
+import org.commitmentblocker.persistence.TodoTaskEntity
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.security.SecureRandom
+import java.time.LocalDate
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class BackupResult(
+    val succeeded: Boolean,
+    val message: String
+)
+
+/**
+ * Pure AES-256-GCM + PBKDF2WithHmacSHA256 encryption helper for `.nerdbackup` files.
+ */
+object BackupCrypto {
+    private const val PBKDF2_ITERATIONS = 100_000
+    private const val KEY_LENGTH_BITS = 256
+    private const val SALT_BYTES = 16
+    private const val IV_BYTES = 12
+    private const val GCM_TAG_BITS = 128
+
+    fun encrypt(plaintext: String, passphrase: String): String {
+        require(passphrase.length >= 6) { "Passphrase must be at least 6 characters." }
+        val rng = SecureRandom()
+        val salt = ByteArray(SALT_BYTES).also { rng.nextBytes(it) }
+        val iv = ByteArray(IV_BYTES).also { rng.nextBytes(it) }
+        val key = deriveKey(passphrase, salt)
+
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+
+        val envelope = JSONObject().apply {
+            put("format", "nerdbackup-v1")
+            put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            put("iv", Base64.encodeToString(iv, Base64.NO_WRAP))
+            put("data", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+        }
+        return envelope.toString()
+    }
+
+    fun decrypt(envelopeJson: String, passphrase: String): String {
+        val obj = JSONObject(envelopeJson)
+        require(obj.optString("format") == "nerdbackup-v1") { "Unsupported backup format." }
+        val salt = Base64.decode(obj.getString("salt"), Base64.NO_WRAP)
+        val iv = Base64.decode(obj.getString("iv"), Base64.NO_WRAP)
+        val ciphertext = Base64.decode(obj.getString("data"), Base64.NO_WRAP)
+        val key = deriveKey(passphrase, salt)
+
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        val plainBytes = cipher.doFinal(ciphertext)
+        return String(plainBytes, Charsets.UTF_8)
+    }
+
+    private fun deriveKey(passphrase: String, salt: ByteArray): SecretKeySpec {
+        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val spec = PBEKeySpec(passphrase.toCharArray(), salt, PBKDF2_ITERATIONS, KEY_LENGTH_BITS)
+        val bytes = factory.generateSecret(spec).encoded
+        return SecretKeySpec(bytes, "AES")
+    }
+}
+
+/**
+ * Exports and imports password-encrypted local `.nerdbackup` archives for
+ * Expenses, Budgets, Income, Recurring Bills, To-Do Tasks, Daily Habits, and Focus Sessions.
+ *
+ * SECURITY INVARIANT: Active commitments are intentionally NEVER overwritten by backup restore,
+ * so restoring a backup can never weaken, pause, or cancel an active commitment.
+ */
+@Singleton
+class EncryptedBackupManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val expenseDao: ExpenseDao,
+    private val focusAndTodoDao: FocusAndTodoDao
+) {
+
+    suspend fun exportEncryptedBackup(passphrase: String): BackupResult = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("exportedDate", LocalDate.now().toString())
+                put("expenses", JSONArray().apply {
+                    expenseDao.getAllExpensesSnapshot().forEach { e ->
+                        put(JSONObject().apply {
+                            put("title", e.title)
+                            put("amountMinorUnits", e.amountMinorUnits)
+                            put("currencyCode", e.currencyCode)
+                            put("category", e.category)
+                            put("note", e.note)
+                            put("timestampEpochMs", e.timestampEpochMs)
+                            put("localDateIso", e.localDateIso)
+                        })
+                    }
+                })
+                put("budgets", JSONArray().apply {
+                    expenseDao.getBudgetsSnapshot().forEach { b ->
+                        put(JSONObject().apply {
+                            put("currencyCode", b.currencyCode)
+                            put("category", b.category)
+                            put("monthlyLimitMinorUnits", b.monthlyLimitMinorUnits)
+                        })
+                    }
+                })
+                put("income", JSONArray().apply {
+                    expenseDao.getIncomeSnapshot().forEach { i ->
+                        put(JSONObject().apply {
+                            put("title", i.title)
+                            put("amountMinorUnits", i.amountMinorUnits)
+                            put("currencyCode", i.currencyCode)
+                            put("timestampEpochMs", i.timestampEpochMs)
+                            put("localDateIso", i.localDateIso)
+                        })
+                    }
+                })
+                put("recurring", JSONArray().apply {
+                    expenseDao.getRecurringExpensesSnapshot().forEach { r ->
+                        put(JSONObject().apply {
+                            put("title", r.title)
+                            put("amountMinorUnits", r.amountMinorUnits)
+                            put("currencyCode", r.currencyCode)
+                            put("category", r.category)
+                            put("dayOfMonth", r.dayOfMonth)
+                            put("lastLoggedMonthIso", r.lastLoggedMonthIso)
+                        })
+                    }
+                })
+                put("tasks", JSONArray().apply {
+                    focusAndTodoDao.getAllTasksSnapshot().forEach { t ->
+                        put(JSONObject().apply {
+                            put("title", t.title)
+                            put("category", t.category)
+                            put("estimatedMinutes", t.estimatedMinutes)
+                            put("isCompleted", t.isCompleted)
+                            put("createdAtEpochMs", t.createdAtEpochMs)
+                        })
+                    }
+                })
+                put("habits", JSONArray().apply {
+                    focusAndTodoDao.getHabitsSnapshot().forEach { h ->
+                        put(JSONObject().apply {
+                            put("title", h.title)
+                            put("createdAtEpochMs", h.createdAtEpochMs)
+                            put("lastCompletedDateIso", h.lastCompletedDateIso)
+                            put("currentStreak", h.currentStreak)
+                        })
+                    }
+                })
+                put("focusSessions", JSONArray().apply {
+                    focusAndTodoDao.getFocusSessionsSnapshot().forEach { f ->
+                        put(JSONObject().apply {
+                            put("taskTitle", f.taskTitle)
+                            put("category", f.category)
+                            put("plannedMinutes", f.plannedMinutes)
+                            put("completedMillis", f.completedMillis)
+                            put("dndEnabled", f.dndEnabled)
+                            put("completedFully", f.completedFully)
+                            put("startedAtEpochMs", f.startedAtEpochMs)
+                            put("endedAtEpochMs", f.endedAtEpochMs)
+                            put("localDateIso", f.localDateIso)
+                            put("completionNote", f.completionNote)
+                        })
+                    }
+                })
+            }
+
+            val encrypted = BackupCrypto.encrypt(payload.toString(), passphrase)
+            val fileName = "Nerd-Backup-${LocalDate.now()}.nerdbackup"
+            val path = saveBackupToDownloads(encrypted, fileName)
+            BackupResult(true, "Encrypted backup saved to $path")
+        } catch (e: Exception) {
+            BackupResult(false, "Backup failed: ${e.message}")
+        }
+    }
+
+    suspend fun importEncryptedBackup(encryptedContent: String, passphrase: String): BackupResult =
+        withContext(Dispatchers.IO) {
+            try {
+                val plain = BackupCrypto.decrypt(encryptedContent, passphrase)
+                val obj = JSONObject(plain)
+                var importedCount = 0
+
+                obj.optJSONArray("expenses")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val e = arr.getJSONObject(i)
+                        expenseDao.insertExpense(
+                            ExpenseEntity(
+                                title = e.getString("title"),
+                                amountMinorUnits = e.getLong("amountMinorUnits"),
+                                currencyCode = e.getString("currencyCode"),
+                                category = e.getString("category"),
+                                note = e.optString("note", ""),
+                                timestampEpochMs = e.getLong("timestampEpochMs"),
+                                localDateIso = e.getString("localDateIso")
+                            )
+                        )
+                        importedCount++
+                    }
+                }
+                obj.optJSONArray("budgets")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val b = arr.getJSONObject(i)
+                        expenseDao.upsertBudget(
+                            ExpenseBudgetEntity(
+                                currencyCode = b.getString("currencyCode"),
+                                category = b.getString("category"),
+                                monthlyLimitMinorUnits = b.getLong("monthlyLimitMinorUnits")
+                            )
+                        )
+                    }
+                }
+                obj.optJSONArray("income")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val inc = arr.getJSONObject(i)
+                        expenseDao.insertIncome(
+                            IncomeEntity(
+                                title = inc.getString("title"),
+                                amountMinorUnits = inc.getLong("amountMinorUnits"),
+                                currencyCode = inc.getString("currencyCode"),
+                                timestampEpochMs = inc.getLong("timestampEpochMs"),
+                                localDateIso = inc.getString("localDateIso")
+                            )
+                        )
+                        importedCount++
+                    }
+                }
+                obj.optJSONArray("recurring")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val r = arr.getJSONObject(i)
+                        expenseDao.upsertRecurringExpense(
+                            RecurringExpenseEntity(
+                                title = r.getString("title"),
+                                amountMinorUnits = r.getLong("amountMinorUnits"),
+                                currencyCode = r.getString("currencyCode"),
+                                category = r.getString("category"),
+                                dayOfMonth = r.getInt("dayOfMonth"),
+                                lastLoggedMonthIso = r.optString("lastLoggedMonthIso", "")
+                            )
+                        )
+                    }
+                }
+                obj.optJSONArray("tasks")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val t = arr.getJSONObject(i)
+                        focusAndTodoDao.insertTask(
+                            TodoTaskEntity(
+                                title = t.getString("title"),
+                                category = t.optString("category", ""),
+                                estimatedMinutes = t.optInt("estimatedMinutes", 25),
+                                isCompleted = t.optBoolean("isCompleted", false),
+                                createdAtEpochMs = t.optLong("createdAtEpochMs", System.currentTimeMillis())
+                            )
+                        )
+                        importedCount++
+                    }
+                }
+                obj.optJSONArray("habits")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val h = arr.getJSONObject(i)
+                        focusAndTodoDao.upsertHabit(
+                            DailyHabitEntity(
+                                title = h.getString("title"),
+                                createdAtEpochMs = h.optLong("createdAtEpochMs", System.currentTimeMillis()),
+                                lastCompletedDateIso = h.optString("lastCompletedDateIso", ""),
+                                currentStreak = h.optInt("currentStreak", 0)
+                            )
+                        )
+                    }
+                }
+                obj.optJSONArray("focusSessions")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val f = arr.getJSONObject(i)
+                        focusAndTodoDao.insertFocusSession(
+                            FocusSessionEntity(
+                                taskId = null,
+                                taskTitle = f.getString("taskTitle"),
+                                category = f.optString("category", ""),
+                                plannedMinutes = f.getInt("plannedMinutes"),
+                                completedMillis = f.getLong("completedMillis"),
+                                dndEnabled = f.optBoolean("dndEnabled", false),
+                                completedFully = f.optBoolean("completedFully", true),
+                                startedAtEpochMs = f.getLong("startedAtEpochMs"),
+                                endedAtEpochMs = f.getLong("endedAtEpochMs"),
+                                localDateIso = f.getString("localDateIso"),
+                                completionNote = f.optString("completionNote", "")
+                            )
+                        )
+                    }
+                }
+
+                BackupResult(true, "Restored $importedCount records. Active commitments remain untouched.")
+            } catch (e: Exception) {
+                BackupResult(false, "Restore failed (wrong passphrase or invalid file): ${e.message}")
+            }
+        }
+
+    private fun saveBackupToDownloads(content: String, fileName: String): String {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Nerd")
+            }
+            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Could not create backup file in Downloads/Nerd")
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+            }
+            "Downloads/Nerd/$fileName"
+        } else {
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "Nerd"
+            ).apply { mkdirs() }
+            val file = File(dir, fileName)
+            FileOutputStream(file).use { it.write(content.toByteArray(Charsets.UTF_8)) }
+            file.absolutePath
+        }
+    }
+}

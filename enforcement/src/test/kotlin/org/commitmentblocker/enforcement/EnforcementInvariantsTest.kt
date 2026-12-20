@@ -38,6 +38,15 @@ class FakePackagePolicyController(
     }
 
     override fun isPackageSuspended(packageName: String): Boolean = packageName in suspendedPackages
+
+    override fun applyBrowserUrlBlocklist(domains: List<String>): PolicyActionResult =
+        PolicyActionResult(deviceOwner, deviceOwner, "Fake blocklist")
+
+    override fun clearBrowserUrlBlocklist(): PolicyActionResult =
+        PolicyActionResult(deviceOwner, deviceOwner, "Fake clear")
+
+    override fun setGrayscaleEnabled(enabled: Boolean): PolicyActionResult =
+        PolicyActionResult(deviceOwner, deviceOwner, "Fake grayscale")
 }
 
 class EnforcementInvariantsTest {

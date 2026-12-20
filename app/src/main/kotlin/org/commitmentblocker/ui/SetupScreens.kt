@@ -60,6 +60,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import org.commitmentblocker.commitment.CommitmentConstraints
 import org.commitmentblocker.commitment.DraftCommitment
+import org.commitmentblocker.commitment.ShieldTimeWindow
 import org.commitmentblocker.commitment.ValidationReport
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
@@ -318,11 +319,18 @@ fun LimitConfigScreen(
 @Composable
 fun DurationConfigScreen(
     durationDays: Int,
+    blockedDomains: List<String>,
+    schedules: List<ShieldTimeWindow>,
     onUpdateDuration: (Int) -> Unit,
+    onAddBlockedDomain: (String) -> Unit,
+    onRemoveBlockedDomain: (String) -> Unit,
+    onAddSchedule: (ShieldTimeWindow) -> Unit,
+    onRemoveSchedule: (ShieldTimeWindow) -> Unit,
     onBack: () -> Unit,
     onContinue: () -> Unit
 ) {
     var customInput by remember(durationDays) { mutableStateOf(durationDays.toString()) }
+    var domainInput by remember { mutableStateOf("") }
     val presets = listOf(14, 30, 60, 90, 180)
     val zone = remember { ZoneId.systemDefault() }
     val nowZoned = remember { ZonedDateTime.ofInstant(Instant.ofEpochMilli(System.currentTimeMillis()), zone) }
@@ -419,7 +427,84 @@ fun DurationConfigScreen(
             }
         }
 
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(16.dp))
+
+        // Optional managed Chrome/browser website blocklist
+        LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Blocked websites (Chrome policy)", style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = domainInput,
+                        onValueChange = { domainInput = it },
+                        placeholder = { Text("e.g. youtube.com") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassOutlinedPillButton(
+                        text = "Add",
+                        onClick = {
+                            onAddBlockedDomain(domainInput)
+                            domainInput = ""
+                        }
+                    )
+                }
+                blockedDomains.forEach { domain ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(domain, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = "Remove",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NerdPalette.Danger,
+                            modifier = Modifier.clickable { onRemoveBlockedDomain(domain) }
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Optional immutable daily lockdown time windows
+        LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Lockdown windows (optional)", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassOutlinedPillButton(
+                        text = "+ Sleep 22–07",
+                        onClick = { onAddSchedule(ShieldTimeWindow("Sleep Shield", 22, 0, 7, 0)) }
+                    )
+                    GlassOutlinedPillButton(
+                        text = "+ Morning 08–12",
+                        onClick = { onAddSchedule(ShieldTimeWindow("Morning Deep Work", 8, 0, 12, 0)) }
+                    )
+                }
+                schedules.forEach { win ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${win.label} · ${win.formattedRange()}", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            text = "Remove",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NerdPalette.Danger,
+                            modifier = Modifier.clickable { onRemoveSchedule(win) }
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(Modifier.height(16.dp))
 
         Row(

@@ -1,0 +1,6 @@
+v2.0.0:
+- Persistent FocusTimerService foreground service + Android Quick Settings Tile + Home Screen Widget
+- Managed Chrome website blocking, immutable lockdown time windows, automatic grayscale, and optional 10s Mindful Friction
+- Daily Habits with streaks and Focus session completion notes
+- Monthly budgets, income net balance, recurring bills, opt-in offline Mobile Money SMS parser, and native PDF export
+- Unified Daily Discipline Score, AES-256-GCM encrypted local backup, and optional Device PIN/Biometric lock

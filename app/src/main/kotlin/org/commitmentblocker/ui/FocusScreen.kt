@@ -53,6 +53,7 @@ import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.GlisseGlassTextField
 import org.commitmentblocker.ui.components.LiquidGlassModal
+import org.commitmentblocker.ui.components.LiquidGlassSegmentedControl
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.components.RadialFocusDial
@@ -130,38 +131,15 @@ fun FocusAndTodoScreen(
             }
         }
 
-        // Segmented glass pill mode selector: Timer | Pomodoro | Stopwatch
+        // Dynamic stretching Liquid Glass segmented mode selector: Timer | Pomodoro | Stopwatch
         item {
-            LiquidGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 50.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    FOCUS_MODES.forEach { mode ->
-                        val selected = focusState.mode == mode
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(CircleShape)
-                                .background(if (selected) NerdPalette.TextPrimary else Color.Transparent)
-                                .clickable(enabled = !focusState.isRunning) { onSelectMode(mode) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = mode,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextSecondary
-                            )
-                        }
-                    }
-                }
-            }
+            val selectedModeIndex = FOCUS_MODES.indexOf(focusState.mode).coerceAtLeast(0)
+            LiquidGlassSegmentedControl(
+                options = FOCUS_MODES,
+                selectedIndex = selectedModeIndex,
+                enabled = !focusState.isRunning,
+                onSelect = { idx -> onSelectMode(FOCUS_MODES[idx]) }
+            )
         }
 
         // Main refractive indigo Liquid Glass Focus card (matches reference image right)

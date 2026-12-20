@@ -164,7 +164,8 @@ data class CommitmentUiState(
     val updateCheckResult: UpdateCheckResult? = null,
     val updateDownloadProgress: Float? = null,
     val updateDownloadStatus: String? = null,
-    val isUpdateApkReadyToInstall: Boolean = false
+    val isUpdateApkReadyToInstall: Boolean = false,
+    val showAutoUpdatePrompt: Boolean = false
 ) {
     val activeCommitment: Commitment?
         get() = latestCommitment?.takeIf { it.status == CommitmentStatus.ACTIVE }
@@ -207,6 +208,7 @@ class MainViewModel @Inject constructor(
         refreshSystemState()
         observeCommitmentState()
         reconcileDueRecurringExpenses()
+        checkAndPrefetchUpdateInBackground()
     }
 
     private fun observeFocusTimerController() {
@@ -776,7 +778,54 @@ class MainViewModel @Inject constructor(
         _uiState.update { it.copy(lastBackupResult = null) }
     }
 
-    // --- Opt-in Update Handler ---
+    // --- Automatic Background Update Check + Manual Update Handler ---
+
+    private fun checkAndPrefetchUpdateInBackground() {
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(2_500L)
+            if (!_uiState.value.onboardingCompleted) return@launch
+            val result = try {
+                updateHandler.checkForUpdates(BuildConfig.VERSION_NAME)
+            } catch (_: Exception) {
+                return@launch
+            }
+            if (result !is UpdateCheckResult.UpdateAvailable) return@launch
+
+            val alreadyCached = updateHandler.getCachedApkFile(appContext, result.latestVersion)
+            if (alreadyCached != null) {
+                _uiState.update {
+                    it.copy(
+                        updateCheckResult = result,
+                        isUpdateApkReadyToInstall = true,
+                        showAutoUpdatePrompt = true
+                    )
+                }
+                return@launch
+            }
+
+            _uiState.update { it.copy(updateCheckResult = result) }
+            when (updateHandler.downloadAndVerifyApk(appContext, result) { progress ->
+                _uiState.update { it.copy(updateDownloadProgress = progress) }
+            }) {
+                is InAppDownloadResult.ReadyToInstall -> {
+                    _uiState.update {
+                        it.copy(
+                            updateDownloadProgress = null,
+                            isUpdateApkReadyToInstall = true,
+                            showAutoUpdatePrompt = true
+                        )
+                    }
+                }
+                is InAppDownloadResult.Failed -> {
+                    _uiState.update { it.copy(updateDownloadProgress = null) }
+                }
+            }
+        }
+    }
+
+    fun dismissAutoUpdatePrompt() {
+        _uiState.update { it.copy(showAutoUpdatePrompt = false) }
+    }
 
     fun checkForUpdates() {
         viewModelScope.launch {

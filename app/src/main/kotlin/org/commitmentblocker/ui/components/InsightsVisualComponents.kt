@@ -216,30 +216,34 @@ fun DisciplineHeatmapCard(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (row in 0 until 4) {
+            // Compact GitHub-style 14x2 micro-square grid (28 days)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                for (row in 0 until 2) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        for (col in 0 until 7) {
-                            val idx = row * 7 + col
+                        for (col in 0 until 14) {
+                            val idx = row * 14 + col
                             val (date, level) = days[idx]
                             val isToday = date == today
                             val fillColor = when (level) {
                                 3 -> NerdPalette.LimeAccent
                                 2 -> Color(0x99DDF247)
                                 1 -> Color(0x45DDF247)
-                                else -> Color(0x16FFFFFF)
+                                else -> Color(0x18FFFFFF)
                             }
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .aspectRatio(1.45f)
-                                    .clip(RoundedCornerShape(7.dp))
+                                    .size(16.dp)
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(fillColor)
                                     .then(
-                                        if (isToday) Modifier.border(1.dp, Color.White, RoundedCornerShape(7.dp))
+                                        if (isToday) Modifier.border(1.dp, Color.White, RoundedCornerShape(4.dp))
                                         else Modifier
                                     )
                             )

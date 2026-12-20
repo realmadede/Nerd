@@ -417,8 +417,30 @@ private fun NerdAppRoot(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             )
 
+            // Automatic verified update-ready Liquid Glass modal (prefetched silently in background)
+            val availableUpdate = state.updateCheckResult as? org.commitmentblocker.update.UpdateCheckResult.UpdateAvailable
+            if (state.showAutoUpdatePrompt && availableUpdate != null && state.isUpdateApkReadyToInstall) {
+                org.commitmentblocker.ui.components.LiquidGlassModal(
+                    title = "Update ready (${availableUpdate.latestVersion})",
+                    onDismiss = viewModel::dismissAutoUpdatePrompt,
+                    confirmText = "Install now",
+                    cancelText = "Later",
+                    confirmAccent = true,
+                    onConfirm = {
+                        viewModel.dismissAutoUpdatePrompt()
+                        viewModel.downloadAndInstallUpdate()
+                    }
+                ) {
+                    Text(
+                        text = "Nerd ${availableUpdate.latestVersion} has been downloaded and verified in the background. Tap Install now to update.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = org.commitmentblocker.ui.theme.NerdPalette.TextSecondary
+                    )
+                }
+            }
+
             // "Star Nerd on GitHub" Liquid Glass modal (repeats every 30 days if dismissed; stops once starred)
-            if (state.showStarPrompt) {
+            if (state.showStarPrompt && !state.showAutoUpdatePrompt) {
                 org.commitmentblocker.ui.components.LiquidGlassModal(
                     title = "Enjoying Nerd?",
                     onDismiss = viewModel::dismissStarPrompt,

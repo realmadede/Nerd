@@ -170,11 +170,8 @@ class AppPreferencesDataStore @Inject constructor(
 
         fun formatDisplayName(raw: String): String =
             raw.trim()
-                .split(Regex("\\s+"))
-                .filter { it.isNotEmpty() }
-                .joinToString(" ") { word ->
-                    word.lowercase().replaceFirstChar { ch -> ch.titlecase() }
-                }
+                .replace(Regex("\\s+"), " ")
+                .uppercase()
         private val KEY_USER_DISPLAY_NAME = stringPreferencesKey("user_display_name")
         private val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         private val KEY_DEFAULT_CURRENCY = stringPreferencesKey("default_currency")

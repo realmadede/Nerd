@@ -122,7 +122,7 @@ fun AppSelectionScreen(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Select apps to lock into your commitment.",
+            text = "Select apps to lock into your commitment",
             style = MaterialTheme.typography.bodyMedium,
             color = NerdPalette.TextSecondary
         )

@@ -298,17 +298,13 @@ fun WelcomeAndOnboardingFlow(
                         OutlinedTextField(
                             value = nameInput,
                             onValueChange = { raw ->
-                                nameInput = raw
-                                    .split(" ")
-                                    .joinToString(" ") { word ->
-                                        if (word.isEmpty()) "" else word.replaceFirstChar { it.titlecase() }
-                                    }
+                                nameInput = raw.uppercase()
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(6.dp),
                             placeholder = { Text("Enter your name") },
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent,

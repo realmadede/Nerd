@@ -406,11 +406,13 @@ fun ProtectionStatusScreen(
         item {
             Column {
                 Text(text = "System", style = MaterialTheme.typography.headlineLarge, color = NerdPalette.TextPrimary)
-                Text(
-                    text = "${userDisplayName.ifBlank { "Local profile" }} · Nerd v${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = NerdPalette.TextSecondary
-                )
+                if (userDisplayName.isNotBlank()) {
+                    Text(
+                        text = userDisplayName.uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NerdPalette.TextSecondary
+                    )
+                }
             }
         }
 
@@ -454,10 +456,10 @@ fun ProtectionStatusScreen(
             LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Controls & privacy", style = MaterialTheme.typography.titleMedium)
-                    ToggleRow("Grayscale during Focus (Device Owner)", grayscaleDuringFocus, onToggleGrayscale)
+                    ToggleRow("Grayscale screen during Focus", grayscaleDuringFocus, onToggleGrayscale)
                     ToggleRow("Lock tracked apps during Focus", focusSuspendTrackedApps, onToggleFocusSuspendApps)
-                    ToggleRow("10s Mindful Friction pause", mindfulFrictionEnabled, onToggleMindfulFriction)
-                    ToggleRow("Device PIN / Biometric lock (Expenses)", biometricLockEnabled, onToggleBiometricLock)
+                    ToggleRow("10s pause before tracked apps", mindfulFrictionEnabled, onToggleMindfulFriction)
+                    ToggleRow("Lock Expenses with PIN or Biometrics", biometricLockEnabled, onToggleBiometricLock)
                 }
             }
         }
@@ -468,7 +470,7 @@ fun ProtectionStatusScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Encrypted local backup", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "AES-256-GCM .nerdbackup for Expenses, Tasks, Habits, and Focus logs. Never overrides an active commitment.",
+                        text = "Save an encrypted backup of your expenses, tasks, habits, and focus history on this device.",
                         style = MaterialTheme.typography.bodySmall,
                         color = NerdPalette.TextSecondary
                     )
@@ -514,7 +516,7 @@ fun ProtectionStatusScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Manual check against GitHub Releases. Zero telemetry.",
+                        text = "Check for the latest Nerd release",
                         style = MaterialTheme.typography.bodySmall,
                         color = NerdPalette.TextSecondary
                     )
@@ -581,16 +583,16 @@ fun ProtectionStatusScreen(
             }
         }
 
-        // Open Source, Star on GitHub, Privacy Policy & Terms of Service
+        // Dedicated About Nerd card with all app metadata
         item {
             LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("About Nerd", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "Built by Bagomwa Raphael · GPL-3.0-or-later · 100% local with zero telemetry.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NerdPalette.TextSecondary
-                    )
+                    AboutInfoRow("Version", "v${BuildConfig.VERSION_NAME}")
+                    AboutInfoRow("Built by", "Bagomwa Raphael")
+                    AboutInfoRow("License", "GPL-3.0-or-later")
+                    AboutInfoRow("Privacy", "100% Local · Zero Telemetry")
+                    Spacer(Modifier.height(4.dp))
                     GlassPillButton(
                         text = "Star Nerd on GitHub",
                         accent = true,
@@ -680,7 +682,7 @@ fun ProtectionStatusScreen(
             title = if (isPrivacy) "Privacy Policy" else "Terms of Service",
             onDismiss = { activeLegalDoc = null },
             confirmText = "Done",
-            cancelText = "Close",
+            cancelText = null,
             onConfirm = { activeLegalDoc = null }
         ) {
             Column(
@@ -702,16 +704,31 @@ fun ProtectionStatusScreen(
 
 private const val PRIVACY_POLICY_SUMMARY =
     "Nerd is 100% open-source and local-first.\n\n" +
-        "1. Local-Only Data: Your display name, commitment rules, usage counters, Focus sessions, Tasks, Habits, and Expenses stay strictly on your Android device in local Room and DataStore storage.\n\n" +
-        "2. Zero Accounts & Zero Telemetry: Nerd never requires sign-in, collects zero analytics or crash reports, and includes zero ad or tracking SDKs. Cloud backup is disabled.\n\n" +
-        "3. Manual Updates Only: Network access is used exclusively when you manually tap Check or Install update in-app to query GitHub Releases (realmadede/Nerd).\n\n" +
-        "4. Full Control: Export encrypted .nerdbackup files or PDF reports anytime, or remove all data by uninstalling Nerd."
+        "1. Local-Only Data: Your name, app limits, Focus sessions, Tasks, Habits, and Expenses stay strictly on your phone.\n\n" +
+        "2. Zero Accounts & Zero Telemetry: Nerd never requires sign-in, collects zero analytics or crash reports, and includes zero ad or tracking SDKs.\n\n" +
+        "3. Manual Updates Only: Internet access is used only when you manually tap Check or Install update to fetch releases from GitHub (realmadede/Nerd).\n\n" +
+        "4. Full Control: Export encrypted backups or PDF statements anytime, or remove all data by uninstalling Nerd."
 
 private const val TERMS_OF_SERVICE_SUMMARY =
     "Nerd is free open-source software licensed under GPL-3.0-or-later.\n\n" +
         "1. Immutable Commitments: You choose the apps, daily limits (30–120 min), and commitment duration (minimum 14 days). Once activated, restrictions cannot be edited, paused, or cancelled until expiration.\n\n" +
-        "2. Device Owner & Recovery: Device Owner enforces OS-level suspension and uninstall protection while keeping emergency calling and Android Settings accessible. Factory reset via Android Recovery always remains an OS-level fallback.\n\n" +
+        "2. Essential Safety: Emergency calling and Android Settings always remain accessible.\n\n" +
         "3. No Warranty: Provided AS IS without warranty under GPL-3.0. Expenses tracking is a personal local ledger and not financial advice."
+
+@Composable
+private fun AboutInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
+        Text(text = value, style = MaterialTheme.typography.labelMedium, color = NerdPalette.TextPrimary)
+    }
+    HorizontalDivider(color = Color(0x14FFFFFF))
+}
 
 @Composable
 private fun ScorePill(label: String, value: String) {

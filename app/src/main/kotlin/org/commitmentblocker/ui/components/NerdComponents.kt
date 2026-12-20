@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -226,10 +227,15 @@ fun GlassPillButton(
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
-        label = "pillScale"
+    val scaleX by animateFloatAsState(
+        targetValue = if (pressed && enabled) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.40f, stiffness = 340f),
+        label = "pillScaleX"
+    )
+    val scaleY by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.40f, stiffness = 340f),
+        label = "pillScaleY"
     )
 
     val bgColor = when {
@@ -242,12 +248,26 @@ fun GlassPillButton(
     Box(
         modifier = modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                this.scaleX = scaleX
+                this.scaleY = scaleY
             }
             .height(44.dp)
             .clip(CircleShape)
             .background(bgColor)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(if (pressed && enabled) 0x58FFFFFF else 0x34FFFFFF),
+                        Color.Transparent,
+                        Color(0x18000000)
+                    )
+                )
+            )
+            .border(
+                width = if (pressed && enabled) 1.4.dp else 1.dp,
+                color = if (pressed && enabled) Color(0x99FFFFFF) else Color(0x45FFFFFF),
+                shape = CircleShape
+            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -280,8 +300,8 @@ fun GlassPillButton(
 
 /**
  * Tactile, compact Liquid Glass pill button.
- * Wraps its content width cleanly (NEVER steals width inside a Row) and responds to press
- * with spring squash-and-stretch + bright glass specular highlight + haptic feedback.
+ * Wraps its content width cleanly (or centers cleanly when fillMaxWidth is passed) and
+ * responds to press with bouncy liquid squash-and-stretch + intensified glass refraction + haptic feedback.
  */
 @Composable
 fun GlassOutlinedPillButton(
@@ -295,13 +315,13 @@ fun GlassOutlinedPillButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scaleX by animateFloatAsState(
-        targetValue = if (pressed && enabled) 1.05f else 1f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 480f),
+        targetValue = if (pressed && enabled) 1.09f else 1f,
+        animationSpec = spring(dampingRatio = 0.40f, stiffness = 340f),
         label = "glassBtnScaleX"
     )
     val scaleY by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 480f),
+        targetValue = if (pressed && enabled) 0.89f else 1f,
+        animationSpec = spring(dampingRatio = 0.40f, stiffness = 340f),
         label = "glassBtnScaleY"
     )
 
@@ -322,15 +342,21 @@ fun GlassOutlinedPillButton(
                 onClick()
             },
         cornerRadius = 22.dp,
-        tintColor = if (pressed) Color(0xFFFFFFFF) else Color(0xFFDDE2FF),
-        tintStrength = if (pressed) 0.24f else 0.11f,
-        blurRadius = 8.dp,
-        refractionHeight = if (pressed) 14.dp else 10.dp,
-        refractionAmount = if (pressed) 26.dp else 18.dp
+        tintColor = if (pressed && enabled) Color(0xFFFFFFFF) else Color(0xFFDDE2FF),
+        tintStrength = if (pressed && enabled) 0.32f else 0.12f,
+        blurRadius = 10.dp,
+        refractionHeight = if (pressed && enabled) 20.dp else 11.dp,
+        refractionAmount = if (pressed && enabled) 38.dp else 20.dp
     ) {
         Box(
             modifier = Modifier
+                .align(Alignment.Center)
                 .fillMaxHeight()
+                .border(
+                    width = if (pressed && enabled) 1.2.dp else 0.8.dp,
+                    color = if (pressed && enabled) Color(0x66FFFFFF) else Color(0x28FFFFFF),
+                    shape = CircleShape
+                )
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -745,11 +771,11 @@ fun <T> LiquidGlassMenuPopup(
                 ) + shrinkVertically(shrinkTowards = Alignment.Top)
             ) {
                 LiquidGlassSurface(
-                    modifier = Modifier.width(232.dp),
+                    modifier = Modifier.width(236.dp),
                     cornerRadius = 22.dp,
                     tintColor = Color(0xFF10121A),
-                    tintStrength = 0.76f,
-                    blurRadius = 24.dp,
+                    tintStrength = 0.90f,
+                    blurRadius = 30.dp,
                     refractionHeight = 14.dp,
                     refractionAmount = 24.dp,
                     backdropOverride = contentBackdrop
@@ -757,7 +783,8 @@ fun <T> LiquidGlassMenuPopup(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, Color(0x36FFFFFF), RoundedCornerShape(22.dp))
+                            .background(Color(0xE012141E), RoundedCornerShape(22.dp))
+                            .border(1.dp, Color(0x3EFFFFFF), RoundedCornerShape(22.dp))
                             .padding(6.dp)
                     ) {
                         items.forEachIndexed { idx, item ->
@@ -841,7 +868,7 @@ fun LiquidGlassModal(
     confirmEnabled: Boolean = true,
     confirmAccent: Boolean = true,
     onConfirm: () -> Unit,
-    cancelText: String = "Cancel",
+    cancelText: String? = "Cancel",
     content: @Composable () -> Unit
 ) {
     val contentBackdrop = LocalScrollingContentBackdrop.current ?: LocalNerdBackdrop.current
@@ -934,10 +961,12 @@ fun LiquidGlassModal(
                             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            GlassOutlinedPillButton(
-                                text = cancelText,
-                                onClick = onDismiss
-                            )
+                            if (cancelText != null) {
+                                GlassOutlinedPillButton(
+                                    text = cancelText,
+                                    onClick = onDismiss
+                                )
+                            }
                             GlassPillButton(
                                 text = confirmText,
                                 enabled = confirmEnabled,
@@ -1076,30 +1105,52 @@ fun FocusRulerScrubber(
     val accent = NerdPalette.LimeAccent
     val tickColor = Color(0x55FFFFFF)
     val majorTickColor = Color(0xAAFFFFFF)
-    var subTickPx by remember { mutableFloatStateOf(0f) }
-    val tickSpacingDp = 12.dp
+
+    // Keep continuous float minutes locally so dragging glides at 120fps without restarting pointerInput
+    var continuousMinutes by remember { mutableFloatStateOf(valueMinutes.toFloat()) }
+    var isDragging by remember { mutableStateOf(false) }
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+
+    LaunchedEffect(valueMinutes, isDragging) {
+        if (!isDragging) {
+            continuousMinutes = valueMinutes.toFloat()
+        }
+    }
+
+    val tickSpacingDp = 9.dp
+    val displayMinutes = continuousMinutes.roundToInt().coerceIn(minMinutes, maxMinutes)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .pointerInput(enabled, valueMinutes) {
+            .pointerInput(enabled, minMinutes, maxMinutes) {
                 if (!enabled) return@pointerInput
                 val stepPx = tickSpacingDp.toPx()
                 detectHorizontalDragGestures(
-                    onDragEnd = { subTickPx = 0f },
-                    onDragCancel = { subTickPx = 0f }
+                    onDragStart = { isDragging = true },
+                    onDragEnd = {
+                        isDragging = false
+                        val snapped = continuousMinutes.roundToInt().coerceIn(minMinutes, maxMinutes)
+                        continuousMinutes = snapped.toFloat()
+                        latestOnValueChange(snapped)
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        val snapped = continuousMinutes.roundToInt().coerceIn(minMinutes, maxMinutes)
+                        continuousMinutes = snapped.toFloat()
+                    }
                 ) { change, dragAmount ->
                     change.consume()
-                    subTickPx -= dragAmount
-                    val deltaMinutes = (subTickPx / stepPx).toInt()
-                    if (deltaMinutes != 0) {
-                        subTickPx -= deltaMinutes * stepPx
-                        val next = (valueMinutes + deltaMinutes).coerceIn(minMinutes, maxMinutes)
-                        if (next != valueMinutes) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            view.playSoundEffect(SoundEffectConstants.CLICK)
-                            onValueChange(next)
-                        }
+                    val prevRounded = continuousMinutes.roundToInt().coerceIn(minMinutes, maxMinutes)
+                    // 1.35x responsiveness for brisk, smooth camera-dial gliding
+                    val nextFloat = (continuousMinutes - (dragAmount / stepPx) * 1.35f)
+                        .coerceIn(minMinutes.toFloat(), maxMinutes.toFloat())
+                    continuousMinutes = nextFloat
+                    val nextRounded = nextFloat.roundToInt().coerceIn(minMinutes, maxMinutes)
+                    if (nextRounded != prevRounded) {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        view.playSoundEffect(SoundEffectConstants.CLICK)
+                        latestOnValueChange(nextRounded)
                     }
                 }
             }
@@ -1113,11 +1164,13 @@ fun FocusRulerScrubber(
             val centerX = size.width / 2f
             val centerY = size.height / 2f
             val visibleHalfTicks = (centerX / stepPx).toInt() + 2
+            val baseMinute = continuousMinutes.roundToInt()
+            val fracOffsetPx = (continuousMinutes - baseMinute) * stepPx
 
             for (offsetTick in -visibleHalfTicks..visibleHalfTicks) {
-                val minuteAtTick = valueMinutes + offsetTick
+                val minuteAtTick = baseMinute + offsetTick
                 if (minuteAtTick !in minMinutes..maxMinutes) continue
-                val x = centerX + offsetTick * stepPx - subTickPx
+                val x = centerX + offsetTick * stepPx - fracOffsetPx
                 if (x < 0f || x > size.width) continue
 
                 val distFromCenter = abs(x - centerX) / centerX
@@ -1149,17 +1202,17 @@ fun FocusRulerScrubber(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "${(valueMinutes - 15).coerceAtLeast(minMinutes)}",
+                text = "${(displayMinutes - 15).coerceAtLeast(minMinutes)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = NerdPalette.TextMuted
             )
             Text(
-                text = "$valueMinutes",
+                text = "$displayMinutes",
                 style = MaterialTheme.typography.labelMedium,
                 color = NerdPalette.LimeAccent
             )
             Text(
-                text = "${(valueMinutes + 15).coerceAtMost(maxMinutes)}",
+                text = "${(displayMinutes + 15).coerceAtMost(maxMinutes)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = NerdPalette.TextMuted
             )
@@ -1282,7 +1335,7 @@ fun SingleAccentBarChart(
 ) {
     val accent = NerdPalette.LimeAccent
     val neutral = Color(0x28FFFFFF)
-    val maxVal = (bars.maxOfOrNull { it.second } ?: 1f).coerceAtLeast(1f)
+    val maxVal = (bars.maxOfOrNull { it.second } ?: 0f).coerceAtLeast(30f)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
@@ -1294,14 +1347,24 @@ fun SingleAccentBarChart(
             val slotWidth = size.width / bars.size
             val barWidth = (slotWidth * 0.52f).coerceAtMost(24.dp.toPx())
             val radius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+            val minZeroHeight = 7.dp.toPx()
 
             bars.forEachIndexed { index, (_, value) ->
-                val ratio = (value / maxVal).coerceIn(0.08f, 1f)
-                val barHeight = size.height * ratio
+                val hasActivity = value >= 1f
+                val barHeight = if (hasActivity) {
+                    (size.height * (value / maxVal).coerceIn(0.14f, 1f))
+                } else {
+                    minZeroHeight
+                }
                 val left = index * slotWidth + (slotWidth - barWidth) / 2f
                 val top = size.height - barHeight
+                val barColor = when {
+                    index == highlightIndex && hasActivity -> accent
+                    index == highlightIndex -> accent.copy(alpha = 0.45f)
+                    else -> neutral
+                }
                 drawRoundRect(
-                    color = if (index == highlightIndex) accent else neutral,
+                    color = barColor,
                     topLeft = Offset(left, top),
                     size = Size(barWidth, barHeight),
                     cornerRadius = radius

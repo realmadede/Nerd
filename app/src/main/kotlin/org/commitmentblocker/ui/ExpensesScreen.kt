@@ -539,7 +539,7 @@ fun ExpensesScreen(
             title = lastPdfVerificationResult.headline,
             onDismiss = onDismissPdfVerification,
             confirmText = "Done",
-            cancelText = "Close",
+            cancelText = null,
             confirmAccent = lastPdfVerificationResult.status == PdfVerificationStatus.VERIFIED_THIS_DEVICE,
             onConfirm = onDismissPdfVerification
         ) {

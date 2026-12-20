@@ -27,9 +27,9 @@ class AppPreferencesDataStoreTest {
     }
 
     @Test
-    fun formatDisplayNameCapitalizesEachWord() {
-        assertEquals("Bagomwa Raphael", AppPreferencesDataStore.formatDisplayName("  bagomwa   raphael "))
-        assertEquals("Madede", AppPreferencesDataStore.formatDisplayName("madede"))
-        assertEquals("John Doe", AppPreferencesDataStore.formatDisplayName("jOHN dOE"))
+    fun formatDisplayNameEnforcesUppercase() {
+        assertEquals("BAGOMWA RAPHAEL", AppPreferencesDataStore.formatDisplayName("  bagomwa   raphael "))
+        assertEquals("MADEDE", AppPreferencesDataStore.formatDisplayName("madede"))
+        assertEquals("JOHN DOE", AppPreferencesDataStore.formatDisplayName("jOHN dOE"))
     }
 }

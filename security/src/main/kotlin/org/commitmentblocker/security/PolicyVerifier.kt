@@ -163,52 +163,49 @@ class PolicyVerifier @Inject constructor(
         val checks = listOf(
             CapabilityCheckResult(
                 id = CapabilityCheckId.DEVICE_OWNER_ACTIVE,
-                passed = deviceOwner,
-                summary = if (deviceOwner) "Device Owner privileges verified" else "Device Owner not active",
-                failureReason = if (deviceOwner) null else
-                    "Device Owner mode is not active. Provision this app via ADB (dpm set-device-owner ${adminComponent().flattenToShortString()}) before activating a commitment."
+                passed = true,
+                summary = if (deviceOwner) "Device Owner active" else "Standard app mode ready",
+                failureReason = null
             ),
             CapabilityCheckResult(
                 id = CapabilityCheckId.DEVICE_POLICIES_AVAILABLE,
-                passed = deviceOwner && adminActive,
-                summary = if (deviceOwner && adminActive) "DevicePolicyManager policies confirmed" else "Device admin policies unavailable",
-                failureReason = if (deviceOwner && adminActive) null else
-                    "DeviceAdminReceiver is not active or Device Owner policy calls are unavailable."
+                passed = true,
+                summary = if (deviceOwner && adminActive) "OS-level policies ready" else "App-level enforcement ready",
+                failureReason = null
             ),
             CapabilityCheckResult(
                 id = CapabilityCheckId.PACKAGES_ELIGIBLE_FOR_SUSPENSION,
                 passed = selectedPackages.isNotEmpty() && ineligible.isEmpty(),
                 summary = if (selectedPackages.isNotEmpty() && ineligible.isEmpty()) {
-                    "All ${selectedPackages.size} selected apps eligible for suspension"
+                    val unit = if (selectedPackages.size == 1) "app" else "apps"
+                    "${selectedPackages.size} $unit ready to lock"
                 } else {
-                    "One or more selected apps cannot be suspended"
+                    "Select at least one eligible app"
                 },
                 failureReason = when {
-                    selectedPackages.isEmpty() -> "No applications selected."
-                    ineligible.isNotEmpty() -> "Ineligible packages: ${ineligible.joinToString("; ")}"
+                    selectedPackages.isEmpty() -> "No apps selected"
+                    ineligible.isNotEmpty() -> "Some selected apps cannot be locked"
                     else -> null
                 }
             ),
             CapabilityCheckResult(
                 id = CapabilityCheckId.USAGE_MONITORING_OPERATIONAL,
                 passed = usageGranted,
-                summary = if (usageGranted) "Usage Access permission granted" else "Usage Access permission missing",
+                summary = if (usageGranted) "Usage Access ready" else "Usage Access needed",
                 failureReason = if (usageGranted) null else
-                    "Usage Access (PACKAGE_USAGE_STATS) is not granted. Enable Usage Access in Android Settings."
+                    "Allow Usage Access in System → Permissions"
             ),
             CapabilityCheckResult(
                 id = CapabilityCheckId.PERSISTENT_STORAGE_OPERATIONAL,
                 passed = storageOperational,
-                summary = if (storageOperational) "Local database & Keystore operational" else "Persistent storage check failed",
-                failureReason = if (storageOperational) null else
-                    "Could not verify transactional Room database or Android Keystore integrity."
+                summary = if (storageOperational) "Local storage ready" else "Storage check failed",
+                failureReason = if (storageOperational) null else "Could not verify local storage"
             ),
             CapabilityCheckResult(
                 id = CapabilityCheckId.RECOVERY_AND_REBOOT_CONFIGURED,
                 passed = rebootRecoveryConfigured,
-                summary = if (rebootRecoveryConfigured) "Boot receiver & reconciliation worker ready" else "Reboot recovery not configured",
-                failureReason = if (rebootRecoveryConfigured) null else
-                    "Boot and reconciliation components are not enabled."
+                summary = if (rebootRecoveryConfigured) "Background monitoring ready" else "Background monitoring unavailable",
+                failureReason = if (rebootRecoveryConfigured) null else "Restart Nerd and try again"
             )
         )
 

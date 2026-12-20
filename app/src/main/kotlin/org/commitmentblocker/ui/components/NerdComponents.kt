@@ -45,6 +45,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -1261,6 +1262,72 @@ fun LiquidGlassDestructiveDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Glisse-style compact rounded glass checkbox with spring stretch-pulse on toggle.
+ */
+@Composable
+fun GlisseCheckbox(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    var tapPulse by remember { mutableStateOf(false) }
+    val stretched = pressed || tapPulse
+
+    val scaleX by animateFloatAsState(
+        targetValue = if (stretched) 1.16f else 1f,
+        animationSpec = spring(dampingRatio = 0.36f, stiffness = 360f),
+        label = "chkScaleX"
+    )
+    val scaleY by animateFloatAsState(
+        targetValue = if (stretched) 0.86f else 1f,
+        animationSpec = spring(dampingRatio = 0.36f, stiffness = 360f),
+        label = "chkScaleY"
+    )
+
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .graphicsLayer {
+                this.scaleX = scaleX
+                this.scaleY = scaleY
+            }
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (checked) NerdPalette.LimeAccent else Color(0x28FFFFFF))
+            .border(
+                width = 1.dp,
+                color = if (checked) Color(0x66FFFFFF) else Color(0x45FFFFFF),
+                shape = RoundedCornerShape(6.dp)
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch {
+                    tapPulse = true
+                    delay(110L)
+                    tapPulse = false
+                }
+                onCheckedChange(!checked)
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (checked) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = NerdPalette.ObsidianBg
+            )
         }
     }
 }

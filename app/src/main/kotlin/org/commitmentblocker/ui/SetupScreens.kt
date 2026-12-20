@@ -65,6 +65,8 @@ import org.commitmentblocker.commitment.ValidationReport
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.GlassStretchChip
+import org.commitmentblocker.ui.components.GlisseCheckbox
+import org.commitmentblocker.ui.components.GlisseGlassTextField
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.theme.NerdPalette
@@ -347,7 +349,7 @@ fun DurationConfigScreen(
     val nowZoned = remember { ZonedDateTime.ofInstant(Instant.ofEpochMilli(System.currentTimeMillis()), zone) }
     val validDuration = durationDays >= CommitmentConstraints.MIN_COMMITMENT_DAYS
     val expiresZoned = if (validDuration) nowZoned.plusDays(durationDays.toLong()) else null
-    val formatter = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z") }
+    val formatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy · HH:mm") }
 
     Column(
         modifier = Modifier
@@ -364,7 +366,7 @@ fun DurationConfigScreen(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Minimum 14 consecutive days. Expiration cannot be shortened once active.",
+            text = "Minimum 14 days — cannot be shortened once active",
             style = MaterialTheme.typography.bodyMedium,
             color = NerdPalette.TextSecondary
         )
@@ -389,25 +391,29 @@ fun DurationConfigScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-            OutlinedTextField(
+        // Clean Glisse pill input for custom days
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Custom days (min 14)",
+                style = MaterialTheme.typography.labelLarge,
+                color = NerdPalette.TextSecondary
+            )
+            GlisseGlassTextField(
                 value = customInput,
                 onValueChange = { raw ->
                     customInput = raw.filter { it.isDigit() }
                     customInput.toIntOrNull()?.let { onUpdateDuration(it) }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(6.dp),
-                label = { Text("Custom days (min 14)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                isError = !validDuration,
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent
-                )
+                placeholder = "Enter days (e.g. 30)",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
+            if (!validDuration) {
+                Text(
+                    text = "Minimum is 14 days",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NerdPalette.Danger
+                )
+            }
         }
 
         Spacer(Modifier.height(16.dp))
@@ -419,31 +425,34 @@ fun DurationConfigScreen(
                 tintColor = NerdPalette.IndigoGlassTint,
                 tintStrength = 0.35f
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Schedule", style = MaterialTheme.typography.titleMedium)
-                    Text("Timezone: ${zone.id}", style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
-                    Text("Duration: $durationDays consecutive days", style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
-                    Text("Expires: ${expiresZoned.format(formatter)}", style = MaterialTheme.typography.labelLarge, color = NerdPalette.LimeAccent)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Ends on", style = MaterialTheme.typography.titleSmall, color = NerdPalette.TextSecondary)
+                    Text(expiresZoned.format(formatter), style = MaterialTheme.typography.labelLarge, color = NerdPalette.LimeAccent)
                 }
             }
         }
 
         Spacer(Modifier.height(16.dp))
 
-        // Optional managed Chrome/browser website blocklist
+        // Blocked websites with sleek Glisse pill input
         LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Blocked websites (Chrome policy)", style = MaterialTheme.typography.titleMedium)
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Blocked websites", style = MaterialTheme.typography.titleMedium)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
+                    GlisseGlassTextField(
                         value = domainInput,
                         onValueChange = { domainInput = it },
-                        placeholder = { Text("e.g. youtube.com") },
-                        singleLine = true,
+                        placeholder = "e.g. youtube.com",
                         modifier = Modifier.weight(1f)
                     )
                     GlassOutlinedPillButton(
@@ -560,14 +569,14 @@ fun ReviewAndConfirmScreen(
             tintStrength = 0.48f
         ) {
             Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.Top
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp), tint = NerdPalette.Danger)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "Immutable for ${draft.durationDays} days. Once active, limits and apps cannot be changed, paused, or cancelled until expiration.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "Locked for ${draft.durationDays} days — limits can’t be edited until it ends",
+                    style = MaterialTheme.typography.bodySmall,
                     color = NerdPalette.TextPrimary
                 )
             }
@@ -597,12 +606,16 @@ fun ReviewAndConfirmScreen(
 
         LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Enforcement checks", style = MaterialTheme.typography.titleMedium)
+                Text("Ready to activate", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 if (validationReport == null) {
-                    Text("Checking system policies…", style = MaterialTheme.typography.bodyMedium, color = NerdPalette.TextSecondary)
+                    Text("Checking readiness…", style = MaterialTheme.typography.bodyMedium, color = NerdPalette.TextSecondary)
                 } else {
-                    validationReport.checks.forEach { check ->
+                    val userVisibleChecks = validationReport.checks.filter {
+                        it.id != org.commitmentblocker.commitment.CapabilityCheckId.DEVICE_OWNER_ACTIVE &&
+                            it.id != org.commitmentblocker.commitment.CapabilityCheckId.DEVICE_POLICIES_AVAILABLE
+                    }
+                    userVisibleChecks.forEach { check ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -638,18 +651,22 @@ fun ReviewAndConfirmScreen(
             Text(text = errorMessage, color = NerdPalette.Danger, style = MaterialTheme.typography.bodyMedium)
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { acknowledgedImmutability = !acknowledgedImmutability },
+                .clickable { acknowledgedImmutability = !acknowledgedImmutability }
+                .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(checked = acknowledgedImmutability, onCheckedChange = { acknowledgedImmutability = it })
-            Spacer(Modifier.width(8.dp))
+            GlisseCheckbox(
+                checked = acknowledgedImmutability,
+                onCheckedChange = { acknowledgedImmutability = it }
+            )
+            Spacer(Modifier.width(10.dp))
             Text(
-                text = "I accept that this ${draft.durationDays}-day commitment is immutable.",
+                text = "I accept that this ${draft.durationDays}-day lock cannot be edited",
                 style = MaterialTheme.typography.bodyMedium
             )
         }

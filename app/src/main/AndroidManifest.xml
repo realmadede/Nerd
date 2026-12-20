@@ -18,6 +18,7 @@
 
     <!-- Automatic Do Not Disturb (DND) while Focus Mode is active -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Opt-in, strictly user-triggered GitHub Releases update check & in-app APK install -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -145,6 +146,13 @@
         <!-- Optional 10-second Mindful Friction Pause Activity -->
         <activity
             android:name="org.commitmentblocker.focus.MindfulFrictionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <!-- Full-screen Liquid Glass Block Overlay for standard no-ADB enforcement -->
+        <activity
+            android:name="org.commitmentblocker.focus.AppBlockOverlayActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop" />

@@ -550,6 +550,30 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun updateExpense(
+        existing: ExpenseEntity,
+        title: String,
+        rawAmount: String,
+        currency: SupportedCurrency,
+        category: String,
+        note: String
+    ) {
+        val cleanedTitle = title.trim()
+        val minorUnits = currency.parseToMinorUnits(rawAmount) ?: return
+        if (cleanedTitle.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            expenseDao.insertExpense(
+                existing.copy(
+                    title = cleanedTitle,
+                    amountMinorUnits = minorUnits,
+                    currencyCode = currency.code,
+                    category = category,
+                    note = note.trim()
+                )
+            )
+        }
+    }
+
     fun deleteExpense(id: Long) {
         viewModelScope.launch(Dispatchers.IO) { expenseDao.deleteExpense(id) }
     }
@@ -569,6 +593,10 @@ class MainViewModel @Inject constructor(
                 )
             )
         }
+    }
+
+    fun deleteIncome(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) { expenseDao.deleteIncome(id) }
     }
 
     fun setMonthlyBudget(rawLimit: String, currency: SupportedCurrency, category: String = NerdPdfExporter.TOTAL_BUDGET_KEY) {
@@ -602,10 +630,9 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) { expenseDao.deleteRecurringExpense(id) }
     }
 
-    fun exportCurrentMonthPdf() {
+    fun exportMonthPdf(monthIso: String = LocalDate.now().toString().substring(0, 7)) {
         viewModelScope.launch {
             val s = _uiState.value
-            val monthIso = LocalDate.now().toString().substring(0, 7)
             val result = pdfExporter.exportMonthlyExpensesPdf(
                 userDisplayName = s.userDisplayName,
                 currency = s.selectedCurrency,

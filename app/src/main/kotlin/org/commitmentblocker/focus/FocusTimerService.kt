@@ -8,8 +8,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
@@ -154,9 +158,11 @@ class FocusTimerService : Service() {
                     val nextRem = (current.remainingSeconds - 1).coerceAtLeast(0)
                     if (nextRem == 0) {
                         if (current.mode == "Pomodoro") {
+                            playPhaseAlert()
                             transitionPomodoroPhase()
                             nm.notify(NOTIFICATION_ID, buildNotification(controller.state.value))
                         } else {
+                            playPhaseAlert()
                             stopSession(completedFully = true, completionNote = "")
                             break
                         }
@@ -166,6 +172,24 @@ class FocusTimerService : Service() {
                     }
                 }
             }
+        }
+    }
+
+    private fun playPhaseAlert() {
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            RingtoneManager.getRingtone(applicationContext, uri)?.play()
+        } catch (_: Exception) {
+        }
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0L, 180L, 90L, 180L), -1))
+        } catch (_: Exception) {
         }
     }
 

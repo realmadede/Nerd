@@ -1,12 +1,16 @@
 package org.commitmentblocker
 
+import android.Manifest
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -148,6 +152,22 @@ private fun NerdAppRoot(
     ) { uri ->
         if (uri != null) {
             viewModel.verifyExportedPdf(uri)
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* User responded to notification permission prompt */ }
+
+    LaunchedEffect(state.onboardingCompleted) {
+        if (state.onboardingCompleted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 
@@ -315,12 +335,14 @@ private fun NerdAppRoot(
                         lastPdfVerificationResult = state.lastPdfVerificationResult,
                         onSelectCurrency = viewModel::selectCurrency,
                         onAddExpense = viewModel::addExpense,
+                        onUpdateExpense = viewModel::updateExpense,
                         onDeleteExpense = viewModel::deleteExpense,
                         onAddIncome = viewModel::addIncome,
+                        onDeleteIncome = viewModel::deleteIncome,
                         onSetMonthlyBudget = viewModel::setMonthlyBudget,
                         onAddRecurringExpense = viewModel::addRecurringExpense,
                         onDeleteRecurringExpense = viewModel::deleteRecurringExpense,
-                        onExportPdf = viewModel::exportCurrentMonthPdf,
+                        onExportPdf = viewModel::exportMonthPdf,
                         onClearPdfExportResult = viewModel::clearPdfExportResult,
                         onVerifyPdf = { verifyPdfLauncher.launch(arrayOf("application/pdf")) },
                         onDismissPdfVerification = viewModel::clearPdfVerificationResult

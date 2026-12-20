@@ -125,8 +125,8 @@ class ForegroundMonitorService : Service() {
     private fun buildNotification(): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle("Commitment Blocker Active")
-            .setContentText("Enforcing your immutable daily application limits.")
+            .setContentTitle("Nerd Shield Active")
+            .setContentText("Enforcing your daily app limits")
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)

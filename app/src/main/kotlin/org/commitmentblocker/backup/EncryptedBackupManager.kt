@@ -228,21 +228,42 @@ class EncryptedBackupManager @Inject constructor(
                 val obj = JSONObject(plain)
                 var importedCount = 0
 
+                val existingExpenses = expenseDao.getAllExpensesSnapshot()
+                    .map { "${it.timestampEpochMs}|${it.title}|${it.amountMinorUnits}|${it.currencyCode}" }
+                    .toMutableSet()
+                val existingIncome = expenseDao.getIncomeSnapshot()
+                    .map { "${it.timestampEpochMs}|${it.title}|${it.amountMinorUnits}|${it.currencyCode}" }
+                    .toMutableSet()
+                val existingRecurring = expenseDao.getRecurringExpensesSnapshot()
+                    .map { "${it.title}|${it.amountMinorUnits}|${it.currencyCode}|${it.dayOfMonth}" }
+                    .toMutableSet()
+                val existingTasks = focusAndTodoDao.getAllTasksSnapshot()
+                    .map { "${it.createdAtEpochMs}|${it.title}" }
+                    .toMutableSet()
+                val existingHabits = focusAndTodoDao.getHabitsSnapshot()
+                    .map { it.title.trim().lowercase() }
+                    .toMutableSet()
+                val existingFocus = focusAndTodoDao.getFocusSessionsSnapshot()
+                    .map { "${it.startedAtEpochMs}|${it.endedAtEpochMs}|${it.taskTitle}" }
+                    .toMutableSet()
+
                 obj.optJSONArray("expenses")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val e = arr.getJSONObject(i)
-                        expenseDao.insertExpense(
-                            ExpenseEntity(
-                                title = e.getString("title"),
-                                amountMinorUnits = e.getLong("amountMinorUnits"),
-                                currencyCode = e.getString("currencyCode"),
-                                category = e.getString("category"),
-                                note = e.optString("note", ""),
-                                timestampEpochMs = e.getLong("timestampEpochMs"),
-                                localDateIso = e.getString("localDateIso")
-                            )
+                        val entity = ExpenseEntity(
+                            title = e.getString("title"),
+                            amountMinorUnits = e.getLong("amountMinorUnits"),
+                            currencyCode = e.getString("currencyCode"),
+                            category = e.getString("category"),
+                            note = e.optString("note", ""),
+                            timestampEpochMs = e.getLong("timestampEpochMs"),
+                            localDateIso = e.getString("localDateIso")
                         )
-                        importedCount++
+                        val key = "${entity.timestampEpochMs}|${entity.title}|${entity.amountMinorUnits}|${entity.currencyCode}"
+                        if (existingExpenses.add(key)) {
+                            expenseDao.insertExpense(entity)
+                            importedCount++
+                        }
                     }
                 }
                 obj.optJSONArray("budgets")?.let { arr ->
@@ -260,83 +281,99 @@ class EncryptedBackupManager @Inject constructor(
                 obj.optJSONArray("income")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val inc = arr.getJSONObject(i)
-                        expenseDao.insertIncome(
-                            IncomeEntity(
-                                title = inc.getString("title"),
-                                amountMinorUnits = inc.getLong("amountMinorUnits"),
-                                currencyCode = inc.getString("currencyCode"),
-                                timestampEpochMs = inc.getLong("timestampEpochMs"),
-                                localDateIso = inc.getString("localDateIso")
-                            )
+                        val entity = IncomeEntity(
+                            title = inc.getString("title"),
+                            amountMinorUnits = inc.getLong("amountMinorUnits"),
+                            currencyCode = inc.getString("currencyCode"),
+                            timestampEpochMs = inc.getLong("timestampEpochMs"),
+                            localDateIso = inc.getString("localDateIso")
                         )
-                        importedCount++
+                        val key = "${entity.timestampEpochMs}|${entity.title}|${entity.amountMinorUnits}|${entity.currencyCode}"
+                        if (existingIncome.add(key)) {
+                            expenseDao.insertIncome(entity)
+                            importedCount++
+                        }
                     }
                 }
                 obj.optJSONArray("recurring")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val r = arr.getJSONObject(i)
-                        expenseDao.upsertRecurringExpense(
-                            RecurringExpenseEntity(
-                                title = r.getString("title"),
-                                amountMinorUnits = r.getLong("amountMinorUnits"),
-                                currencyCode = r.getString("currencyCode"),
-                                category = r.getString("category"),
-                                dayOfMonth = r.getInt("dayOfMonth"),
-                                lastLoggedMonthIso = r.optString("lastLoggedMonthIso", "")
-                            )
+                        val entity = RecurringExpenseEntity(
+                            title = r.getString("title"),
+                            amountMinorUnits = r.getLong("amountMinorUnits"),
+                            currencyCode = r.getString("currencyCode"),
+                            category = r.getString("category"),
+                            dayOfMonth = r.getInt("dayOfMonth"),
+                            lastLoggedMonthIso = r.optString("lastLoggedMonthIso", "")
                         )
+                        val key = "${entity.title}|${entity.amountMinorUnits}|${entity.currencyCode}|${entity.dayOfMonth}"
+                        if (existingRecurring.add(key)) {
+                            expenseDao.upsertRecurringExpense(entity)
+                            importedCount++
+                        }
                     }
                 }
                 obj.optJSONArray("tasks")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val t = arr.getJSONObject(i)
-                        focusAndTodoDao.insertTask(
-                            TodoTaskEntity(
-                                title = t.getString("title"),
-                                category = t.optString("category", ""),
-                                estimatedMinutes = t.optInt("estimatedMinutes", 25),
-                                isCompleted = t.optBoolean("isCompleted", false),
-                                createdAtEpochMs = t.optLong("createdAtEpochMs", System.currentTimeMillis())
-                            )
+                        val entity = TodoTaskEntity(
+                            title = t.getString("title"),
+                            category = t.optString("category", ""),
+                            estimatedMinutes = t.optInt("estimatedMinutes", 25),
+                            isCompleted = t.optBoolean("isCompleted", false),
+                            createdAtEpochMs = t.optLong("createdAtEpochMs", System.currentTimeMillis())
                         )
-                        importedCount++
+                        val key = "${entity.createdAtEpochMs}|${entity.title}"
+                        if (existingTasks.add(key)) {
+                            focusAndTodoDao.insertTask(entity)
+                            importedCount++
+                        }
                     }
                 }
                 obj.optJSONArray("habits")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val h = arr.getJSONObject(i)
-                        focusAndTodoDao.upsertHabit(
-                            DailyHabitEntity(
-                                title = h.getString("title"),
-                                createdAtEpochMs = h.optLong("createdAtEpochMs", System.currentTimeMillis()),
-                                lastCompletedDateIso = h.optString("lastCompletedDateIso", ""),
-                                currentStreak = h.optInt("currentStreak", 0)
-                            )
+                        val entity = DailyHabitEntity(
+                            title = h.getString("title"),
+                            createdAtEpochMs = h.optLong("createdAtEpochMs", System.currentTimeMillis()),
+                            lastCompletedDateIso = h.optString("lastCompletedDateIso", ""),
+                            currentStreak = h.optInt("currentStreak", 0)
                         )
+                        if (existingHabits.add(entity.title.trim().lowercase())) {
+                            focusAndTodoDao.upsertHabit(entity)
+                            importedCount++
+                        }
                     }
                 }
                 obj.optJSONArray("focusSessions")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val f = arr.getJSONObject(i)
-                        focusAndTodoDao.insertFocusSession(
-                            FocusSessionEntity(
-                                taskId = null,
-                                taskTitle = f.getString("taskTitle"),
-                                category = f.optString("category", ""),
-                                plannedMinutes = f.getInt("plannedMinutes"),
-                                completedMillis = f.getLong("completedMillis"),
-                                dndEnabled = f.optBoolean("dndEnabled", false),
-                                completedFully = f.optBoolean("completedFully", true),
-                                startedAtEpochMs = f.getLong("startedAtEpochMs"),
-                                endedAtEpochMs = f.getLong("endedAtEpochMs"),
-                                localDateIso = f.getString("localDateIso"),
-                                completionNote = f.optString("completionNote", "")
-                            )
+                        val entity = FocusSessionEntity(
+                            taskId = null,
+                            taskTitle = f.getString("taskTitle"),
+                            category = f.optString("category", ""),
+                            plannedMinutes = f.getInt("plannedMinutes"),
+                            completedMillis = f.getLong("completedMillis"),
+                            dndEnabled = f.optBoolean("dndEnabled", false),
+                            completedFully = f.optBoolean("completedFully", true),
+                            startedAtEpochMs = f.getLong("startedAtEpochMs"),
+                            endedAtEpochMs = f.getLong("endedAtEpochMs"),
+                            localDateIso = f.getString("localDateIso"),
+                            completionNote = f.optString("completionNote", "")
                         )
+                        val key = "${entity.startedAtEpochMs}|${entity.endedAtEpochMs}|${entity.taskTitle}"
+                        if (existingFocus.add(key)) {
+                            focusAndTodoDao.insertFocusSession(entity)
+                            importedCount++
+                        }
                     }
                 }
 
-                BackupResult(true, "Restored $importedCount records. Active commitments remain untouched.")
+                BackupResult(
+                    true,
+                    if (importedCount == 0) "Already up to date — no new records to restore"
+                    else "Restored $importedCount new records"
+                )
             } catch (e: Exception) {
                 BackupResult(false, "Restore failed (wrong passphrase or invalid file): ${e.message}")
             }

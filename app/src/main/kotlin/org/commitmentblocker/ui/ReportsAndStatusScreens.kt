@@ -470,7 +470,41 @@ fun ProtectionStatusScreen(
             LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Controls & privacy", style = MaterialTheme.typography.titleMedium)
-                    ToggleRow("Grayscale screen during Focus", grayscaleDuringFocus, onToggleGrayscale)
+                    if (protectionStatus?.isDeviceOwner == true) {
+                        ToggleRow("Grayscale screen during Focus", grayscaleDuringFocus, onToggleGrayscale)
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Grayscale screen", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = "Open Android display color settings",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.TextSecondary
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            GlassOutlinedPillButton(
+                                text = "Open",
+                                onClick = {
+                                    val colorIntent = Intent("com.android.settings.ACCESSIBILITY_COLOR_SPACE_SETTINGS")
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    val fallback = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    try {
+                                        context.startActivity(colorIntent)
+                                    } catch (_: Exception) {
+                                        context.startActivity(fallback)
+                                    }
+                                }
+                            )
+                        }
+                    }
                     ToggleRow("Lock tracked apps during Focus", focusSuspendTrackedApps, onToggleFocusSuspendApps)
                     ToggleRow("10s pause before tracked apps", mindfulFrictionEnabled, onToggleMindfulFriction)
                     ToggleRow("Lock Expenses with PIN or Biometrics", biometricLockEnabled, onToggleBiometricLock)

@@ -1,8 +1,9 @@
 package org.commitmentblocker.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,27 +13,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoNotDisturbOn
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,19 +44,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.commitmentblocker.persistence.TodoTaskEntity
+import org.commitmentblocker.ui.components.DotMatrixText
+import org.commitmentblocker.ui.components.FocusRulerScrubber
+import org.commitmentblocker.ui.components.GlassOutlinedPillButton
+import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.RadialFocusDial
+import org.commitmentblocker.ui.theme.NerdPalette
 
+private val FOCUS_MODES = listOf("Timer", "Pomodoro", "Stopwatch")
 private val FOCUS_PRESETS = listOf(15, 25, 45, 60, 90)
-private val TASK_CATEGORIES = listOf("Study", "Coding", "Work", "Reading", "Personal")
 
 @Composable
 fun FocusAndTodoScreen(
     focusState: ActiveFocusState,
     tasks: List<TodoTaskEntity>,
     hasDndPermission: Boolean,
+    onSelectMode: (String) -> Unit,
+    onEditTitle: (String) -> Unit,
     onSelectDuration: (Int) -> Unit,
     onLinkTask: (TodoTaskEntity?) -> Unit,
     onStartFocus: () -> Unit,
@@ -67,14 +76,17 @@ fun FocusAndTodoScreen(
     onDeleteTask: (Long) -> Unit
 ) {
     var showAddTaskDialog by remember { mutableStateOf(false) }
+    var showEditTitleDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Header row matching reference screen
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -83,75 +95,72 @@ fun FocusAndTodoScreen(
             ) {
                 Text(
                     text = "Focus",
-                    style = MaterialTheme.typography.headlineMedium
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = NerdPalette.TextPrimary
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.DoNotDisturbOn,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = if (focusState.dndActive) {
-                            MaterialTheme.colorScheme.secondary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = when {
-                            focusState.dndActive -> "DND active"
-                            hasDndPermission -> "DND ready"
-                            else -> "DND off"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (focusState.dndActive) {
-                            MaterialTheme.colorScheme.secondary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
+                LiquidGlassSurface(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clickable { if (!hasDndPermission) onOpenDndSettings() },
+                    cornerRadius = 20.dp
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.DoNotDisturbOn,
+                            contentDescription = "Do Not Disturb status",
+                            modifier = Modifier.size(18.dp),
+                            tint = if (focusState.dndActive || hasDndPermission) {
+                                NerdPalette.LimeAccent
+                            } else {
+                                NerdPalette.TextSecondary
+                            }
+                        )
+                    }
                 }
             }
         }
 
-        if (!hasDndPermission) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        // Segmented glass pill mode selector: Timer | Pomodoro | Stopwatch
+        item {
+            LiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 50.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Enable Do Not Disturb access", style = MaterialTheme.typography.titleSmall)
-                            Spacer(Modifier.height(4.dp))
+                    FOCUS_MODES.forEach { mode ->
+                        val selected = focusState.mode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) NerdPalette.TextPrimary else Color.Transparent)
+                                .clickable(enabled = !focusState.isRunning) { onSelectMode(mode) },
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                "Allow Nerd to silence notifications automatically when Focus Mode starts.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = mode,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextSecondary
                             )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        OutlinedButton(onClick = onOpenDndSettings, shape = RoundedCornerShape(10.dp)) {
-                            Text("Allow")
                         }
                     }
                 }
             }
         }
 
-        // Main Focus Instrument Dial (Unslop primary moment)
+        // Main refractive indigo Liquid Glass Focus card (matches reference image right)
         item {
             LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 20.dp
+                cornerRadius = 26.dp,
+                tintColor = NerdPalette.IndigoGlassTint,
+                tintStrength = 0.56f
             ) {
                 Column(
                     modifier = Modifier
@@ -159,137 +168,255 @@ fun FocusAndTodoScreen(
                         .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // Card top row: editable session title + lime DND pill
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = focusState.linkedTaskTitle,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = focusState.linkedCategory,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-
-                    RadialFocusDial(
-                        progress = if (focusState.isRunning) focusState.progress else 0f,
-                        timeLabel = focusState.formattedRemaining,
-                        subtitle = if (focusState.isRunning) {
-                            "Remaining of ${focusState.plannedMinutes} min"
-                        } else {
-                            "${focusState.plannedMinutes} min · Auto DND"
-                        }
-                    )
-
-                    Spacer(Modifier.height(16.dp))
-
-                    if (!focusState.isRunning) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            modifier = Modifier.clickable(enabled = !focusState.isRunning) {
+                                showEditTitleDialog = true
+                            },
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            FOCUS_PRESETS.forEach { preset ->
-                                FilterChip(
-                                    selected = focusState.plannedMinutes == preset,
-                                    onClick = { onSelectDuration(preset) },
-                                    label = { Text("${preset}m", style = MaterialTheme.typography.labelMedium) }
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit session label",
+                                modifier = Modifier.size(14.dp),
+                                tint = NerdPalette.TextSecondary
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = focusState.linkedTaskTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = NerdPalette.TextPrimary
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (hasDndPermission) NerdPalette.LimeAccent else Color(0x30FFFFFF)
+                                )
+                                .clickable { if (!hasDndPermission) onOpenDndSettings() }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = if (hasDndPermission) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (focusState.dndActive) {
+                                        "DND On"
+                                    } else if (hasDndPermission) {
+                                        "DND Ready"
+                                    } else {
+                                        "Allow DND"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (hasDndPermission) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
                                 )
                             }
                         }
-                        Spacer(Modifier.height(16.dp))
-                        Button(
-                            onClick = onStartFocus,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Start focus with DND")
-                        }
+                    }
+
+                    Spacer(Modifier.height(22.dp))
+
+                    if (focusState.isRunning) {
+                        RadialFocusDial(
+                            progress = focusState.progress,
+                            timeLabel = focusState.formattedRemaining,
+                            subtitle = if (focusState.mode == "Stopwatch") {
+                                "elapsed · DND active"
+                            } else {
+                                "remaining of ${focusState.plannedMinutes} min"
+                            }
+                        )
                     } else {
-                        OutlinedButton(
-                            onClick = onStopFocus,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("End focus session")
+                        DotMatrixText(
+                            text = focusState.formattedRemaining,
+                            dotSize = 5.5.dp,
+                            dotGap = 2.5.dp,
+                            charGap = 8.dp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = if (focusState.mode == "Stopwatch") "stopwatch" else "minutes",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary
+                        )
+
+                        if (focusState.mode != "Stopwatch") {
+                            Spacer(Modifier.height(18.dp))
+                            FocusRulerScrubber(
+                                valueMinutes = focusState.plannedMinutes,
+                                onValueChange = onSelectDuration
+                            )
+                            Spacer(Modifier.height(14.dp))
+
+                            // - [ 25 min ] + sleek glass pill stepper
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LiquidGlassSurface(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clickable { onSelectDuration(focusState.plannedMinutes - 5) },
+                                    cornerRadius = 19.dp
+                                ) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Remove, contentDescription = "-5 min", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+
+                                LiquidGlassSurface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 12.dp)
+                                        .height(38.dp),
+                                    cornerRadius = 19.dp
+                                ) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "${focusState.plannedMinutes} min",
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
+                                }
+
+                                LiquidGlassSurface(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clickable { onSelectDuration(focusState.plannedMinutes + 5) },
+                                    cornerRadius = 19.dp
+                                ) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Add, contentDescription = "+5 min", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // To-Do list integrated with Focus Mode
+        // Presets pill row (matching reference screen)
+        if (!focusState.isRunning && focusState.mode != "Stopwatch") {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Presets",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NerdPalette.TextSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FOCUS_PRESETS.forEach { preset ->
+                            val selected = focusState.plannedMinutes == preset
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF)
+                                    )
+                                    .clickable { onSelectDuration(preset) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${preset}m",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sleek off-white pill Start / End CTA
+        item {
+            if (!focusState.isRunning) {
+                GlassPillButton(
+                    text = "Start focus",
+                    onClick = onStartFocus,
+                    modifier = Modifier.fillMaxWidth(),
+                    leading = {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                )
+            } else {
+                GlassOutlinedPillButton(
+                    text = "End focus",
+                    onClick = onStopFocus,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // Integrated To-Do list (no hardcoded categories)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val pendingCount = tasks.count { !it.isCompleted }
+                val openCount = tasks.count { !it.isCompleted }
                 Text(
-                    text = "Tasks · $pendingCount open",
+                    text = "Tasks · $openCount open",
                     style = MaterialTheme.typography.titleMedium
                 )
-                OutlinedButton(
-                    onClick = { showAddTaskDialog = true },
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add task")
-                }
+                GlassOutlinedPillButton(
+                    text = "Add task",
+                    onClick = { showAddTaskDialog = true }
+                )
             }
         }
 
         if (tasks.isEmpty()) {
             item {
-                Card(
+                LiquidGlassSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    cornerRadius = 18.dp
                 ) {
                     Text(
-                        text = "No tasks yet. Add a task and tap it to attach it to your next Do Not Disturb focus session.",
+                        text = "Add a task and tap it to attach it to your next Do Not Disturb focus session.",
                         modifier = Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = NerdPalette.TextSecondary
                     )
                 }
             }
         } else {
             items(tasks, key = { it.id }) { task ->
                 val isLinked = focusState.linkedTaskId == task.id
-                Card(
+                LiquidGlassSurface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = !focusState.isRunning && !task.isCompleted) {
                             onLinkTask(if (isLinked) null else task)
                         },
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (isLinked) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline
-                    ),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    cornerRadius = 18.dp,
+                    tintColor = if (isLinked) NerdPalette.IndigoGlassTint else Color(0xFF1D1E26),
+                    tintStrength = if (isLinked) 0.48f else 0.25f
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { onToggleTask(task) }) {
@@ -297,33 +424,24 @@ fun FocusAndTodoScreen(
                                 imageVector = if (task.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                                 contentDescription = "Toggle task",
                                 modifier = Modifier.size(20.dp),
-                                tint = if (task.isCompleted) {
-                                    MaterialTheme.colorScheme.secondary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                tint = if (task.isCompleted) NerdPalette.LimeAccent else NerdPalette.TextSecondary
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = task.title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (task.isCompleted) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (task.isCompleted) NerdPalette.TextMuted else NerdPalette.TextPrimary
                             )
+                            val meta = buildList {
+                                if (task.category.isNotBlank()) add(task.category)
+                                add("${task.estimatedMinutes}m")
+                                if (isLinked) add("Linked")
+                            }.joinToString(" · ")
                             Text(
-                                text = "${task.category} · ${task.estimatedMinutes} min" +
-                                    if (isLinked) " · Linked to focus" else "",
+                                text = meta,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isLinked) {
-                                    MaterialTheme.colorScheme.secondary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                color = if (isLinked) NerdPalette.LimeAccent else NerdPalette.TextSecondary
                             )
                         }
                         IconButton(onClick = { onDeleteTask(task.id) }) {
@@ -331,7 +449,7 @@ fun FocusAndTodoScreen(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = "Delete task",
                                 modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = NerdPalette.TextMuted
                             )
                         }
                     }
@@ -340,11 +458,40 @@ fun FocusAndTodoScreen(
         }
     }
 
+    if (showEditTitleDialog) {
+        var titleDraft by remember { mutableStateOf(focusState.linkedTaskTitle) }
+        AlertDialog(
+            onDismissRequest = { showEditTitleDialog = false },
+            title = { Text("Focus label") },
+            text = {
+                OutlinedTextField(
+                    value = titleDraft,
+                    onValueChange = { titleDraft = it },
+                    label = { Text("What are you working on") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                GlassPillButton(
+                    text = "Save",
+                    onClick = {
+                        onEditTitle(titleDraft)
+                        showEditTitleDialog = false
+                    }
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditTitleDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (showAddTaskDialog) {
         AddTodoDialog(
             onDismiss = { showAddTaskDialog = false },
-            onConfirm = { title, category, minutes ->
-                onAddTask(title, category, minutes)
+            onConfirm = { title, tag, minutes ->
+                onAddTask(title, tag, minutes)
                 showAddTaskDialog = false
             }
         )
@@ -357,7 +504,7 @@ private fun AddTodoDialog(
     onConfirm: (String, String, Int) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(TASK_CATEGORIES.first()) }
+    var customTag by remember { mutableStateOf("") }
     var minutes by remember { mutableIntStateOf(25) }
 
     AlertDialog(
@@ -372,39 +519,44 @@ private fun AddTodoDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TASK_CATEGORIES.take(3).forEach { cat ->
-                        FilterChip(
-                            selected = category == cat,
-                            onClick = { category = cat },
-                            label = { Text(cat) }
-                        )
-                    }
-                }
+                OutlinedTextField(
+                    value = customTag,
+                    onValueChange = { customTag = it },
+                    label = { Text("Tag (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(15, 25, 45, 60).forEach { mins ->
-                        FilterChip(
-                            selected = minutes == mins,
-                            onClick = { minutes = mins },
-                            label = { Text("${mins}m") }
-                        )
+                        val selected = minutes == mins
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(34.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
+                                .clickable { minutes = mins },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${mins}m",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
+                            )
+                        }
                     }
                 }
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onConfirm(title, category, minutes) },
+            GlassPillButton(
+                text = "Save",
+                onClick = { onConfirm(title, customTag.trim(), minutes) },
                 enabled = title.trim().isNotEmpty()
-            ) {
-                Text("Save")
-            }
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }

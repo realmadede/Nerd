@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Top geometric wedge (off-white) -->
+    <path
+        android:fillColor="#F4F4F0"
+        android:pathData="M34,30 L74,30 L54,53 Z" />
+    <!-- Bottom geometric wedge (Nerd lime-chartreuse accent) -->
+    <path
+        android:fillColor="#D4EE46"
+        android:pathData="M54,55 L74,78 L34,78 Z" />
+    <!-- Center precision dot -->
+    <path
+        android:fillColor="#111114"
+        android:pathData="M54,51.5 A2.5,2.5 0 1,1 53.99,51.5 Z" />
+</vector>

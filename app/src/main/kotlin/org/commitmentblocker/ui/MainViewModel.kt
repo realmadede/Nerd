@@ -56,24 +56,28 @@ import javax.inject.Inject
 
 data class ActiveFocusState(
     val isRunning: Boolean = false,
+    val mode: String = "Timer",
     val plannedMinutes: Int = 25,
     val remainingSeconds: Int = 25 * 60,
+    val elapsedStopwatchSeconds: Int = 0,
     val linkedTaskId: Long? = null,
-    val linkedTaskTitle: String = "Deep work",
-    val linkedCategory: String = "Study",
+    val linkedTaskTitle: String = "Deep Focus",
+    val linkedCategory: String = "",
     val dndActive: Boolean = false,
     val startedAtEpochMs: Long = 0L
 ) {
     val progress: Float
         get() {
+            if (mode == "Stopwatch") return ((elapsedStopwatchSeconds % 60) / 60f)
             val total = (plannedMinutes * 60).coerceAtLeast(1)
             return ((total - remainingSeconds).toFloat() / total.toFloat()).coerceIn(0f, 1f)
         }
 
     val formattedRemaining: String
         get() {
-            val mins = (remainingSeconds / 60).coerceAtLeast(0)
-            val secs = (remainingSeconds % 60).coerceAtLeast(0)
+            val secsTotal = if (mode == "Stopwatch") elapsedStopwatchSeconds else remainingSeconds
+            val mins = (secsTotal / 60).coerceAtLeast(0)
+            val secs = (secsTotal % 60).coerceAtLeast(0)
             return "%02d:%02d".format(mins, secs)
         }
 }
@@ -283,6 +287,32 @@ class MainViewModel @Inject constructor(
 
     // --- Focus Mode + To-Do + Automatic DND ---
 
+    fun setFocusMode(mode: String) {
+        if (_uiState.value.focusState.isRunning) return
+        val defaultMins = when (mode) {
+            "Pomodoro" -> 25
+            "Stopwatch" -> 0
+            else -> _uiState.value.focusState.plannedMinutes.coerceAtLeast(5)
+        }
+        _uiState.update {
+            it.copy(
+                focusState = it.focusState.copy(
+                    mode = mode,
+                    plannedMinutes = if (mode == "Stopwatch") it.focusState.plannedMinutes else defaultMins,
+                    remainingSeconds = defaultMins * 60,
+                    elapsedStopwatchSeconds = 0
+                )
+            )
+        }
+    }
+
+    fun setFocusSessionTitle(title: String) {
+        if (_uiState.value.focusState.isRunning) return
+        _uiState.update {
+            it.copy(focusState = it.focusState.copy(linkedTaskTitle = title.ifBlank { "Deep Focus" }))
+        }
+    }
+
     fun setFocusDurationMinutes(minutes: Int) {
         if (_uiState.value.focusState.isRunning) return
         val clamped = minutes.coerceIn(5, 180)
@@ -302,8 +332,8 @@ class MainViewModel @Inject constructor(
             it.copy(
                 focusState = it.focusState.copy(
                     linkedTaskId = task?.id,
-                    linkedTaskTitle = task?.title ?: "Deep work",
-                    linkedCategory = task?.category ?: "Study",
+                    linkedTaskTitle = task?.title ?: "Deep Focus",
+                    linkedCategory = task?.category ?: "",
                     plannedMinutes = task?.estimatedMinutes ?: it.focusState.plannedMinutes,
                     remainingSeconds = (task?.estimatedMinutes ?: it.focusState.plannedMinutes) * 60
                 )
@@ -323,6 +353,7 @@ class MainViewModel @Inject constructor(
                 focusState = current.copy(
                     isRunning = true,
                     remainingSeconds = current.plannedMinutes * 60,
+                    elapsedStopwatchSeconds = 0,
                     dndActive = dndEnabled,
                     startedAtEpochMs = nowMs
                 )
@@ -333,13 +364,20 @@ class MainViewModel @Inject constructor(
         focusTimerJob = viewModelScope.launch {
             while (isActive) {
                 delay(1_000L)
-                val nextRemaining = (_uiState.value.focusState.remainingSeconds - 1).coerceAtLeast(0)
-                if (nextRemaining == 0) {
-                    finishFocusSession(completedFully = true)
-                    break
-                } else {
+                val stateNow = _uiState.value.focusState
+                if (stateNow.mode == "Stopwatch") {
                     _uiState.update {
-                        it.copy(focusState = it.focusState.copy(remainingSeconds = nextRemaining))
+                        it.copy(focusState = it.focusState.copy(elapsedStopwatchSeconds = stateNow.elapsedStopwatchSeconds + 1))
+                    }
+                } else {
+                    val nextRemaining = (stateNow.remainingSeconds - 1).coerceAtLeast(0)
+                    if (nextRemaining == 0) {
+                        finishFocusSession(completedFully = true)
+                        break
+                    } else {
+                        _uiState.update {
+                            it.copy(focusState = it.focusState.copy(remainingSeconds = nextRemaining))
+                        }
                     }
                 }
             }

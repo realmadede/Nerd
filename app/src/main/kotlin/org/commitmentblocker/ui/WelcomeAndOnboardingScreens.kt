@@ -2,30 +2,35 @@ package org.commitmentblocker.ui
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,17 +40,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import org.commitmentblocker.security.DeviceProtectionStatus
 import org.commitmentblocker.ui.components.DotMatrixText
+import org.commitmentblocker.ui.components.GlassOutlinedPillButton
+import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.components.NerdBrandMark
+import org.commitmentblocker.ui.theme.NerdPalette
 
 /**
- * 3-step Welcome & Onboarding flow for Nerd:
- * Step 0: Welcome screen (dot-matrix hero instrument card, zero accounts)
- * Step 1: Local name entry (stored strictly on device)
- * Step 2: Permissions & readiness overview (Usage Access, DND, Device Owner)
+ * 5-screen Liquid Glass Welcome & Onboarding flow for Nerd:
+ * 0: Welcome (stacked glass hero card, dot-matrix timer)
+ * 1: Immutable Shield overview
+ * 2: Focus DND + To-Do + Local Expenses overview
+ * 3: Local Name entry (zero accounts, zero telemetry)
+ * 4: System Permissions (auto-refreshes checkmarks on ON_RESUME, no Re-check button)
  */
 @Composable
 fun WelcomeAndOnboardingFlow(
@@ -59,166 +76,306 @@ fun WelcomeAndOnboardingFlow(
     var nameInput by remember { mutableStateOf("") }
     val context = LocalContext.current
 
+    // Immediately re-check Usage Access, DND, and Device Owner whenever user returns from Settings
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        onRefreshPermissions()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Quiet brand bar
+        // Top Brand Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.secondary
-                )
-                Spacer(Modifier.width(8.dp))
+                NerdBrandMark(size = 22.dp)
+                Spacer(Modifier.width(10.dp))
                 Text(
                     text = "Nerd",
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = NerdPalette.TextPrimary
                 )
             }
-            Text(
-                text = "${step + 1} / 3",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (step < 3) {
+                GlassOutlinedPillButton(
+                    text = "Skip",
+                    onClick = { step = 3 }
+                )
+            }
         }
 
+        // Step Body
         when (step) {
             0 -> {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    LiquidGlassSurface(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 24.dp
+                    // Stacked tilted Liquid Glass hero cards (inspired by reference image 1)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(250.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Column(
+                        LiquidGlassSurface(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .size(width = 210.dp, height = 200.dp)
+                                .offset(x = (-34).dp, y = 10.dp)
+                                .rotate(-7f),
+                            cornerRadius = 26.dp,
+                            tintColor = NerdPalette.IndigoGlassTint,
+                            tintStrength = 0.55f
+                        ) {}
+
+                        LiquidGlassSurface(
+                            modifier = Modifier
+                                .size(width = 210.dp, height = 200.dp)
+                                .offset(x = 34.dp, y = 12.dp)
+                                .rotate(7f),
+                            cornerRadius = 26.dp,
+                            tintColor = NerdPalette.AmberGlassTint,
+                            tintStrength = 0.50f
+                        ) {}
+
+                        LiquidGlassSurface(
+                            modifier = Modifier.size(width = 236.dp, height = 224.dp),
+                            cornerRadius = 28.dp,
+                            tintColor = NerdPalette.PlumGlassTint,
+                            tintStrength = 0.52f
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(20.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(
-                                    text = "Deep work",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.secondary
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Deep Focus",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = NerdPalette.TextSecondary
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = NerdPalette.TextPrimary
+                                    )
+                                }
+
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    DotMatrixText(
+                                        text = "25:00",
+                                        dotSize = 4.5.dp,
+                                        dotGap = 2.dp,
+                                        charGap = 6.dp
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = "minutes",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NerdPalette.TextSecondary
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color(0x28FFFFFF))
+                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = "DND · Immutable Shield",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NerdPalette.TextPrimary
+                                    )
+                                }
                             }
-                            Spacer(Modifier.height(28.dp))
-                            DotMatrixText(
-                                text = "25:00",
-                                dotSize = 5.dp,
-                                dotGap = 2.5.dp,
-                                charGap = 8.dp
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = "Immutable limits · DND focus · Local expenses",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
 
-                    Spacer(Modifier.height(32.dp))
+                    Spacer(Modifier.height(28.dp))
 
                     Text(
-                        text = "Block the noise. Own your time",
+                        text = "Block the noise.\nOwn your time.",
                         style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = NerdPalette.TextPrimary,
+                        textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Lock daily app limits for weeks at a time, run Do Not Disturb focus sessions, and track daily expenses entirely on your device.",
+                        text = "Lock distracting apps for weeks, run Do Not Disturb focus timers, and track expenses locally.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Button(
-                    onClick = { step = 1 },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Get started")
-                    Spacer(Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        color = NerdPalette.TextSecondary,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
 
             1 -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    LiquidGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 26.dp,
+                        tintColor = NerdPalette.IndigoGlassTint,
+                        tintStrength = 0.42f
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = null,
+                                modifier = Modifier.size(28.dp),
+                                tint = NerdPalette.LimeAccent
+                            )
+                            DotMatrixText(
+                                text = "30D",
+                                dotSize = 5.dp,
+                                dotGap = 2.5.dp,
+                                charGap = 7.dp
+                            )
+                            Text(
+                                text = "Once activated, your daily limits and apps cannot be edited, paused, or cancelled until the commitment expires.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NerdPalette.TextSecondary
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    Text(
+                        text = "Commitments that hold",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = NerdPalette.TextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Backed by Android Device Owner suspension so temptation cannot override decisions made with a clear head.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NerdPalette.TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            2 -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    LiquidGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 26.dp,
+                        tintColor = NerdPalette.PlumGlassTint,
+                        tintStrength = 0.38f
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.DoNotDisturbOn,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp),
+                                    tint = NerdPalette.LimeAccent
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text("Focus + To-Do with auto DND", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "Attach tasks to a timer; notifications stay silent until you finish.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = NerdPalette.TextSecondary
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp),
+                                    tint = NerdPalette.LimeAccent
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text("Private Expenses Tracker", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "Track spending across TZS, USD, EUR, GBP, KES, and UGX strictly offline.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = NerdPalette.TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    Text(
+                        text = "100% local, zero telemetry",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = NerdPalette.TextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "No accounts, no cloud servers, and no tracking. Your data never leaves your phone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NerdPalette.TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            3 -> {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "What should Nerd call you",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = NerdPalette.TextPrimary
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Stored locally on this device only. Nerd has no accounts, no cloud sync, and no telemetry.",
+                        text = "Saved locally on this device only. No account required.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = NerdPalette.TextSecondary
                     )
-                    Spacer(Modifier.height(24.dp))
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
+                    Spacer(Modifier.height(20.dp))
+                    LiquidGlassSurface(
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Your name") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { step = 0 },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(14.dp)
+                        cornerRadius = 18.dp
                     ) {
-                        Text("Back")
-                    }
-                    Button(
-                        onClick = { step = 2 },
-                        enabled = nameInput.trim().isNotEmpty(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("Continue")
+                        OutlinedTextField(
+                            value = nameInput,
+                            onValueChange = { nameInput = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(6.dp),
+                            placeholder = { Text("Enter your name") },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent
+                            )
+                        )
                     }
                 }
             }
@@ -226,24 +383,23 @@ fun WelcomeAndOnboardingFlow(
             else -> {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "System readiness",
+                        text = "Grant access",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = NerdPalette.TextPrimary
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Grant Usage Access for app limits and Do Not Disturb access for Focus Mode. Device Owner can be provisioned now or later via ADB.",
+                        text = "Enable Usage Access and Do Not Disturb below. Checkmarks appear automatically the moment you return.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = NerdPalette.TextSecondary
                     )
                     Spacer(Modifier.height(20.dp))
 
-                    PermissionCheckCard(
+                    PermissionGlassRow(
                         title = "Usage Access",
-                        subtitle = "Required to measure foreground app time",
+                        subtitle = "Measures active foreground app time",
                         granted = protectionStatus?.isUsageStatsGranted == true,
-                        actionLabel = "Grant",
-                        onAction = {
+                        onGrant = {
                             context.startActivity(
                                 Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -251,44 +407,114 @@ fun WelcomeAndOnboardingFlow(
                         }
                     )
                     Spacer(Modifier.height(12.dp))
-                    PermissionCheckCard(
-                        title = "Do Not Disturb policy",
-                        subtitle = "Silences notifications automatically during Focus Mode",
+                    PermissionGlassRow(
+                        title = "Do Not Disturb Policy",
+                        subtitle = "Automatically silences notifications during Focus Mode",
                         granted = hasDndPermission,
-                        actionLabel = "Grant",
-                        onAction = onOpenDndSettings
+                        onGrant = onOpenDndSettings
                     )
                     Spacer(Modifier.height(12.dp))
-                    PermissionCheckCard(
+                    PermissionGlassRow(
                         title = "Device Owner",
-                        subtitle = "Required before activating an immutable commitment",
+                        subtitle = if (protectionStatus?.isDeviceOwner == true) {
+                            "Active and verified"
+                        } else {
+                            "Provision via ADB before activating a commitment"
+                        },
                         granted = protectionStatus?.isDeviceOwner == true,
-                        actionLabel = "Re-check",
-                        onAction = onRefreshPermissions
+                        onGrant = null
                     )
                 }
+            }
+        }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
+        // Bottom indicators + sleek pill controls
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(5) { idx ->
+                    Box(
+                        modifier = Modifier
+                            .height(6.dp)
+                            .width(if (idx == step) 22.dp else 6.dp)
+                            .clip(CircleShape)
+                            .background(if (idx == step) NerdPalette.LimeAccent else Color(0x38FFFFFF))
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            when (step) {
+                0 -> {
+                    GlassPillButton(
+                        text = "Get started",
                         onClick = { step = 1 },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(14.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        trailing = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    )
+                }
+                1, 2 -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("Back")
+                        GlassOutlinedPillButton(
+                            text = "Back",
+                            onClick = { step -= 1 },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassPillButton(
+                            text = "Next",
+                            onClick = { step += 1 },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                    Button(
-                        onClick = { onCompleteOnboarding(nameInput) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                        shape = RoundedCornerShape(14.dp)
+                }
+                3 -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("Enter Nerd")
+                        GlassOutlinedPillButton(
+                            text = "Back",
+                            onClick = { step = 2 },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassPillButton(
+                            text = "Continue",
+                            onClick = { step = 4 },
+                            enabled = nameInput.trim().isNotEmpty(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                else -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        GlassOutlinedPillButton(
+                            text = "Back",
+                            onClick = { step = 3 },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassPillButton(
+                            text = "Enter Nerd",
+                            onClick = { onCompleteOnboarding(nameInput) },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -297,30 +523,29 @@ fun WelcomeAndOnboardingFlow(
 }
 
 @Composable
-private fun PermissionCheckCard(
+private fun PermissionGlassRow(
     title: String,
     subtitle: String,
     granted: Boolean,
-    actionLabel: String,
-    onAction: () -> Unit
+    onGrant: (() -> Unit)?
 ) {
-    Card(
+    LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        cornerRadius = 18.dp,
+        tintColor = if (granted) Color(0xFF1F3824) else Color(0xFF1D1E26),
+        tintStrength = if (granted) 0.45f else 0.25f
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
-                tint = if (granted) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                tint = if (granted) NerdPalette.LimeAccent else NerdPalette.TextMuted
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -328,17 +553,12 @@ private fun PermissionCheckCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = NerdPalette.TextSecondary
                 )
             }
-            if (!granted) {
+            if (!granted && onGrant != null) {
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(
-                    onClick = onAction,
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(actionLabel)
-                }
+                GlassOutlinedPillButton(text = "Allow", onClick = onGrant)
             }
         }
     }

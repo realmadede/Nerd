@@ -1,8 +1,10 @@
 package org.commitmentblocker.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,25 +14,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,11 +42,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.commitmentblocker.expenses.ExpenseCategories
 import org.commitmentblocker.expenses.SupportedCurrency
 import org.commitmentblocker.persistence.ExpenseEntity
+import org.commitmentblocker.ui.components.GlassPillButton
+import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.theme.NerdPalette
 import java.time.LocalDate
 
 @Composable
@@ -57,6 +63,7 @@ fun ExpensesScreen(
     onDeleteExpense: (Long) -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var currencyMenuExpanded by remember { mutableStateOf(false) }
 
     val filtered = remember(expenses, selectedCurrency) {
         expenses.filter { it.currencyCode.equals(selectedCurrency.code, ignoreCase = true) }
@@ -82,108 +89,139 @@ fun ExpensesScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Header + clean currency dropdown (lands on TZS automatically, no hardcoded "Default")
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "Expenses", style = MaterialTheme.typography.headlineMedium)
-                Button(
-                    onClick = { showAddDialog = true },
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Log")
-                }
-            }
-        }
+                Text(
+                    text = "Expenses",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = NerdPalette.TextPrimary
+                )
 
-        // 6 supported currencies (TZS is 6th and default)
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SupportedCurrency.entries.forEach { currency ->
-                    FilterChip(
-                        selected = currency == selectedCurrency,
-                        onClick = { onSelectCurrency(currency) },
-                        label = {
-                            Text(
-                                text = if (currency == SupportedCurrency.DEFAULT) "${currency.code} · Default" else currency.code,
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box {
+                        LiquidGlassSurface(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clickable { currencyMenuExpanded = true },
+                            cornerRadius = 19.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = selectedCurrency.code,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = NerdPalette.TextPrimary
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Select currency",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = NerdPalette.TextSecondary
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = currencyMenuExpanded,
+                            onDismissRequest = { currencyMenuExpanded = false }
+                        ) {
+                            SupportedCurrency.entries.forEach { currency ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("${currency.code} · ${currency.displayName}")
+                                    },
+                                    onClick = {
+                                        onSelectCurrency(currency)
+                                        currencyMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    GlassPillButton(
+                        text = "Add",
+                        onClick = { showAddDialog = true },
+                        accent = true,
+                        leading = {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                         }
                     )
                 }
             }
         }
 
-        // Clean stat row (Unslop: plain figures, tabular-nums, no decorative mini-charts)
+        // Glass summary cards
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Card(
+                LiquidGlassSurface(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    cornerRadius = 20.dp,
+                    tintColor = NerdPalette.PlumGlassTint,
+                    tintStrength = 0.35f
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             text = "This month",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = NerdPalette.TextSecondary
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = selectedCurrency.formatMinorUnits(monthTotal),
                             style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = NerdPalette.TextPrimary
                         )
                     }
                 }
-                Card(
+                LiquidGlassSurface(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    cornerRadius = 20.dp,
+                    tintColor = NerdPalette.AmberGlassTint,
+                    tintStrength = 0.35f
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             text = "Today",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = NerdPalette.TextSecondary
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = selectedCurrency.formatMinorUnits(todayTotal),
                             style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = NerdPalette.LimeAccent
                         )
                     }
                 }
             }
         }
 
-        // Category share breakdown (ranked list with thin bars per Unslop)
+        // Category breakdown
         if (categoryTotals.isNotEmpty() && monthTotal > 0L) {
             item {
-                Card(
+                LiquidGlassSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    cornerRadius = 20.dp
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -201,7 +239,7 @@ fun ExpensesScreen(
                                     Text(
                                         text = selectedCurrency.formatMinorUnits(total),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = NerdPalette.TextSecondary
                                     )
                                 }
                                 LinearProgressIndicator(
@@ -209,12 +247,8 @@ fun ExpensesScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(4.dp),
-                                    color = if (idx == 0) {
-                                        MaterialTheme.colorScheme.secondary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                                    },
-                                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                    color = if (idx == 0) NerdPalette.LimeAccent else Color(0x55FFFFFF),
+                                    trackColor = Color(0x1AFFFFFF)
                                 )
                             }
                         }
@@ -225,34 +259,30 @@ fun ExpensesScreen(
 
         item {
             Text(
-                text = "Recent entries (${selectedCurrency.code})",
+                text = "Recent entries",
                 style = MaterialTheme.typography.titleMedium
             )
         }
 
         if (filtered.isEmpty()) {
             item {
-                Card(
+                LiquidGlassSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    cornerRadius = 18.dp
                 ) {
                     Text(
-                        text = "No ${selectedCurrency.code} expenses logged yet. All records remain strictly local on your device.",
+                        text = "No ${selectedCurrency.code} expenses logged yet. All records stay on this device.",
                         modifier = Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = NerdPalette.TextSecondary
                     )
                 }
             }
         } else {
             items(filtered, key = { it.id }) { expense ->
-                Card(
+                LiquidGlassSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    cornerRadius = 18.dp
                 ) {
                     Row(
                         modifier = Modifier
@@ -261,25 +291,26 @@ fun ExpensesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(expense.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(expense.title, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 text = "${expense.category} · ${expense.localDateIso}" +
                                     if (expense.note.isNotBlank()) " · ${expense.note}" else "",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = NerdPalette.TextSecondary
                             )
                         }
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = selectedCurrency.formatMinorUnits(expense.amountMinorUnits),
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NerdPalette.TextPrimary
                         )
                         IconButton(onClick = { onDeleteExpense(expense.id) }) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = "Delete expense",
                                 modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = NerdPalette.TextMuted
                             )
                         }
                     }
@@ -309,6 +340,7 @@ private fun AddExpenseDialog(
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var currency by remember { mutableStateOf(initialCurrency) }
+    var currencyDropdown by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf(ExpenseCategories.ALL.first()) }
     var note by remember { mutableStateOf("") }
 
@@ -324,26 +356,48 @@ private fun AddExpenseDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("Amount (${currency.code})") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SupportedCurrency.entries.forEach { c ->
-                        FilterChip(
-                            selected = c == currency,
-                            onClick = { currency = c },
-                            label = { Text(c.code) }
-                        )
+                    OutlinedTextField(
+                        value = amount,
+                        onValueChange = { amount = it },
+                        label = { Text("Amount") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box {
+                        LiquidGlassSurface(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clickable { currencyDropdown = true },
+                            cornerRadius = 14.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(currency.code, style = MaterialTheme.typography.labelLarge)
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = currencyDropdown,
+                            onDismissRequest = { currencyDropdown = false }
+                        ) {
+                            SupportedCurrency.entries.forEach { c ->
+                                DropdownMenuItem(
+                                    text = { Text("${c.code} · ${c.displayName}") },
+                                    onClick = {
+                                        currency = c
+                                        currencyDropdown = false
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
                 Row(
@@ -353,11 +407,20 @@ private fun AddExpenseDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ExpenseCategories.ALL.forEach { cat ->
-                        FilterChip(
-                            selected = cat == category,
-                            onClick = { category = cat },
-                            label = { Text(cat) }
-                        )
+                        val selected = cat == category
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
+                                .clickable { category = cat }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = cat,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
+                            )
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -370,12 +433,11 @@ private fun AddExpenseDialog(
             }
         },
         confirmButton = {
-            Button(
+            GlassPillButton(
+                text = "Save",
                 onClick = { onConfirm(title, amount, currency, category, note) },
                 enabled = title.trim().isNotEmpty() && currency.parseToMinorUnits(amount) != null
-            ) {
-                Text("Save")
-            }
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }

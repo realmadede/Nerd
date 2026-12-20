@@ -1,8 +1,12 @@
 package org.commitmentblocker
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Insights
@@ -24,7 +29,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,10 +37,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import org.commitmentblocker.ui.ActiveCommitmentDashboard
@@ -52,18 +60,21 @@ import org.commitmentblocker.ui.ReviewAndConfirmScreen
 import org.commitmentblocker.ui.UsageReportsScreen
 import org.commitmentblocker.ui.WelcomeAndOnboardingFlow
 import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.components.NerdGlassBackdrop
 import org.commitmentblocker.ui.theme.CommitmentBlockerTheme
+import org.commitmentblocker.ui.theme.NerdPalette
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
         setContent {
             CommitmentBlockerTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
+                NerdGlassBackdrop {
                     NerdAppRoot()
                 }
             }
@@ -88,9 +99,14 @@ private fun NerdAppRoot(
     var selectedTab by remember { mutableIntStateOf(0) }
     var setupStep by remember { mutableIntStateOf(0) }
 
+    // Automatically refresh Usage Access, DND, and Device Owner checks whenever returning to Nerd
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshSystemState()
+    }
+
     if (state.isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = NerdPalette.LimeAccent)
         }
         return
     }
@@ -119,8 +135,7 @@ private fun NerdAppRoot(
                             todayUsage = state.todayUsage,
                             protectionStatus = state.protectionStatus,
                             trustedNowEpochMs = state.trustedNowEpochMs,
-                            resolveLabel = viewModel::resolveLabel,
-                            onRefresh = viewModel::refreshSystemState
+                            resolveLabel = viewModel::resolveLabel
                         )
                     }
                     expired != null && !state.isConfiguringNewCommitment -> {
@@ -135,38 +150,36 @@ private fun NerdAppRoot(
                         )
                     }
                     else -> {
-                        Box(modifier = Modifier.padding(bottom = 84.dp)) {
-                            when (setupStep) {
-                                0 -> AppSelectionScreen(
-                                    installedApps = state.installedApps,
-                                    selectedPackages = state.draft.apps.keys,
-                                    onToggleApp = viewModel::toggleDraftApp,
-                                    onContinue = { setupStep = 1 },
-                                    onRefreshApps = viewModel::refreshSystemState
-                                )
-                                1 -> LimitConfigScreen(
-                                    draft = state.draft,
-                                    resolveLabel = viewModel::resolveLabel,
-                                    onUpdateLimit = viewModel::updateDraftAppLimit,
-                                    onBack = { setupStep = 0 },
-                                    onContinue = { setupStep = 2 }
-                                )
-                                2 -> DurationConfigScreen(
-                                    durationDays = state.draft.durationDays,
-                                    onUpdateDuration = viewModel::updateDraftDurationDays,
-                                    onBack = { setupStep = 1 },
-                                    onContinue = { setupStep = 3 }
-                                )
-                                else -> ReviewAndConfirmScreen(
-                                    draft = state.draft,
-                                    validationReport = state.validationReport,
-                                    errorMessage = state.errorMessage,
-                                    resolveLabel = viewModel::resolveLabel,
-                                    onRunChecks = viewModel::runPreActivationChecks,
-                                    onActivate = viewModel::activateDraftCommitment,
-                                    onBack = { setupStep = 2 }
-                                )
-                            }
+                        when (setupStep) {
+                            0 -> AppSelectionScreen(
+                                installedApps = state.installedApps,
+                                selectedPackages = state.draft.apps.keys,
+                                onToggleApp = viewModel::toggleDraftApp,
+                                onContinue = { setupStep = 1 },
+                                onRefreshApps = viewModel::refreshSystemState
+                            )
+                            1 -> LimitConfigScreen(
+                                draft = state.draft,
+                                resolveLabel = viewModel::resolveLabel,
+                                onUpdateLimit = viewModel::updateDraftAppLimit,
+                                onBack = { setupStep = 0 },
+                                onContinue = { setupStep = 2 }
+                            )
+                            2 -> DurationConfigScreen(
+                                durationDays = state.draft.durationDays,
+                                onUpdateDuration = viewModel::updateDraftDurationDays,
+                                onBack = { setupStep = 1 },
+                                onContinue = { setupStep = 3 }
+                            )
+                            else -> ReviewAndConfirmScreen(
+                                draft = state.draft,
+                                validationReport = state.validationReport,
+                                errorMessage = state.errorMessage,
+                                resolveLabel = viewModel::resolveLabel,
+                                onRunChecks = viewModel::runPreActivationChecks,
+                                onActivate = viewModel::activateDraftCommitment,
+                                onBack = { setupStep = 2 }
+                            )
                         }
                     }
                 }
@@ -176,6 +189,8 @@ private fun NerdAppRoot(
                 focusState = state.focusState,
                 tasks = state.tasks,
                 hasDndPermission = state.hasDndPermission,
+                onSelectMode = viewModel::setFocusMode,
+                onEditTitle = viewModel::setFocusSessionTitle,
                 onSelectDuration = viewModel::setFocusDurationMinutes,
                 onLinkTask = viewModel::linkFocusTask,
                 onStartFocus = viewModel::startFocusSession,
@@ -210,52 +225,50 @@ private fun NerdAppRoot(
                 isCheckingUpdates = state.isCheckingUpdates,
                 updateCheckResult = state.updateCheckResult,
                 onOpenDndSettings = { context.startActivity(viewModel.openDndSettingsIntent()) },
-                onCheckForUpdates = viewModel::checkForUpdates,
-                onRefresh = viewModel::refreshSystemState
+                onCheckForUpdates = viewModel::checkForUpdates
             )
         }
 
-        // Floating Liquid Glass bottom navigation capsule
+        // Floating Liquid Glass bottom navigation capsule with circular active-tab pill
         LiquidGlassSurface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .fillMaxWidth(),
-            cornerRadius = 24.dp
+            cornerRadius = 30.dp,
+            tintColor = Color(0xFF1E2028),
+            tintStrength = 0.42f
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 NerdTab.entries.forEachIndexed { idx, tab ->
                     val isSelected = selectedTab == idx
-                    val tint = if (isSelected) {
-                        MaterialTheme.colorScheme.secondary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .clip(CircleShape)
+                            .background(if (isSelected) Color(0x26FFFFFF) else Color.Transparent)
                             .clickable { selectedTab = idx }
-                            .padding(vertical = 2.dp),
+                            .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = tab.label,
                             modifier = Modifier.size(18.dp),
-                            tint = tint
+                            tint = if (isSelected) NerdPalette.LimeAccent else NerdPalette.TextSecondary
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = tint
+                            color = if (isSelected) NerdPalette.TextPrimary else NerdPalette.TextSecondary
                         )
                     }
                 }

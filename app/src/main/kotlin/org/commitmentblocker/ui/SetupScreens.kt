@@ -5,9 +5,12 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,29 +18,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,13 +51,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import org.commitmentblocker.commitment.CommitmentConstraints
 import org.commitmentblocker.commitment.DraftCommitment
 import org.commitmentblocker.commitment.ValidationReport
+import org.commitmentblocker.ui.components.GlassOutlinedPillButton
+import org.commitmentblocker.ui.components.GlassPillButton
+import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.theme.NerdPalette
 import org.commitmentblocker.usage.InstalledAppInfo
 import java.time.Instant
 import java.time.ZoneId
@@ -73,113 +84,117 @@ fun AppSelectionScreen(
     val filtered = remember(installedApps, searchQuery) {
         if (searchQuery.isBlank()) installedApps
         else installedApps.filter {
-            it.displayName.contains(searchQuery, ignoreCase = true) ||
-                it.packageName.contains(searchQuery, ignoreCase = true)
+            it.displayName.contains(searchQuery, ignoreCase = true)
         }
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(top = 14.dp, bottom = 104.dp)
     ) {
-        Text(
-            text = "1. Select Applications",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "Choose any eligible installed applications to include in your commitment. Essential system, phone, settings, and launcher apps are automatically excluded.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search installed apps or package IDs") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true
-        )
-
-        Spacer(Modifier.height(8.dp))
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${selectedPackages.size} selected",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
+                text = "Shield",
+                style = MaterialTheme.typography.headlineLarge,
+                color = NerdPalette.TextPrimary
             )
-            OutlinedButton(onClick = onRefreshApps) {
-                Text("Refresh List")
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (selectedPackages.isNotEmpty()) NerdPalette.LimeAccent else Color(0x22FFFFFF))
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "${selectedPackages.size} selected",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selectedPackages.isNotEmpty()) NerdPalette.ObsidianBg else NerdPalette.TextSecondary
+                )
             }
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Select apps to lock into your commitment.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = NerdPalette.TextSecondary
+        )
+        Spacer(Modifier.height(14.dp))
 
-        Spacer(Modifier.height(8.dp))
+        LiquidGlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 26.dp
+        ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search apps") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent
+                )
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 12.dp)
         ) {
             items(filtered, key = { it.packageName }) { app ->
                 val isSelected = app.packageName in selectedPackages
-                Card(
+                LiquidGlassSurface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onToggleApp(app.packageName) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        }
-                    )
+                    cornerRadius = 18.dp,
+                    tintColor = if (isSelected) NerdPalette.IndigoGlassTint else Color(0xFF1D1E26),
+                    tintStrength = if (isSelected) 0.50f else 0.24f
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AppIconImage(drawable = app.icon, contentDescription = app.displayName)
                         Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = app.displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = app.packageName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Checkbox(
-                            checked = isSelected,
-                            onCheckedChange = { onToggleApp(app.packageName) }
+                        // ONLY display app name — never expose raw package IDs on the Shield tab
+                        Text(
+                            text = app.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = NerdPalette.TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = if (isSelected) NerdPalette.LimeAccent else NerdPalette.TextMuted
                         )
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
-        Button(
+        GlassPillButton(
+            text = "Set daily limits (${selectedPackages.size})",
             onClick = onContinue,
             enabled = selectedPackages.isNotEmpty(),
             modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Configure Daily Limits (${selectedPackages.size})")
-        }
+        )
     }
 }
 
@@ -196,50 +211,48 @@ fun LimitConfigScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(top = 14.dp, bottom = 104.dp)
     ) {
         Text(
-            text = "2. Independent Daily Limits",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
+            text = "Daily limits",
+            style = MaterialTheme.typography.headlineLarge,
+            color = NerdPalette.TextPrimary
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Set an independent daily allowance (30–120 minutes, 1-minute precision) for each selected app. Unused time expires at midnight and never accumulates.",
+            text = "Set an independent 30–120 minute daily allowance per app.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = NerdPalette.TextSecondary
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(rules, key = { it.packageName }) { rule ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = resolveLabel(rule.packageName),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = rule.packageName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                             Text(
-                                text = "${rule.dailyLimitMinutes} min / day",
+                                text = resolveLabel(rule.packageName),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = NerdPalette.TextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${rule.dailyLimitMinutes} min",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = NerdPalette.LimeAccent
                             )
                         }
 
@@ -253,14 +266,19 @@ fun LimitConfigScreen(
                             valueRange = CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES.toFloat()..
                                 CommitmentConstraints.MAX_DAILY_LIMIT_MINUTES.toFloat(),
                             steps = CommitmentConstraints.MAX_DAILY_LIMIT_MINUTES -
-                                CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES - 1
+                                CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES - 1,
+                            colors = SliderDefaults.colors(
+                                thumbColor = NerdPalette.LimeAccent,
+                                activeTrackColor = NerdPalette.LimeAccent
+                            )
                         )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            OutlinedButton(
+                            GlassOutlinedPillButton(
+                                text = "-1m",
                                 onClick = {
                                     onUpdateLimit(
                                         rule.packageName,
@@ -268,10 +286,9 @@ fun LimitConfigScreen(
                                     )
                                 },
                                 enabled = rule.dailyLimitMinutes > CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES
-                            ) {
-                                Text("-1 min")
-                            }
-                            OutlinedButton(
+                            )
+                            GlassOutlinedPillButton(
+                                text = "+1m",
                                 onClick = {
                                     onUpdateLimit(
                                         rule.packageName,
@@ -279,9 +296,7 @@ fun LimitConfigScreen(
                                     )
                                 },
                                 enabled = rule.dailyLimitMinutes < CommitmentConstraints.MAX_DAILY_LIMIT_MINUTES
-                            ) {
-                                Text("+1 min")
-                            }
+                            )
                         }
                     }
                 }
@@ -292,14 +307,10 @@ fun LimitConfigScreen(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) {
-                Text("Back")
-            }
-            Button(onClick = onContinue, modifier = Modifier.weight(1f)) {
-                Text("Set Duration")
-            }
+            GlassOutlinedPillButton(text = "Back", onClick = onBack, modifier = Modifier.weight(1f))
+            GlassPillButton(text = "Duration", onClick = onContinue, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -322,19 +333,21 @@ fun DurationConfigScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(horizontal = 20.dp)
+            .padding(top = 14.dp, bottom = 104.dp)
     ) {
         Text(
-            text = "3. Commitment Duration",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
+            text = "Duration",
+            style = MaterialTheme.typography.headlineLarge,
+            color = NerdPalette.TextPrimary
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Choose how many consecutive days this commitment will remain locked. Minimum is 14 days; 30 days is recommended. Once activated, the expiration date cannot be shortened or cancelled.",
+            text = "Minimum 14 consecutive days. Expiration cannot be shortened once active.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = NerdPalette.TextSecondary
         )
         Spacer(Modifier.height(16.dp))
 
@@ -343,49 +356,65 @@ fun DurationConfigScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             presets.forEach { preset ->
-                FilterChip(
-                    selected = durationDays == preset,
-                    onClick = {
-                        customInput = preset.toString()
-                        onUpdateDuration(preset)
-                    },
-                    label = { Text("${preset}d") }
-                )
+                val selected = durationDays == preset
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
+                        .clickable {
+                            customInput = preset.toString()
+                            onUpdateDuration(preset)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${preset}d",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
+                    )
+                }
             }
         }
 
         Spacer(Modifier.height(16.dp))
 
-        OutlinedTextField(
-            value = customInput,
-            onValueChange = { raw ->
-                customInput = raw.filter { it.isDigit() }
-                customInput.toIntOrNull()?.let { onUpdateDuration(it) }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Custom duration (days, minimum 14)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            isError = !validDuration,
-            supportingText = {
-                if (!validDuration) {
-                    Text("Must be at least ${CommitmentConstraints.MIN_COMMITMENT_DAYS} consecutive days.")
-                } else {
-                    Text("Daily resets will use your activation timezone: ${zone.id}")
-                }
-            },
-            singleLine = true
-        )
+        LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+            OutlinedTextField(
+                value = customInput,
+                onValueChange = { raw ->
+                    customInput = raw.filter { it.isDigit() }
+                    customInput.toIntOrNull()?.let { onUpdateDuration(it) }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(6.dp),
+                label = { Text("Custom days (min 14)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = !validDuration,
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent
+                )
+            )
+        }
 
         Spacer(Modifier.height(16.dp))
 
         if (expiresZoned != null) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Projected Schedule", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Timezone (frozen at activation): ${zone.id}", style = MaterialTheme.typography.bodyMedium)
-                    Text("Duration: $durationDays consecutive days", style = MaterialTheme.typography.bodyMedium)
-                    Text("Expires: ${expiresZoned.format(formatter)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            LiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 20.dp,
+                tintColor = NerdPalette.IndigoGlassTint,
+                tintStrength = 0.35f
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Schedule", style = MaterialTheme.typography.titleMedium)
+                    Text("Timezone: ${zone.id}", style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
+                    Text("Duration: $durationDays consecutive days", style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
+                    Text("Expires: ${expiresZoned.format(formatter)}", style = MaterialTheme.typography.labelLarge, color = NerdPalette.LimeAccent)
                 }
             }
         }
@@ -395,18 +424,10 @@ fun DurationConfigScreen(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) {
-                Text("Back")
-            }
-            Button(
-                onClick = onContinue,
-                enabled = validDuration,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Review & Verify")
-            }
+            GlassOutlinedPillButton(text = "Back", onClick = onBack, modifier = Modifier.weight(1f))
+            GlassPillButton(text = "Review", onClick = onContinue, enabled = validDuration, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -426,52 +447,51 @@ fun ReviewAndConfirmScreen(
     LaunchedEffect(Unit) {
         onRunChecks()
     }
+    // Automatically refresh capability checks on resume without needing a manual button
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        onRunChecks()
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(horizontal = 20.dp)
+            .padding(top = 14.dp, bottom = 104.dp)
     ) {
         Text(
-            text = "4. Review & Activate",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
+            text = "Review",
+            style = MaterialTheme.typography.headlineLarge,
+            color = NerdPalette.TextPrimary
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
 
-        Card(
+        LiquidGlassSurface(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+            cornerRadius = 20.dp,
+            tintColor = Color(0xFF5A1E1E),
+            tintStrength = 0.48f
         ) {
             Row(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Icon(
-                    imageVector = Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onErrorContainer
-                )
+                Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp), tint = NerdPalette.Danger)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "IMMUTABLE COMMITMENT: Once activated, you cannot edit limits, add or remove apps, pause, cancel, add extra minutes, or reset usage until the full ${draft.durationDays}-day period expires.",
+                    text = "Immutable for ${draft.durationDays} days. Once active, limits and apps cannot be changed, paused, or cancelled until expiration.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    fontWeight = FontWeight.Medium
+                    color = NerdPalette.TextPrimary
                 )
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                    text = "Commitment Summary (${draft.durationDays} days)",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+        LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("Selected apps (${draft.durationDays}d)", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 draft.toAppRules().forEach { rule ->
                     Row(
@@ -481,11 +501,7 @@ fun ReviewAndConfirmScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(resolveLabel(rule.packageName), style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "${rule.dailyLimitMinutes} min / day",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("${rule.dailyLimitMinutes} min / day", style = MaterialTheme.typography.labelLarge, color = NerdPalette.LimeAccent)
                     }
                 }
             }
@@ -493,56 +509,39 @@ fun ReviewAndConfirmScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Enforcement Verification",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    OutlinedButton(onClick = onRunChecks) {
-                        Text("Re-check")
-                    }
-                }
+        LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("Enforcement checks", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 if (validationReport == null) {
-                    Text("Running system capability checks…", style = MaterialTheme.typography.bodyMedium)
+                    Text("Checking system policies…", style = MaterialTheme.typography.bodyMedium, color = NerdPalette.TextSecondary)
                 } else {
                     validationReport.checks.forEach { check ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = 5.dp),
                             verticalAlignment = Alignment.Top
                         ) {
                             Icon(
                                 imageVector = if (check.passed) Icons.Default.CheckCircle else Icons.Default.Error,
                                 contentDescription = null,
-                                tint = if (check.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(20.dp)
+                                tint = if (check.passed) NerdPalette.LimeAccent else NerdPalette.Danger,
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(10.dp))
                             Column {
-                                Text(
-                                    text = check.summary,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                Text(text = check.summary, style = MaterialTheme.typography.bodyMedium)
                                 if (check.failureReason != null) {
                                     Text(
                                         text = check.failureReason!!,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error
+                                        color = NerdPalette.Danger
                                     )
                                 }
                             }
                         }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        HorizontalDivider(color = Color(0x14FFFFFF))
                     }
                 }
             }
@@ -550,11 +549,7 @@ fun ReviewAndConfirmScreen(
 
         if (errorMessage != null) {
             Spacer(Modifier.height(10.dp))
-            Text(
-                text = errorMessage,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium
-            )
+            Text(text = errorMessage, color = NerdPalette.Danger, style = MaterialTheme.typography.bodyMedium)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -565,13 +560,10 @@ fun ReviewAndConfirmScreen(
                 .clickable { acknowledgedImmutability = !acknowledgedImmutability },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(
-                checked = acknowledgedImmutability,
-                onCheckedChange = { acknowledgedImmutability = it }
-            )
+            Checkbox(checked = acknowledgedImmutability, onCheckedChange = { acknowledgedImmutability = it })
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "I understand this commitment is immutable and cannot be cancelled or weakened for ${draft.durationDays} days.",
+                text = "I accept that this ${draft.durationDays}-day commitment is immutable.",
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -580,20 +572,17 @@ fun ReviewAndConfirmScreen(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) {
-                Text("Back")
-            }
-            Button(
+            GlassOutlinedPillButton(text = "Back", onClick = onBack, modifier = Modifier.weight(1f))
+            GlassPillButton(
+                text = "Activate",
                 onClick = onActivate,
                 enabled = acknowledgedImmutability && (validationReport?.allPassed == true),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Activate")
-            }
+                accent = true,
+                modifier = Modifier.weight(1f),
+                leading = { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(15.dp)) }
+            )
         }
     }
 }
@@ -605,10 +594,12 @@ private fun AppIconImage(drawable: Drawable?, contentDescription: String) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = contentDescription,
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
         )
     } else {
-        Spacer(Modifier.size(40.dp))
+        Spacer(Modifier.size(38.dp))
     }
 }
 

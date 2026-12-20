@@ -3,7 +3,6 @@ package org.commitmentblocker.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,29 +13,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.commitmentblocker.BuildConfig
@@ -46,9 +42,12 @@ import org.commitmentblocker.commitment.DailyAppUsage
 import org.commitmentblocker.persistence.EnforcementAuditEntity
 import org.commitmentblocker.persistence.FocusSessionEntity
 import org.commitmentblocker.security.DeviceProtectionStatus
+import org.commitmentblocker.ui.components.GlassOutlinedPillButton
+import org.commitmentblocker.ui.components.GlassPillButton
+import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.SingleAccentBarChart
+import org.commitmentblocker.ui.theme.NerdPalette
 import org.commitmentblocker.update.UpdateCheckResult
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -80,26 +79,27 @@ fun UsageReportsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Text(
                 text = "Insights",
-                style = MaterialTheme.typography.headlineMedium
+                style = MaterialTheme.typography.headlineLarge,
+                color = NerdPalette.TextPrimary
             )
         }
 
-        // Single-accent weekly focus chart (Unslop second moment)
         item {
-            Card(
+            LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                cornerRadius = 22.dp,
+                tintColor = NerdPalette.IndigoGlassTint,
+                tintStrength = 0.36f
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -107,9 +107,9 @@ fun UsageReportsScreen(
                     ) {
                         Text("Focus time (7 days)", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "${totalFocusMinutes / 60}h ${totalFocusMinutes % 60}m total",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary
+                            text = "${totalFocusMinutes / 60}h ${totalFocusMinutes % 60}m",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NerdPalette.LimeAccent
                         )
                     }
                     Spacer(Modifier.height(16.dp))
@@ -123,17 +123,12 @@ fun UsageReportsScreen(
 
         if (commitment == null) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
+                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                     Text(
                         text = "No commitment usage data recorded yet.",
                         modifier = Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = NerdPalette.TextSecondary
                     )
                 }
             }
@@ -141,45 +136,37 @@ fun UsageReportsScreen(
         }
 
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Default.Insights,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.secondary
+                            tint = NerdPalette.LimeAccent
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Adaptive observational analysis",
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        Text(text = "Adaptive analysis", style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(Modifier.height(8.dp))
                     if (adaptiveReport == null || !adaptiveReport.isUnlocked) {
                         val remaining = adaptiveReport?.daysUntilUnlock ?: 14L
                         Text(
-                            text = "Observational recommendations unlock after 14 elapsed days ($remaining days remaining). Active restrictions are never weakened.",
+                            text = "Unlocks after 14 elapsed days ($remaining days remaining). Never weakens an active commitment.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = NerdPalette.TextSecondary
                         )
                     } else {
                         Text(
-                            text = "Unlocked (Day ${adaptiveReport.elapsedDays}). Strictly observational; active restrictions remain unchanged until expiration.",
+                            text = "Unlocked (Day ${adaptiveReport.elapsedDays}). Strictly observational.",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         if (adaptiveReport.overallPeakHours.isNotEmpty()) {
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Peak distraction hours: ${adaptiveReport.overallPeakHours.joinToString { "%02d:00".format(it) }}",
+                                text = "Peak hours: ${adaptiveReport.overallPeakHours.joinToString { "%02d:00".format(it) }}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = NerdPalette.LimeAccent
                             )
                         }
                         Spacer(Modifier.height(8.dp))
@@ -187,9 +174,9 @@ fun UsageReportsScreen(
                             Text(
                                 text = "${resolveLabel(stats.packageName)}: avg ${stats.averageDailyMinutes.toInt()}m/day · " +
                                     "exhausted ${stats.limitExhaustedDays}/${stats.daysTracked}d · " +
-                                    "${stats.totalOpenCount} opens · ${stats.totalSuspendedAttempts} blocked",
+                                    "${stats.totalOpenCount} opens",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = NerdPalette.TextSecondary
                             )
                             Spacer(Modifier.height(4.dp))
                         }
@@ -199,17 +186,12 @@ fun UsageReportsScreen(
         }
 
         item {
-            Text(text = "Daily usage history", style = MaterialTheme.typography.titleMedium)
+            Text(text = "Daily history", style = MaterialTheme.typography.titleMedium)
         }
 
         val grouped = historicalUsage.groupBy { it.localDateIso }.entries.sortedByDescending { it.key }
         items(grouped, key = { it.key }) { (dateIso, records) ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(dateIso, style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.height(8.dp))
@@ -224,7 +206,7 @@ fun UsageReportsScreen(
                             Text(
                                 "${rec.usedMillis / 60_000L} / ${rec.limitMinutes} min",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = NerdPalette.TextSecondary
                             )
                         }
                     }
@@ -244,16 +226,17 @@ fun ExpirationScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Card(
+            LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                cornerRadius = 24.dp,
+                tintColor = Color(0xFF1F3824),
+                tintStrength = 0.45f
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -261,19 +244,16 @@ fun ExpirationScreen(
                             Icons.Default.Verified,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.secondary
+                            tint = NerdPalette.LimeAccent
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Commitment completed",
-                            style = MaterialTheme.typography.headlineSmall
-                        )
+                        Text(text = "Commitment completed", style = MaterialTheme.typography.headlineSmall)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Your ${expiredCommitment.originalDurationDays}-day commitment has reached its expiration timestamp. All application suspensions and uninstall locks have been lifted.",
+                        text = "Your ${expiredCommitment.originalDurationDays}-day commitment has expired. All suspensions and uninstall locks have been lifted.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = NerdPalette.TextSecondary
                     )
                 }
             }
@@ -281,44 +261,29 @@ fun ExpirationScreen(
 
         if (adaptiveReport != null && adaptiveReport.recommendations.isNotEmpty()) {
             item {
-                Text(
-                    text = "Recommendations for your next commitment",
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Text(text = "Next commitment recommendations", style = MaterialTheme.typography.titleMedium)
             }
             items(adaptiveReport.recommendations, key = { it.packageName }) { rec ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
+                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "${resolveLabel(rec.packageName)} · Suggested ${rec.suggestedNextCommitmentLimitMinutes} min/day",
-                            style = MaterialTheme.typography.titleSmall
+                            text = "${resolveLabel(rec.packageName)} · ${rec.suggestedNextCommitmentLimitMinutes} min/day",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = NerdPalette.LimeAccent
                         )
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = rec.rationale,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text(text = rec.rationale, style = MaterialTheme.typography.bodyMedium, color = NerdPalette.TextSecondary)
                     }
                 }
             }
         }
 
         item {
-            Button(
+            GlassPillButton(
+                text = "Configure new commitment",
                 onClick = onStartNewCommitment,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Configure new commitment")
-            }
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -332,83 +297,63 @@ fun ProtectionStatusScreen(
     isCheckingUpdates: Boolean,
     updateCheckResult: UpdateCheckResult?,
     onOpenDndSettings: () -> Unit,
-    onCheckForUpdates: () -> Unit,
-    onRefresh: () -> Unit
+    onCheckForUpdates: () -> Unit
 ) {
     val context = LocalContext.current
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(text = "System", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        text = "${userDisplayName.ifBlank { "Local profile" }} · Nerd v${BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(10.dp)) {
-                    Text("Verify")
-                }
+            Column {
+                Text(text = "System", style = MaterialTheme.typography.headlineLarge, color = NerdPalette.TextPrimary)
+                Text(
+                    text = "${userDisplayName.ifBlank { "Local profile" }} · Nerd v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NerdPalette.TextSecondary
+                )
             }
         }
 
-        // Verified Android Policy State
+        // Verified Android Policy State (auto-updates on ON_RESUME, no manual Re-check button)
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Verified Android policy state", style = MaterialTheme.typography.titleMedium)
+                    Text("Android policy state", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     StatusRow("Device Owner active", protectionStatus?.isDeviceOwner == true)
                     StatusRow("DeviceAdminReceiver active", protectionStatus?.isAdminActive == true)
                     StatusRow("Self uninstall block confirmed", protectionStatus?.isSelfUninstallBlocked == true)
                     StatusRow("Usage Access granted", protectionStatus?.isUsageStatsGranted == true)
-                    StatusRow("Do Not Disturb access (Focus)", hasDndPermission)
+                    StatusRow("Do Not Disturb policy", hasDndPermission)
                     StatusRow("Accessibility detector (optional)", protectionStatus?.isAccessibilityEnabled == true)
 
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        GlassOutlinedPillButton(
+                            text = "Usage",
                             onClick = {
                                 context.startActivity(
                                     Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
-                            },
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("Usage")
-                        }
-                        OutlinedButton(onClick = onOpenDndSettings, shape = RoundedCornerShape(10.dp)) {
-                            Text("DND")
-                        }
-                        OutlinedButton(
+                            }
+                        )
+                        GlassOutlinedPillButton(text = "DND", onClick = onOpenDndSettings)
+                        GlassOutlinedPillButton(
+                            text = "Accessibility",
                             onClick = {
                                 context.startActivity(
                                     Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
-                            },
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("Accessibility")
-                        }
+                            }
+                        )
                     }
                 }
             }
@@ -416,12 +361,7 @@ fun ProtectionStatusScreen(
 
         // Opt-in GitHub Releases Update Handler
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -433,28 +373,22 @@ fun ProtectionStatusScreen(
                                 Icons.Default.SystemUpdate,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = NerdPalette.TextSecondary
                             )
                             Spacer(Modifier.width(8.dp))
                             Text("Software updates", style = MaterialTheme.typography.titleMedium)
                         }
-                        OutlinedButton(
-                            onClick = onCheckForUpdates,
-                            enabled = !isCheckingUpdates,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            if (isCheckingUpdates) {
-                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                            } else {
-                                Text("Check")
-                            }
+                        if (isCheckingUpdates) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            GlassOutlinedPillButton(text = "Check", onClick = onCheckForUpdates)
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Manual check against GitHub Releases only. Zero background requests and zero telemetry.",
+                        text = "Manual check against GitHub Releases. Zero telemetry.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = NerdPalette.TextSecondary
                     )
                     when (updateCheckResult) {
                         is UpdateCheckResult.UpToDate -> {
@@ -462,29 +396,28 @@ fun ProtectionStatusScreen(
                             Text(
                                 text = "Up to date (v${updateCheckResult.currentVersion})",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = NerdPalette.LimeAccent
                             )
                         }
                         is UpdateCheckResult.UpdateAvailable -> {
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "Update available: ${updateCheckResult.latestVersion} (current v${updateCheckResult.currentVersion})",
+                                text = "Update available: ${updateCheckResult.latestVersion}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = NerdPalette.LimeAccent
                             )
                             if (updateCheckResult.releaseUrl.isNotBlank()) {
-                                Spacer(Modifier.height(8.dp))
-                                Button(
+                                Spacer(Modifier.height(10.dp))
+                                GlassPillButton(
+                                    text = "Download APK",
+                                    accent = true,
                                     onClick = {
                                         context.startActivity(
                                             Intent(Intent.ACTION_VIEW, Uri.parse(updateCheckResult.releaseUrl))
                                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                         )
-                                    },
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text("Download APK")
-                                }
+                                    }
+                                )
                             }
                         }
                         is UpdateCheckResult.Failed -> {
@@ -492,7 +425,7 @@ fun ProtectionStatusScreen(
                             Text(
                                 text = updateCheckResult.reason,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
+                                color = NerdPalette.Danger
                             )
                         }
                         null -> Unit
@@ -503,19 +436,14 @@ fun ProtectionStatusScreen(
 
         // Device Owner Provisioning Reference
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Device Owner provisioning", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = "adb shell dpm set-device-owner ${protectionStatus?.adminComponentName ?: "org.commitmentblocker/org.commitmentblocker.enforcement.CommitmentDeviceAdminReceiver"}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = NerdPalette.TextSecondary
                     )
                 }
             }
@@ -526,21 +454,17 @@ fun ProtectionStatusScreen(
                 Text("Enforcement audit log", style = MaterialTheme.typography.titleMedium)
             }
             items(auditEvents.take(12), key = { it.id }) { event ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            text = "${event.eventType}${event.packageName?.let { " · $it" } ?: ""}",
-                            style = MaterialTheme.typography.labelMedium
+                            text = event.eventType,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = NerdPalette.LimeAccent
                         )
                         Text(
                             text = event.details,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = NerdPalette.TextSecondary
                         )
                     }
                 }
@@ -560,11 +484,11 @@ private fun StatusRow(label: String, passed: Boolean) {
         Icon(
             imageVector = if (passed) Icons.Default.CheckCircle else Icons.Default.Error,
             contentDescription = null,
-            tint = if (passed) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
+            tint = if (passed) NerdPalette.LimeAccent else NerdPalette.Danger,
             modifier = Modifier.size(16.dp)
         )
         Spacer(Modifier.width(10.dp))
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+    HorizontalDivider(color = Color(0x14FFFFFF))
 }

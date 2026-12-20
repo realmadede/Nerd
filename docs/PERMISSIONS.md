@@ -1,16 +1,18 @@
 # Android Permissions & Privileged Capabilities
 
-Every permission and capability declared in `app/src/main/AndroidManifest.xml` is listed below with its exact purpose.
+Every permission and capability declared in `app/src/main/AndroidManifest.xml` is listed below with its exact purpose in **Nerd**.
 
 | Permission / Capability | Required? | Purpose |
 |---|---|---|
-| `BIND_DEVICE_ADMIN` (`CommitmentDeviceAdminReceiver`) | **Yes (Device Owner)** | Core OS-level enforcement: `DevicePolicyManager.setPackagesSuspended()` and `setUninstallBlocked()`. |
 | `PACKAGE_USAGE_STATS` | **Yes** | Queries `UsageStatsManager.queryEvents()` to measure active foreground usage of selected apps without counting background execution. |
-| `RECEIVE_BOOT_COMPLETED` | **Yes** | Triggers `BootAndTimeReceiver` after device reboot to recover monitoring and reconcile time anchors/suspensions. |
-| `FOREGROUND_SERVICE` & `FOREGROUND_SERVICE_SPECIAL_USE` | **Yes** | Runs `ForegroundMonitorService` during active commitments for prompt limit enforcement and screen on/off responsiveness. |
-| `POST_NOTIFICATIONS` | Recommended (API 33+) | Displays the persistent low-priority foreground service notification required by Android. |
+| `BIND_ACCESSIBILITY_SERVICE` (`CommitmentAccessibilityService`) | **Recommended (Standard Mode)** | Powers no-ADB real-time enforcement: live monotonic foreground tracking, mid-session kick-out when daily limits or lockdown/Focus windows trigger, browser website blocking (Chrome, Brave, Edge, Firefox, Samsung Internet, Opera), and the optional 10-second Mindful Pause. |
+| `BIND_DEVICE_ADMIN` (`CommitmentDeviceAdminReceiver`) | **Optional (Device Owner Mode)** | Optional power-user OS-level enforcement via ADB: `DevicePolicyManager.setPackagesSuspended()`, `setUninstallBlocked()`, and Chrome managed URL policies. |
+| `RECEIVE_BOOT_COMPLETED` | **Yes** | Triggers `BootAndTimeReceiver` after device reboot to recover monitoring, time anchors, midnight resets, and subscription reminders. |
+| `FOREGROUND_SERVICE` & `FOREGROUND_SERVICE_SPECIAL_USE` | **Yes** | Runs `ForegroundMonitorService` (5-second limit enforcement loop) and `FocusTimerService` (persistent Focus/Pomodoro countdown & DND). |
+| `POST_NOTIFICATIONS` | Recommended (API 33+) | Displays foreground service status notifications, Focus/Pomodoro completion alerts, and offline 7-day / 3-day subscription renewal reminders. |
 | `SCHEDULE_EXACT_ALARM` | Recommended | Schedules `MidnightResetReceiver` at exact local midnight in the commitment's frozen timezone (gracefully falls back to inexact `setAndAllowWhileIdle` if revoked). |
+| `ACCESS_NOTIFICATION_POLICY` | **Optional (Focus Mode)** | Enables automatic Do Not Disturb (DND) when a Focus Mode session starts and restores your prior interruption filter when it ends. |
+| `VIBRATE` | **Optional** | Tactile haptic feedback on Focus/Pomodoro timer completion and interactive ruler scrubbing. |
 | `<queries>` (`MAIN/LAUNCHER`, `MAIN/HOME`, `DIAL`) | **Yes** | Minimal Android 11+ package visibility to discover user-launchable apps dynamically and identify default home/dialer apps for safety exclusion. |
-| `BIND_ACCESSIBILITY_SERVICE` (`CommitmentAccessibilityService`) | **Optional** | Supplementary detector for lower-latency foreground transitions and observing blocked launch attempts for post-Day-14 analytics. Never required for core enforcement. |
-| `ACCESS_NOTIFICATION_POLICY` | **Optional (Focus Mode)** | Enables automatic Do Not Disturb (DND) when a Focus Mode session starts and restores the user's prior interruption filter when it ends. |
-| `INTERNET` | **Opt-in Update Check Only** | Used strictly when the user manually taps **Check** in *System -> Software updates* to query GitHub Releases. Zero telemetry, zero accounts, zero background network calls. |
+| `INTERNET` | **Update Check Only** | Used strictly to fetch public release metadata and signed APK files from `https://api.github.com/repos/realmadede/Nerd/releases/latest` (automatic background check on launch or manual check in *System → Software updates*). Zero telemetry, zero user identifiers, zero accounts. |
+| `REQUEST_INSTALL_PACKAGES` | **Optional (In-App Updates)** | Allows Nerd to hand a SHA-256-verified release APK directly to Android's system PackageInstaller via `FileProvider`. |

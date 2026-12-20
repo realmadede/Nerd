@@ -7,14 +7,14 @@
 
 ## About This Repository
 
-**Nerd** is a 100% open-source (`GPL-3.0-or-later`), local-first, native Android discipline app built in Kotlin, Jetpack Compose, and optical Liquid Glass (`io.github.kyant0:backdrop`). It helps you lock in digital habits when thinking clearly and keeps your data strictly on your phone—with **zero accounts, zero ads, and zero telemetry**, packaged into a **~2.2 MB** R8-optimized APK.
+**Nerd** is a 100% open-source (`GPL-3.0-or-later`), local-first, native Android discipline app built in Kotlin, Jetpack Compose, and optical Liquid Glass (`io.github.kyant0:backdrop`). It helps you lock in digital habits when thinking clearly and keeps all your data strictly on your phone—with **zero accounts, zero ads, and zero telemetry**, packaged into a **~2.3 MB** R8-optimized APK.
 
 Inside one cohesive native app, **Nerd** combines:
-- **Immutable Shield (App, Website & Schedule Blocking)**: Lock independent daily usage limits (30–120 min) for any installed apps for at least 14 consecutive days, add blocked websites across major browsers, and configure daily lockdown windows. Works on standard phones via **Usage Access + Accessibility** and upgrades to OS-level suspension & uninstall lock if **Device Owner** is provisioned.
-- **Focus Mode, Automatic Pomodoro & Habits**: Dot-matrix Timer, Stopwatch, and automatic **Pomodoro cycles** (configurable `5/15m`, `5/10m`, `10/20m` short/long breaks with completion chime + vibration), automatic Do Not Disturb (DND), optional 10-second Mindful Pause, linked To-Do tasks, Daily Habits, Quick Settings Tile, and a live Home Screen Widget.
-- **Private Expenses Tracker & Official Verified PDF Statements**: Multi-currency local ledger (`TZS` default, `USD`, `EUR`, `GBP`, `KES`, `UGX`) with monthly budgets, income ledger, recurring bills, month switcher, inline editing, instant PIN/Biometric re-lock, and **official Nerd-branded PDF statements** sealed with offline SHA-256 + Android Keystore HMAC verification (**Verify PDF**).
-- **Encrypted Local Backup & Universal Cloud Drive Sync**: AES-256-GCM password-encrypted `.nerdbackup` export/restore (deduplicated) plus one-tap sync to **Google Drive, OneDrive, Samsung, Nextcloud, Proton Drive, or Dropbox** via Android's native Storage Access Framework—no cloud SDKs or OAuth accounts.
-- **Safe In-App GitHub Releases Updater**: Strictly manual, HTTPS-only update checks with atomic `.part` downloads, GitHub API SHA-256 digest verification, cached APK re-install, and automatic installer resume.
+- **Immutable Shield (App, Website & Schedule Blocking)**: Lock independent daily usage limits (30–120 min) for any installed apps for at least 14 consecutive days, add blocked websites across major browsers, and configure daily lockdown windows. Works on standard phones with **no ADB required** via Usage Access + Accessibility (with live mid-session kick-out and monotonic foreground ticking), and upgrades to OS-level suspension & uninstall lock if optional **Device Owner** is provisioned.
+- **Focus Mode, Automatic Pomodoro & Habits**: Dot-matrix **Timer**, **Stopwatch**, and automatic **Pomodoro cycles** (`5/15m`, `5/10m`, `10/20m` short/long breaks with completion chime + vibration), mode-aware controls, automatic Do Not Disturb (DND), optional 10-second Mindful Pause, linked To-Do tasks, Daily Habits, Quick Settings Tile, and a translucent Liquid Glass **Home Screen Widget**.
+- **Private Expenses, Subscriptions & Quantitative Charts**: Multi-currency local ledger (`TZS` default, `USD`, `EUR`, `GBP`, `KES`, `UGX`) with a compact Calendar Period selector (*This Week*, *Last Week*, *This Month*, *Last Month*, *Last 90 Days*), inline Liquid Glass Calendar for logging/editing past dates, **Subscriptions tracker** with offline **7-day & 3-day renewal notifications**, monthly budgets, income ledger, instant PIN/Biometric re-lock, quantitative charts (**Catmull-Rom cubic spline + OLS burn-rate projection + ±1σ volatility band**, dual-series Income vs. Spend bars, Shannon entropy category concentration), and **official Nerd-branded PDF statements** sealed with offline SHA-256 + Android Keystore HMAC verification (**Verify PDF**).
+- **Rich Real-Data Insights**: Unified 0–100 Daily Discipline Score, 7-day Focus chart, Tracked App Usage & Opens + 7-day screen-time trend, **8-week (56-day) GitHub-style consistency heatmap**, interactive **24-hour circadian rhythm** (Focus vs. Tracked apps), Habit streaks, Financial Pulse snapshot, and post-Day-14 **Adaptive Analysis**.
+- **Encrypted Backup, Universal Drive Sync & Auto-Updater**: AES-256-GCM password-encrypted `.nerdbackup` export/restore (deduplicated), one-tap sync to **Google Drive, OneDrive, Samsung, Nextcloud, Proton Drive, or Dropbox** via Android's native Storage Access Framework, and automatic background GitHub Releases update prefetch with SHA-256 digest verification and one-tap in-app install.
 
 > **Core Product Principle**
 > Once a commitment is activated, you cannot change, weaken, pause, override, or cancel its restrictions until the commitment reaches its persisted expiration timestamp.
@@ -22,7 +22,7 @@ Inside one cohesive native app, **Nerd** combines:
 ## Download
 - **Direct APK Download**: [Download Nerd-latest.apk](https://github.com/realmadede/Nerd/releases/latest/download/Nerd-latest.apk) *(starts downloading immediately on phone or desktop)*
 - **All Releases & SHA-256 Checksums**: [GitHub Releases](https://github.com/realmadede/Nerd/releases)
-- Every tagged release (`v*`) runs all automated unit tests, builds an R8-shrunken signed release APK, and publishes `Nerd-latest.apk` and `SHA256SUMS.txt` via [.github/workflows/release.yml](.github/workflows/release.yml).
+- Every tagged release (`v*`) runs automated unit tests, builds an R8-shrunken signed release APK, and publishes `Nerd-latest.apk` and `SHA256SUMS.txt` via [.github/workflows/release.yml](.github/workflows/release.yml).
 
 ### Google Play Protect — "App blocked to protect your device" (Normal for Sideloading)
 
@@ -49,29 +49,30 @@ Google Play Protect's **Enhanced Fraud Protection** automatically hard-blocks *a
 *(Alternative for developers: installing via `adb install Nerd-latest.apk` from a computer bypasses the browser sideload block without changing Play Protect settings.)*
 
 ## Design & Attribution
-- Visual direction and UI craft follow **Unslop** by Damir Sokolovsky (`@heydamir`, CC-BY-4.0) paired with **Plus Jakarta Sans** typography, dynamic stretching Liquid Glass surfaces (`io.github.kyant0:backdrop`), Glisse-inspired modals/dialogs/inputs, and dot-matrix tabular numerals.
-- 100% local Room + DataStore storage with zero accounts and zero telemetry. Onboarding collects only your local display name.
+- Visual direction and UI craft follow **Unslop** by Damir Sokolovsky (`@heydamir`, CC-BY-4.0) paired with **Plus Jakarta Sans** typography, dynamic stretching Liquid Glass surfaces (`io.github.kyant0:backdrop`), Glisse-inspired modals/dialogs/inputs, elastic bottom dock, and dot-matrix tabular numerals.
+- 100% local Room + DataStore storage with zero accounts and zero telemetry. Onboarding collects only your local display name (editable anytime from the top-right profile pill on the **System** tab).
 
 ## Key Features
 
 - **Dynamic Application Selection**: Discovers eligible launcher apps via Android `PackageManager` (`<queries>`). No apps are hardcoded; Settings, dialer, emergency, and launcher apps are always excluded.
 - **Independent Daily Limits (30–120 min)**: Per-app 1-minute precision limits that reset at midnight in your frozen activation timezone; unused minutes never roll over.
 - **Immutable Commitment Lifecycle**: `DRAFT → VALIDATION → ACTIVE → EXPIRED`. Minimum 14 consecutive days (30 days default, custom durations supported). All 14 prohibited mutations are rejected in `CommitmentEngine`.
-- **No-ADB Accessibility Enforcement + Optional Device Owner**: Standard installs enforce daily limits, lockdown windows, Focus app-locking, blocked websites (Chrome, Brave, Edge, Firefox, Samsung Internet, Opera), and the 10-second Mindful Pause. Optional Device Owner adds OS-level `setPackagesSuspended()` and `setUninstallBlocked()`.
+- **No-ADB Live Accessibility Enforcement + Optional Device Owner**: Standard installs enforce daily limits mid-session, lockdown windows, Focus app-locking, blocked websites (Chrome, Brave, Edge, Firefox, Samsung Internet, Opera), and the 10-second Mindful Pause. Optional Device Owner adds OS-level `setPackagesSuspended()` and `setUninstallBlocked()`.
 - **Tamper-Resistant Timekeeping**: Uses `SystemClock.elapsedRealtime()` deltas and persisted time anchors (`TimeIntegrityEngine`) so changing the phone clock or timezone cannot grant early unlocks or double resets.
-- **Daily Discipline Score & Post-Day-14 Insights**: Combines Shield compliance, Focus minutes, Habits, and Budget pace into a 0–100 daily score, plus observational post-Day-14 adaptive analytics.
+- **Quantitative Expenses & Subscriptions**: Inline Liquid Glass calendar for past-date entries, OLS linear regression burn-rate forecast with `±1σ√Δt` confidence band and $R^2$, Shannon concentration index, and automatic offline 7-day / 3-day subscription renewal alerts.
+- **Insights & Post-Day-14 Adaptive Analysis**: Real-data 0–100 Daily Discipline Score, 8-week (56-day) consistency heatmap, 24-hour Focus vs. distraction circadian curve, Habit streaks, Financial Pulse, and observational post-Day-14 recommendations.
 - **Official Cryptographically Sealed PDF Statements**: Exports Nerd-branded A4 financial statements with embedded SHA-256 + Android Keystore HMAC seals verifiable offline in **Expenses → Verify PDF**.
 
 ## Module Architecture
 
 | Module | Type | Responsibility |
 |---|---|---|
-| `:app` | Android App | Jetpack Compose Liquid Glass UI, Hilt DI, Focus Service, PDF Exporter/Verifier, Encrypted Backup & Drive Sync, In-App Updater, Widget |
+| `:app` | Android App | Jetpack Compose Liquid Glass UI, Hilt DI, Focus Service, Quantitative Charts, Subscriptions & Reminders, PDF Exporter/Verifier, Encrypted Backup & Drive Sync, Auto-Updater, Home Screen Widget |
 | `:commitment` | Kotlin JVM | `CommitmentEngine`, immutability rules, `TimeIntegrityEngine`, `DailyResetEvaluator`, `ScheduleEvaluator` |
 | `:enforcement` | Android Lib | `CommitmentDeviceAdminReceiver`, `DeviceOwnerController`, `EnforcementCoordinator` |
 | `:usage` | Android Lib | `InstalledAppDiscovery`, `UsageSessionAccumulator`, `UsageStatsTracker`, `ForegroundMonitorService`, `CommitmentAccessibilityService` |
 | `:scheduler` | Android Lib | `ReconciliationWorker`, `CommitmentScheduler`, `BootAndTimeReceiver`, `MidnightResetReceiver` |
-| `:persistence` | Android Lib | Room `CommitmentDatabase` (v4 with migrations), DAOs, `CommitmentRepository`, `AppPreferencesDataStore` |
+| `:persistence` | Android Lib | Room `CommitmentDatabase` (v4 with migrations `1→2→3→4`), DAOs, `CommitmentRepository`, `AppPreferencesDataStore` |
 | `:analytics` | Kotlin JVM | `AdaptiveAnalysisEngine`, `DisciplineScoreCalculator` |
 | `:security` | Android Lib | `KeystoreIntegrityManager` (Android Keystore HMAC-SHA256), `PolicyVerifier` |
 
@@ -89,7 +90,7 @@ Google Play Protect's **Enhanced Fraud Protection** automatically hard-blocks *a
 # Build debug APK
 ./gradlew :app:assembleDebug
 
-# Build R8-minified release APK (~2.2 MB)
+# Build R8-minified release APK (~2.3 MB)
 ./gradlew :app:assembleRelease
 ```
 
@@ -112,4 +113,4 @@ If you find **Nerd** useful for protecting your focus, time, and habits, please 
 
 [![Star on GitHub](https://img.shields.io/github/stars/realmadede/Nerd?style=social)](https://github.com/realmadede/Nerd)
 
-Built by **Bagomwa Raphael**.
+Built by **Bagomwa Raphael** · [bagomwaraphael@gmail.com](mailto:bagomwaraphael@gmail.com)

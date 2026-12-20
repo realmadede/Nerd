@@ -322,6 +322,7 @@ private fun NerdAppRoot(
                 hasDndPermission = state.hasDndPermission,
                 auditEvents = state.auditEvents,
                 grayscaleDuringFocus = state.grayscaleDuringFocus,
+                isSystemGrayscaleActive = state.isSystemGrayscaleActive,
                 focusSuspendTrackedApps = state.focusSuspendTrackedApps,
                 mindfulFrictionEnabled = state.mindfulFrictionEnabled,
                 biometricLockEnabled = state.biometricLockEnabled,

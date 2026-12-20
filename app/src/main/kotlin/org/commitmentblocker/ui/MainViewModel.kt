@@ -149,6 +149,7 @@ data class CommitmentUiState(
     val focusState: ActiveFocusState = ActiveFocusState(),
     // Preferences & Security toggles
     val grayscaleDuringFocus: Boolean = false,
+    val isSystemGrayscaleActive: Boolean = false,
     val focusSuspendTrackedApps: Boolean = true,
     val mindfulFrictionEnabled: Boolean = false,
     val biometricLockEnabled: Boolean = false,
@@ -353,6 +354,7 @@ class MainViewModel @Inject constructor(
             val accessibilityEnabled = isAccessibilityServiceEnabled()
             val status = policyVerifier.getProtectionStatus(accessibilityEnabled)
             val dndGranted = dndController.hasDndPermission()
+            val systemGrayscaleOn = readSystemGrayscaleState()
 
             val outcome = enforcementCoordinator.reconcile()
             if (outcome.commitmentStatus == CommitmentStatus.ACTIVE) {
@@ -373,6 +375,7 @@ class MainViewModel @Inject constructor(
                     appLabels = state.appLabels + labels,
                     protectionStatus = status,
                     hasDndPermission = dndGranted,
+                    isSystemGrayscaleActive = systemGrayscaleOn,
                     trustedNowEpochMs = outcome.trustedNowEpochMs,
                     showStarPrompt = refreshedStarPrompt ?: state.showStarPrompt
                 )
@@ -850,6 +853,18 @@ class MainViewModel @Inject constructor(
 
     fun resolveLabel(packageName: String): String =
         _uiState.value.appLabels[packageName] ?: appDiscovery.getAppLabel(packageName)
+
+    private fun readSystemGrayscaleState(): Boolean {
+        return try {
+            val cr = appContext.contentResolver
+            val daltonizerEnabled = Settings.Secure.getInt(cr, "accessibility_display_daltonizer_enabled", 0) == 1
+            val daltonizerMode = Settings.Secure.getInt(cr, "accessibility_display_daltonizer", -1)
+            val samsungGrayscale = Settings.System.getInt(cr, "greyscale_mode", 0) == 1
+            (daltonizerEnabled && daltonizerMode == 0) || samsungGrayscale
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private fun isAccessibilityServiceEnabled(): Boolean {
         val enabledServices = Settings.Secure.getString(

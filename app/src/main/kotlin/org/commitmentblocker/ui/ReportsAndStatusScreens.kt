@@ -360,6 +360,7 @@ fun ProtectionStatusScreen(
     hasDndPermission: Boolean,
     auditEvents: List<EnforcementAuditEntity>,
     grayscaleDuringFocus: Boolean,
+    isSystemGrayscaleActive: Boolean,
     focusSuspendTrackedApps: Boolean,
     mindfulFrictionEnabled: Boolean,
     biometricLockEnabled: Boolean,
@@ -481,16 +482,27 @@ fun ProtectionStatusScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Grayscale screen", style = MaterialTheme.typography.bodyMedium)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Grayscale screen", style = MaterialTheme.typography.bodyMedium)
+                                    if (isSystemGrayscaleActive) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = "Grayscale active",
+                                            tint = NerdPalette.LimeAccent,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = "Open Android display color settings",
+                                    text = if (isSystemGrayscaleActive) "Active on this device" else "Off · tap to open color settings",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = NerdPalette.TextSecondary
+                                    color = if (isSystemGrayscaleActive) NerdPalette.LimeAccent else NerdPalette.TextSecondary
                                 )
                             }
                             Spacer(Modifier.width(10.dp))
                             GlassOutlinedPillButton(
-                                text = "Open",
+                                text = if (isSystemGrayscaleActive) "Manage" else "Open",
                                 onClick = {
                                     val colorIntent = Intent("com.android.settings.ACCESSIBILITY_COLOR_SPACE_SETTINGS")
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

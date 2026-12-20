@@ -1,0 +1,168 @@
+package org.commitmentblocker.analytics
+
+import org.commitmentblocker.commitment.Commitment
+import org.commitmentblocker.commitment.CommitmentConstraints
+import org.commitmentblocker.commitment.DailyAppUsage
+
+data class UsageSessionSummary(
+    val packageName: String,
+    val localDateIso: String,
+    val hourOfDay: Int,
+    val durationMillis: Long
+)
+
+data class AppUsageAnalytics(
+    val packageName: String,
+    val configuredLimitMinutes: Int,
+    val daysTracked: Int,
+    val averageDailyMinutes: Double,
+    val totalOpenCount: Int,
+    val totalSuspendedAttempts: Int,
+    val limitExhaustedDays: Int,
+    val exhaustionRate: Double,
+    val trendDeltaMinutes: Double, // positive = increasing usage over time, negative = decreasing
+    val peakDistractionHour: Int?
+)
+
+data class AdaptiveRecommendation(
+    val packageName: String,
+    val currentLimitMinutes: Int,
+    val suggestedNextCommitmentLimitMinutes: Int,
+    val rationale: String
+)
+
+data class AdaptiveAnalysisReport(
+    val isUnlocked: Boolean,
+    val elapsedDays: Long,
+    val daysUntilUnlock: Long,
+    val overallPeakHours: List<Int>,
+    val perAppAnalytics: List<AppUsageAnalytics>,
+    val recommendations: List<AdaptiveRecommendation>
+)
+
+/**
+ * Strictly observational and recommendation-based adaptive analysis engine.
+ *
+ * Activates only after 14 elapsed days of an active commitment (or upon expiration
+ * of a commitment that lasted >= 14 days). Never mutates an active commitment.
+ */
+class AdaptiveAnalysisEngine {
+
+    fun analyze(
+        commitment: Commitment,
+        dailyRecords: List<DailyAppUsage>,
+        sessions: List<UsageSessionSummary>,
+        trustedNowEpochMs: Long
+    ): AdaptiveAnalysisReport {
+        val elapsedDays = commitment.elapsedDaysAt(trustedNowEpochMs)
+        val isUnlocked = elapsedDays >= CommitmentConstraints.ADAPTIVE_ANALYSIS_UNLOCK_DAYS
+        val daysUntilUnlock = (CommitmentConstraints.ADAPTIVE_ANALYSIS_UNLOCK_DAYS - elapsedDays).coerceAtLeast(0L)
+
+        val hourlyTotals = IntArray(24) { 0 }
+        sessions.forEach { session ->
+            if (session.hourOfDay in 0..23) {
+                hourlyTotals[session.hourOfDay] += (session.durationMillis / 60_000L).toInt().coerceAtLeast(1)
+            }
+        }
+        val overallPeakHours = hourlyTotals.indices
+            .filter { hourlyTotals[it] > 0 }
+            .sortedByDescending { hourlyTotals[it] }
+            .take(3)
+
+        val perApp = commitment.apps.map { rule ->
+            val appDays = dailyRecords
+                .filter { it.packageName == rule.packageName }
+                .sortedBy { it.localDateIso }
+            val appSessions = sessions.filter { it.packageName == rule.packageName }
+
+            val daysTracked = appDays.size
+            val averageMinutes = if (daysTracked == 0) 0.0 else {
+                appDays.map { it.usedMillis / 60_000.0 }.average()
+            }
+            val totalOpens = appDays.sumOf { it.openCount }
+            val totalSuspendedAttempts = appDays.sumOf { it.suspendedAttempts }
+            val exhaustedDays = appDays.count { it.isLimitReached }
+            val exhaustionRate = if (daysTracked == 0) 0.0 else exhaustedDays.toDouble() / daysTracked
+
+            val trendDelta = if (daysTracked >= 4) {
+                val midpoint = daysTracked / 2
+                val firstHalfAvg = appDays.take(midpoint).map { it.usedMillis / 60_000.0 }.average()
+                val secondHalfAvg = appDays.drop(midpoint).map { it.usedMillis / 60_000.0 }.average()
+                secondHalfAvg - firstHalfAvg
+            } else {
+                0.0
+            }
+
+            val peakHour = appSessions
+                .groupBy { it.hourOfDay }
+                .maxByOrNull { (_, list) -> list.sumOf { it.durationMillis } }
+                ?.key
+
+            AppUsageAnalytics(
+                packageName = rule.packageName,
+                configuredLimitMinutes = rule.dailyLimitMinutes,
+                daysTracked = daysTracked,
+                averageDailyMinutes = averageMinutes,
+                totalOpenCount = totalOpens,
+                totalSuspendedAttempts = totalSuspendedAttempts,
+                limitExhaustedDays = exhaustedDays,
+                exhaustionRate = exhaustionRate,
+                trendDeltaMinutes = trendDelta,
+                peakDistractionHour = peakHour
+            )
+        }
+
+        // Recommendations are only populated once the 14-day observation window has elapsed,
+        // and are strictly advisory for the NEXT commitment after expiration.
+        val recommendations = if (!isUnlocked) {
+            emptyList()
+        } else {
+            perApp.map { stats -> buildRecommendation(stats) }
+        }
+
+        return AdaptiveAnalysisReport(
+            isUnlocked = isUnlocked,
+            elapsedDays = elapsedDays,
+            daysUntilUnlock = daysUntilUnlock,
+            overallPeakHours = overallPeakHours,
+            perAppAnalytics = perApp,
+            recommendations = recommendations
+        )
+    }
+
+    private fun buildRecommendation(stats: AppUsageAnalytics): AdaptiveRecommendation {
+        val current = stats.configuredLimitMinutes
+        return when {
+            stats.exhaustionRate >= 0.70 && stats.totalSuspendedAttempts >= 5 -> {
+                val tighter = (current - 10).coerceAtLeast(CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES)
+                AdaptiveRecommendation(
+                    packageName = stats.packageName,
+                    currentLimitMinutes = current,
+                    suggestedNextCommitmentLimitMinutes = tighter,
+                    rationale = "Frequently reached the $current min limit (${(stats.exhaustionRate * 100).toInt()}% of days) " +
+                        "with ${stats.totalSuspendedAttempts} blocked launch attempts. Consider tightening to $tighter min in your next commitment."
+                )
+            }
+            stats.daysTracked >= 7 && stats.averageDailyMinutes < current * 0.5 && stats.exhaustionRate < 0.15 -> {
+                val lower = (stats.averageDailyMinutes.toInt() + 10)
+                    .coerceIn(CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES, current)
+                AdaptiveRecommendation(
+                    packageName = stats.packageName,
+                    currentLimitMinutes = current,
+                    suggestedNextCommitmentLimitMinutes = lower,
+                    rationale = "Average usage (${stats.averageDailyMinutes.toInt()} min/day) stayed well below $current min. " +
+                        "You can comfortably lock in a $lower min limit next time."
+                )
+            }
+            else -> {
+                AdaptiveRecommendation(
+                    packageName = stats.packageName,
+                    currentLimitMinutes = current,
+                    suggestedNextCommitmentLimitMinutes = current,
+                    rationale = "Usage patterns appear balanced around your $current min allowance " +
+                        "(avg ${stats.averageDailyMinutes.toInt()} min/day). Keeping $current min is recommended."
+                )
+            }
+        }
+    }
+}

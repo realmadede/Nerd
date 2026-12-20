@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <!-- Device Owner privileges are granted via ADB/provisioning; no intrusive password/wipe policies required -->
+    </uses-policies>
+</device-admin>

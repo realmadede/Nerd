@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nerd</string>
+    <string name="device_admin_description">Enforces your immutable personal application commitments using Android Device Owner policies.</string>
+    <string name="accessibility_service_label">Nerd Usage Detector (Optional)</string>
+</resources>

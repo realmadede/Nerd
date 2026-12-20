@@ -6,6 +6,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -67,6 +69,7 @@ import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.GlassStretchChip
 import org.commitmentblocker.ui.components.GlisseCheckbox
 import org.commitmentblocker.ui.components.GlisseGlassTextField
+import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.theme.NerdPalette
@@ -465,17 +468,27 @@ fun DurationConfigScreen(
                 }
                 blockedDomains.forEach { domain ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x16FFFFFF))
+                            .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(14.dp))
+                            .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(domain, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = "Remove",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NerdPalette.Danger,
-                            modifier = Modifier.clickable { onRemoveBlockedDomain(domain) }
-                        )
+                        Text(domain, style = MaterialTheme.typography.bodyMedium, color = NerdPalette.TextPrimary)
+                        LiquidGlassIconButton(
+                            size = 30.dp,
+                            onClick = { onRemoveBlockedDomain(domain) }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Remove $domain",
+                                modifier = Modifier.size(14.dp),
+                                tint = NerdPalette.Danger
+                            )
+                        }
                     }
                 }
             }
@@ -499,17 +512,27 @@ fun DurationConfigScreen(
                 }
                 schedules.forEach { win ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x16FFFFFF))
+                            .border(0.8.dp, Color(0x24FFFFFF), RoundedCornerShape(14.dp))
+                            .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${win.label} · ${win.formattedRange()}", style = MaterialTheme.typography.bodySmall)
-                        Text(
-                            text = "Remove",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NerdPalette.Danger,
-                            modifier = Modifier.clickable { onRemoveSchedule(win) }
-                        )
+                        Text("${win.label} · ${win.formattedRange()}", style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextPrimary)
+                        LiquidGlassIconButton(
+                            size = 30.dp,
+                            onClick = { onRemoveSchedule(win) }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Remove ${win.label}",
+                                modifier = Modifier.size(14.dp),
+                                tint = NerdPalette.Danger
+                            )
+                        }
                     }
                 }
             }

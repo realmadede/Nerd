@@ -2,7 +2,14 @@ package org.commitmentblocker.ui
 
 import android.content.Intent
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -38,17 +44,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.commitmentblocker.security.DeviceProtectionStatus
 import org.commitmentblocker.ui.components.DotMatrixText
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
@@ -121,96 +135,10 @@ fun WelcomeAndOnboardingFlow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Stacked tilted Liquid Glass hero cards (inspired by reference image 1)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(250.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LiquidGlassSurface(
-                            modifier = Modifier
-                                .size(width = 210.dp, height = 200.dp)
-                                .offset(x = (-34).dp, y = 10.dp)
-                                .rotate(-7f),
-                            cornerRadius = 26.dp,
-                            tintColor = NerdPalette.IndigoGlassTint,
-                            tintStrength = 0.55f
-                        ) {}
+                    // Interactive swipeable 3-card Liquid Glass showcase deck
+                    SwipeableWelcomeCardDeck()
 
-                        LiquidGlassSurface(
-                            modifier = Modifier
-                                .size(width = 210.dp, height = 200.dp)
-                                .offset(x = 34.dp, y = 12.dp)
-                                .rotate(7f),
-                            cornerRadius = 26.dp,
-                            tintColor = NerdPalette.AmberGlassTint,
-                            tintStrength = 0.50f
-                        ) {}
-
-                        LiquidGlassSurface(
-                            modifier = Modifier.size(width = 236.dp, height = 224.dp),
-                            cornerRadius = 28.dp,
-                            tintColor = NerdPalette.PlumGlassTint,
-                            tintStrength = 0.52f
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(20.dp),
-                                verticalArrangement = Arrangement.SpaceBetween,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Deep Focus",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = NerdPalette.TextSecondary
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = NerdPalette.TextPrimary
-                                    )
-                                }
-
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    DotMatrixText(
-                                        text = "25:00",
-                                        dotSize = 4.5.dp,
-                                        dotGap = 2.dp,
-                                        charGap = 6.dp
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = "minutes",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NerdPalette.TextSecondary
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color(0x28FFFFFF))
-                                        .padding(horizontal = 12.dp, vertical = 5.dp)
-                                ) {
-                                    Text(
-                                        text = "DND · Immutable Shield",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NerdPalette.TextPrimary
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(28.dp))
+                    Spacer(Modifier.height(24.dp))
 
                     Text(
                         text = "Block the noise.\nOwn your time.",
@@ -220,7 +148,7 @@ fun WelcomeAndOnboardingFlow(
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Lock distracting apps for weeks, run Do Not Disturb focus timers, and track expenses locally.",
+                        text = "Swipe the cards above to explore Nerd's immutable shield, DND focus timer, and private expenses tracker.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = NerdPalette.TextSecondary,
                         textAlign = TextAlign.Center
@@ -523,6 +451,208 @@ fun WelcomeAndOnboardingFlow(
         }
     }
 }
+
+@Composable
+private fun SwipeableWelcomeCardDeck() {
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    var frontIndex by remember { mutableIntStateOf(0) }
+    val dragX = remember { Animatable(0f) }
+
+    val cards = remember {
+        listOf(
+            WelcomeDeckCardData(
+                header = "Deep Focus",
+                dotValue = "25:00",
+                subtitle = "minutes",
+                badge = "Auto DND · Tasks · Habits",
+                tint = NerdPalette.PlumGlassTint
+            ),
+            WelcomeDeckCardData(
+                header = "Immutable Shield",
+                dotValue = "30D",
+                subtitle = "locked commitment",
+                badge = "Device Owner · Zero Overrides",
+                tint = NerdPalette.IndigoGlassTint
+            ),
+            WelcomeDeckCardData(
+                header = "Private Expenses",
+                dotValue = "06",
+                subtitle = "currencies (TZS default)",
+                badge = "Budgets · PDF Reports · Local",
+                tint = NerdPalette.AmberGlassTint
+            )
+        )
+    }
+
+    fun advanceCard(direction: Float) {
+        scope.launch {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            dragX.animateTo(direction * 420f, spring(dampingRatio = 0.8f, stiffness = 420f))
+            frontIndex = (frontIndex + 1) % cards.size
+            dragX.snapTo(0f)
+        }
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(254.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            // Draw back cards first, front card last
+            val drawOrder = listOf(
+                (frontIndex + 2) % cards.size to 2,
+                (frontIndex + 1) % cards.size to 1,
+                frontIndex to 0
+            )
+
+            drawOrder.forEach { (cardIdx, stackPos) ->
+                val data = cards[cardIdx]
+                val isFront = stackPos == 0
+                val dragProgress = (abs(dragX.value) / 260f).coerceIn(0f, 1f)
+
+                val targetOffsetX = when (stackPos) {
+                    0 -> 0.dp
+                    1 -> (-32).dp * (1f - dragProgress * 0.55f)
+                    else -> 32.dp * (1f - dragProgress * 0.35f)
+                }
+                val targetOffsetY = when (stackPos) {
+                    0 -> 0.dp
+                    1 -> 10.dp * (1f - dragProgress)
+                    else -> 12.dp
+                }
+                val targetRotation = when (stackPos) {
+                    0 -> dragX.value / 24f
+                    1 -> -7f * (1f - dragProgress)
+                    else -> 7f
+                }
+                val targetScale = when (stackPos) {
+                    0 -> 1f
+                    1 -> 0.92f + 0.08f * dragProgress
+                    else -> 0.88f + 0.04f * dragProgress
+                }
+
+                val animatedX by animateDpAsState(targetOffsetX, spring(dampingRatio = 0.72f, stiffness = 360f), label = "cardX")
+                val animatedY by animateDpAsState(targetOffsetY, spring(dampingRatio = 0.72f, stiffness = 360f), label = "cardY")
+                val animatedScale by animateFloatAsState(targetScale, spring(dampingRatio = 0.72f, stiffness = 360f), label = "cardScale")
+
+                val dragModifier = if (isFront) {
+                    Modifier
+                        .offset { IntOffset(dragX.value.roundToInt(), 0) }
+                        .pointerInput(frontIndex) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    if (abs(dragX.value) > 130f) {
+                                        advanceCard(if (dragX.value > 0f) 1f else -1f)
+                                    } else {
+                                        scope.launch {
+                                            dragX.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 380f))
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch { dragX.animateTo(0f) }
+                                }
+                            ) { change, dragAmount ->
+                                change.consume()
+                                scope.launch { dragX.snapTo(dragX.value + dragAmount) }
+                            }
+                        }
+                        .clickable { advanceCard(-1f) }
+                } else {
+                    Modifier
+                }
+
+                LiquidGlassSurface(
+                    modifier = Modifier
+                        .zIndex((3 - stackPos).toFloat())
+                        .offset(x = animatedX, y = animatedY)
+                        .then(dragModifier)
+                        .size(width = 244.dp, height = 228.dp)
+                        .graphicsLayer {
+                            scaleX = animatedScale
+                            scaleY = animatedScale
+                            rotationZ = targetRotation
+                        },
+                    cornerRadius = 28.dp,
+                    tintColor = data.tint,
+                    tintStrength = if (isFront) 0.54f else 0.44f
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = data.header,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = NerdPalette.TextSecondary
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp),
+                                tint = NerdPalette.TextPrimary
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            DotMatrixText(
+                                text = data.dotValue,
+                                dotSize = 4.5.dp,
+                                dotGap = 2.dp,
+                                charGap = 6.dp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = data.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NerdPalette.TextSecondary
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color(0x28FFFFFF))
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = data.badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NerdPalette.TextPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Swipe card (${frontIndex + 1}/3)",
+            style = MaterialTheme.typography.labelSmall,
+            color = NerdPalette.TextMuted
+        )
+    }
+}
+
+private data class WelcomeDeckCardData(
+    val header: String,
+    val dotValue: String,
+    val subtitle: String,
+    val badge: String,
+    val tint: Color
+)
 
 @Composable
 private fun PermissionGlassRow(

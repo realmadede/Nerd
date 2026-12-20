@@ -1,49 +1,115 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_glass_bg"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:padding="16dp">
+    android:padding="2dp">
 
     <LinearLayout
-        android:layout_width="0dp"
+        android:id="@+id/widget_root"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:layout_gravity="center_vertical"
+        android:background="@drawable/widget_glass_bg"
+        android:gravity="center_vertical"
+        android:minHeight="62dp"
+        android:orientation="horizontal"
+        android:paddingLeft="12dp"
+        android:paddingTop="10dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="10dp">
 
+        <!-- Liquid Glass Nerd Mark Medallion -->
+        <FrameLayout
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/widget_icon_glass">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:contentDescription="Nerd"
+                android:src="@drawable/ic_nerd_widget_mark" />
+        </FrameLayout>
+
+        <!-- Title & Live Status -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="10dp"
+            android:layout_marginRight="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Nerd"
+                    android:textColor="#F8F8F5"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/widget_status_dot"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_marginLeft="6dp"
+                    android:contentDescription="Status"
+                    android:src="@drawable/widget_dot_idle" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/widget_subtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Ready · Auto DND"
+                android:textColor="#C8CAD6"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+        <!-- Frosted Glass Discipline Score Chip -->
         <TextView
-            android:id="@+id/widget_title"
+            android:id="@+id/widget_score_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Nerd · Score 0"
-            android:textColor="#F5F5F2"
-            android:textSize="15sp"
+            android:background="@drawable/widget_glass_chip"
+            android:maxLines="1"
+            android:paddingLeft="10dp"
+            android:paddingTop="7dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="7dp"
+            android:text="Score 0"
+            android:textColor="#DDF247"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
 
+        <!-- Dynamic Glossy Focus Toggle Pill -->
         <TextView
-            android:id="@+id/widget_subtitle"
+            android:id="@+id/widget_focus_button"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="Ready for deep focus"
-            android:textColor="#A7A7B2"
-            android:textSize="12sp" />
+            android:layout_marginLeft="6dp"
+            android:background="@drawable/widget_pill_accent"
+            android:maxLines="1"
+            android:paddingLeft="13dp"
+            android:paddingTop="8dp"
+            android:paddingRight="13dp"
+            android:paddingBottom="8dp"
+            android:text="Focus 25m"
+            android:textColor="#0E0E11"
+            android:textSize="12sp"
+            android:textStyle="bold" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/widget_focus_button"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:background="@drawable/widget_pill_accent"
-        android:paddingLeft="14dp"
-        android:paddingTop="8dp"
-        android:paddingRight="14dp"
-        android:paddingBottom="8dp"
-        android:text="Focus 25m"
-        android:textColor="#0E0E11"
-        android:textSize="12sp"
-        android:textStyle="bold" />
-</LinearLayout>
+</FrameLayout>

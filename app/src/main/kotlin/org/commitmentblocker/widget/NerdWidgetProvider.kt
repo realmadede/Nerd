@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.widget.RemoteViews
 import kotlinx.coroutines.runBlocking
 import org.commitmentblocker.MainActivity
@@ -14,8 +15,8 @@ import org.commitmentblocker.focus.FocusTimerService
 import org.commitmentblocker.persistence.AppPreferencesDataStore
 
 /**
- * Live dark glass-styled Home Screen Widget for Nerd showing today's Discipline Score,
- * live Focus status, and a 1-tap Start / Stop 25m DND Focus toggle.
+ * Live translucent Liquid Glass Home Screen Widget for Nerd showing today's Discipline Score,
+ * live Focus/DND status, and a dynamic 1-tap Start / Stop 25m Focus toggle.
  */
 class NerdWidgetProvider : AppWidgetProvider() {
 
@@ -35,14 +36,29 @@ class NerdWidgetProvider : AppWidgetProvider() {
 
         appWidgetIds.forEach { appWidgetId ->
             val views = RemoteViews(context.packageName, R.layout.widget_nerd)
-            views.setTextViewText(R.id.widget_title, "Nerd · Score $score")
+            views.setTextViewText(R.id.widget_title, "Nerd")
+            views.setImageViewResource(
+                R.id.widget_status_dot,
+                if (focusActive) R.drawable.widget_dot_active else R.drawable.widget_dot_idle
+            )
             views.setTextViewText(
                 R.id.widget_subtitle,
-                if (focusActive) "Focus session active · DND on" else "Ready for deep focus"
+                if (focusActive) "Focus active · DND on" else "Ready · Auto DND"
             )
+            views.setTextViewText(R.id.widget_score_badge, "Score $score")
+
             views.setTextViewText(
                 R.id.widget_focus_button,
                 if (focusActive) "End Focus" else "Focus 25m"
+            )
+            views.setInt(
+                R.id.widget_focus_button,
+                "setBackgroundResource",
+                if (focusActive) R.drawable.widget_pill_stop else R.drawable.widget_pill_accent
+            )
+            views.setTextColor(
+                R.id.widget_focus_button,
+                if (focusActive) Color.WHITE else Color.parseColor("#0E0E11")
             )
 
             val openAppIntent = PendingIntent.getActivity(
@@ -52,6 +68,7 @@ class NerdWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, openAppIntent)
+            views.setOnClickPendingIntent(R.id.widget_score_badge, openAppIntent)
 
             val actionIntent = if (focusActive) {
                 Intent(context, FocusTimerService::class.java).apply {

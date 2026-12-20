@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
@@ -378,6 +380,7 @@ fun ProtectionStatusScreen(
     val context = LocalContext.current
     var showBackupExportDialog by remember { mutableStateOf(false) }
     var pendingRestoreContent by remember { mutableStateOf<String?>(null) }
+    var activeLegalDoc by remember { mutableStateOf<String?>(null) }
 
     val openBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -582,6 +585,34 @@ fun ProtectionStatusScreen(
             }
         }
 
+        // Open Source, Star on GitHub, Privacy Policy & Terms of Service
+        item {
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Open source & legal", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Licensed under GPL-3.0-or-later. 100% local storage with zero telemetry.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NerdPalette.TextSecondary
+                    )
+                    GlassPillButton(
+                        text = "Star Nerd on GitHub",
+                        accent = true,
+                        onClick = {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/realmadede/Nerd"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GlassOutlinedPillButton(text = "Privacy Policy", onClick = { activeLegalDoc = "privacy" })
+                        GlassOutlinedPillButton(text = "Terms of Service", onClick = { activeLegalDoc = "terms" })
+                    }
+                }
+            }
+        }
+
         // Device Owner Provisioning Reference
         item {
             LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
@@ -661,7 +692,45 @@ fun ProtectionStatusScreen(
             )
         }
     }
+
+    if (activeLegalDoc != null) {
+        val isPrivacy = activeLegalDoc == "privacy"
+        LiquidGlassModal(
+            title = if (isPrivacy) "Privacy Policy" else "Terms of Service",
+            onDismiss = { activeLegalDoc = null },
+            confirmText = "Done",
+            cancelText = "Close",
+            onConfirm = { activeLegalDoc = null }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (isPrivacy) PRIVACY_POLICY_SUMMARY else TERMS_OF_SERVICE_SUMMARY,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NerdPalette.TextSecondary
+                )
+            }
+        }
+    }
 }
+
+private const val PRIVACY_POLICY_SUMMARY =
+    "Nerd is 100% open-source and local-first.\n\n" +
+        "1. Local-Only Data: Your display name, commitment rules, usage counters, Focus sessions, Tasks, Habits, and Expenses stay strictly on your Android device in local Room and DataStore storage.\n\n" +
+        "2. Zero Accounts & Zero Telemetry: Nerd never requires sign-in, collects zero analytics or crash reports, and includes zero ad or tracking SDKs. Cloud backup is disabled.\n\n" +
+        "3. Manual Updates Only: Network access is used exclusively when you manually tap Check or Install update in-app to query GitHub Releases (realmadede/Nerd).\n\n" +
+        "4. Full Control: Export encrypted .nerdbackup files or PDF reports anytime, or remove all data by uninstalling Nerd."
+
+private const val TERMS_OF_SERVICE_SUMMARY =
+    "Nerd is free open-source software licensed under GPL-3.0-or-later.\n\n" +
+        "1. Immutable Commitments: You choose the apps, daily limits (30–120 min), and commitment duration (minimum 14 days). Once activated, restrictions cannot be edited, paused, or cancelled until expiration.\n\n" +
+        "2. Device Owner & Recovery: Device Owner enforces OS-level suspension and uninstall protection while keeping emergency calling and Android Settings accessible. Factory reset via Android Recovery always remains an OS-level fallback.\n\n" +
+        "3. No Warranty: Provided AS IS without warranty under GPL-3.0. Expenses tracking is a personal local ledger and not financial advice."
 
 @Composable
 private fun ScorePill(label: String, value: String) {

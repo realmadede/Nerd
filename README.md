@@ -77,7 +77,17 @@ See [docs/PROVISIONING.md](docs/PROVISIONING.md) for complete step-by-step Devic
 - [Security Model & Known Android Limitations](docs/SECURITY_AND_LIMITATIONS.md)
 - [Device Recovery Procedure](docs/RECOVERY.md)
 - [Permissions & Privileged Capabilities](docs/PERMISSIONS.md)
+- [Privacy Policy](docs/PRIVACY_POLICY.md)
+- [Terms of Service](docs/TERMS_OF_SERVICE.md)
 - [Licensing & Dependency Audit](docs/LICENSES.md)
 
 ## License
 Licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE) and [docs/LICENSES.md](docs/LICENSES.md).
+
+---
+
+### Support Nerd
+If you find **Nerd** useful for protecting your focus, time, and habits, please consider giving the repository a **Star on GitHub**:
+
+[![Star on GitHub](https://img.shields.io/github/stars/realmadede/Nerd?style=social)](https://github.com/realmadede/Nerd)
+

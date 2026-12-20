@@ -3,7 +3,9 @@ package org.commitmentblocker
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -328,6 +330,30 @@ private fun NerdAppRoot(
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             )
+
+            // One-time "Star Nerd on GitHub" Liquid Glass modal
+            if (!state.starPromptDismissed) {
+                org.commitmentblocker.ui.components.LiquidGlassModal(
+                    title = "Enjoying Nerd?",
+                    onDismiss = viewModel::dismissStarPrompt,
+                    confirmText = "Star on GitHub",
+                    cancelText = "Later",
+                    confirmAccent = true,
+                    onConfirm = {
+                        viewModel.dismissStarPrompt()
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/realmadede/Nerd"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                ) {
+                    Text(
+                        text = "Nerd is 100% open-source, offline, and free with zero ads or tracking. If it helps you stay focused, give us a star on GitHub.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NerdPalette.TextSecondary
+                    )
+                }
+            }
         }
     }
 }

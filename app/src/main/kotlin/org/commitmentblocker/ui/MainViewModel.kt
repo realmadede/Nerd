@@ -134,6 +134,7 @@ data class CommitmentUiState(
     val focusSuspendTrackedApps: Boolean = true,
     val mindfulFrictionEnabled: Boolean = false,
     val biometricLockEnabled: Boolean = false,
+    val starPromptDismissed: Boolean = true,
     val lastBackupResult: BackupResult? = null,
     // Opt-in Update Handler (in-app download + SHA-256 verify + FileProvider install)
     val isCheckingUpdates: Boolean = false,
@@ -198,6 +199,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { preferences.focusSuspendTrackedApps.collectLatest { v -> _uiState.update { it.copy(focusSuspendTrackedApps = v) } } }
         viewModelScope.launch { preferences.mindfulFrictionEnabled.collectLatest { v -> _uiState.update { it.copy(mindfulFrictionEnabled = v) } } }
         viewModelScope.launch { preferences.biometricLockEnabled.collectLatest { v -> _uiState.update { it.copy(biometricLockEnabled = v) } } }
+        viewModelScope.launch { preferences.starPromptDismissed.collectLatest { v -> _uiState.update { it.copy(starPromptDismissed = v) } } }
     }
 
     private fun observeExpensesAndFocus() {
@@ -552,6 +554,7 @@ class MainViewModel @Inject constructor(
     fun toggleFocusSuspendTrackedApps(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setFocusSuspendTrackedApps(enabled) } }
     fun toggleMindfulFriction(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setMindfulFrictionEnabled(enabled) } }
     fun toggleBiometricLock(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setBiometricLockEnabled(enabled) } }
+    fun dismissStarPrompt() { viewModelScope.launch(Dispatchers.IO) { preferences.setStarPromptDismissed(true) } }
 
     fun exportEncryptedBackup(passphrase: String) {
         viewModelScope.launch {

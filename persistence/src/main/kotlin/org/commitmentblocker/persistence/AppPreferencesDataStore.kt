@@ -58,6 +58,10 @@ class AppPreferencesDataStore @Inject constructor(
         prefs[KEY_BIOMETRIC_LOCK] ?: false
     }
 
+    val starPromptDismissed: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_STAR_PROMPT_DISMISSED] ?: false
+    }
+
     val lastProtectedPackages: Flow<Set<String>> = dataStore.data.map { prefs ->
         prefs[KEY_FAIL_CLOSED_PACKAGES] ?: emptySet()
     }
@@ -105,6 +109,10 @@ class AppPreferencesDataStore @Inject constructor(
         dataStore.edit { prefs -> prefs[KEY_BIOMETRIC_LOCK] = enabled }
     }
 
+    suspend fun setStarPromptDismissed(dismissed: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_STAR_PROMPT_DISMISSED] = dismissed }
+    }
+
     suspend fun isMindfulFrictionEnabledNow(): Boolean =
         dataStore.data.first()[KEY_MINDFUL_FRICTION] ?: false
 
@@ -144,5 +152,6 @@ class AppPreferencesDataStore @Inject constructor(
         private val KEY_FOCUS_SUSPEND_APPS = booleanPreferencesKey("focus_suspend_apps")
         private val KEY_MINDFUL_FRICTION = booleanPreferencesKey("mindful_friction")
         private val KEY_BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
+        private val KEY_STAR_PROMPT_DISMISSED = booleanPreferencesKey("star_prompt_dismissed")
     }
 }

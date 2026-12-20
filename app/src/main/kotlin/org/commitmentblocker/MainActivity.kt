@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -129,9 +130,19 @@ private fun NerdAppRoot(
         }
     }
 
-    // Automatically refresh Usage Access, DND, and Device Owner checks whenever returning to Nerd
+    // Automatically refresh Usage Access and DND checks whenever returning to Nerd
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshSystemState()
+    }
+
+    // Re-lock Expenses immediately when leaving Nerd or switching away from the Expenses tab
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        expensesUnlocked = false
+    }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != 2) {
+            expensesUnlocked = false
+        }
     }
 
     if (state.isLoading) {
@@ -289,6 +300,7 @@ private fun NerdAppRoot(
                         onAddRecurringExpense = viewModel::addRecurringExpense,
                         onDeleteRecurringExpense = viewModel::deleteRecurringExpense,
                         onExportPdf = viewModel::exportCurrentMonthPdf,
+                        onClearPdfExportResult = viewModel::clearPdfExportResult,
                         onVerifyPdf = { verifyPdfLauncher.launch(arrayOf("application/pdf")) },
                         onDismissPdfVerification = viewModel::clearPdfVerificationResult
                     )

@@ -333,6 +333,11 @@ fun GlassOutlinedPillButton(
             }
             .height(44.dp)
             .clip(CircleShape)
+            .border(
+                width = if (pressed && enabled) 1.2.dp else 0.8.dp,
+                color = if (pressed && enabled) Color(0x66FFFFFF) else Color(0x28FFFFFF),
+                shape = CircleShape
+            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -352,11 +357,6 @@ fun GlassOutlinedPillButton(
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxHeight()
-                .border(
-                    width = if (pressed && enabled) 1.2.dp else 0.8.dp,
-                    color = if (pressed && enabled) Color(0x66FFFFFF) else Color(0x28FFFFFF),
-                    shape = CircleShape
-                )
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center
         ) {

@@ -32,6 +32,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +81,7 @@ fun ExpensesScreen(
     onAddRecurringExpense: (title: String, rawAmount: String, currency: SupportedCurrency, category: String, dayOfMonth: Int) -> Unit,
     onDeleteRecurringExpense: (Long) -> Unit,
     onExportPdf: () -> Unit,
+    onClearPdfExportResult: () -> Unit,
     onVerifyPdf: () -> Unit,
     onDismissPdfVerification: () -> Unit
 ) {
@@ -88,6 +90,13 @@ fun ExpensesScreen(
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(lastPdfExportResult) {
+        if (lastPdfExportResult != null) {
+            kotlinx.coroutines.delay(4_000L)
+            onClearPdfExportResult()
+        }
+    }
 
     val filtered = remember(expenses, selectedCurrency) {
         expenses.filter { it.currencyCode.equals(selectedCurrency.code, ignoreCase = true) }
@@ -205,32 +214,24 @@ fun ExpensesScreen(
         if (lastPdfExportResult != null) {
             item {
                 LiquidGlassSurface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onClearPdfExportResult() },
                     cornerRadius = 16.dp,
                     tintColor = if (lastPdfExportResult.succeeded) Color(0xFF1F3824) else Color(0xFF4D1F1F),
                     tintStrength = 0.42f
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = if (lastPdfExportResult.succeeded) {
-                                "Official statement saved to ${lastPdfExportResult.displayPath}"
-                            } else {
-                                lastPdfExportResult.error ?: "PDF export failed"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (lastPdfExportResult.succeeded) NerdPalette.LimeAccent else NerdPalette.Danger
-                        )
-                        if (lastPdfExportResult.succeeded && lastPdfExportResult.statementId != null) {
-                            Text(
-                                text = "Seal ID: ${lastPdfExportResult.statementId} · SHA-256: ${lastPdfExportResult.dataFingerprint}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NerdPalette.TextSecondary
-                            )
-                        }
-                    }
+                    Text(
+                        text = if (lastPdfExportResult.succeeded) {
+                            "Statement saved to Downloads/Nerd"
+                        } else {
+                            lastPdfExportResult.error ?: "Could not save PDF"
+                        },
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (lastPdfExportResult.succeeded) NerdPalette.LimeAccent else NerdPalette.Danger,
+                        maxLines = 1
+                    )
                 }
             }
         }

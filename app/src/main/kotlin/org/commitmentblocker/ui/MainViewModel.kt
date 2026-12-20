@@ -604,6 +604,10 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun clearPdfExportResult() {
+        _uiState.update { it.copy(lastPdfExportResult = null) }
+    }
+
     fun clearPdfVerificationResult() {
         _uiState.update { it.copy(lastPdfVerificationResult = null) }
     }

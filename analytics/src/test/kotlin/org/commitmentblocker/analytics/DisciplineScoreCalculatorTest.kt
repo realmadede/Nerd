@@ -23,4 +23,21 @@ class DisciplineScoreCalculatorTest {
 
         assertTrue(score.totalScore >= 85)
     }
+
+    @Test
+    fun `starts at zero when no commitment, focus, or budget exists`() {
+        val score = DisciplineScoreCalculator.calculate(
+            todayAppUsage = emptyList(),
+            todayFocusMinutes = 0,
+            monthSpentMinorUnits = 0L,
+            monthBudgetMinorUnits = null,
+            habitsCompletedToday = 0,
+            totalHabits = 0
+        )
+
+        assertTrue(score.totalScore == 0)
+        assertTrue(score.shieldPoints == 0)
+        assertTrue(score.focusPoints == 0)
+        assertTrue(score.budgetPoints == 0)
+    }
 }

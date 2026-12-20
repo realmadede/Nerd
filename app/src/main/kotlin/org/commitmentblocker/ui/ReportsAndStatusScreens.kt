@@ -801,10 +801,11 @@ fun ProtectionStatusScreen(
                     AboutInfoRow("Built by", "Bagomwa Raphael")
                     AboutInfoRow("License", "GPL-3.0-or-later")
                     AboutInfoRow("Privacy", "100% Local · Zero Telemetry")
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(6.dp))
                     GlassPillButton(
                         text = "Star Nerd on GitHub",
                         accent = true,
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             context.startActivity(
                                 Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/realmadede/Nerd"))
@@ -812,28 +813,45 @@ fun ProtectionStatusScreen(
                             )
                         }
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GlassOutlinedPillButton(text = "Privacy Policy", onClick = { activeLegalDoc = "privacy" })
-                        GlassOutlinedPillButton(text = "Terms of Service", onClick = { activeLegalDoc = "terms" })
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GlassOutlinedPillButton(
+                            text = "Privacy Policy",
+                            onClick = { activeLegalDoc = "privacy" },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassOutlinedPillButton(
+                            text = "Terms of Service",
+                            onClick = { activeLegalDoc = "terms" },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "Email the developer",
-                        style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.Underline),
-                        color = NerdPalette.LimeAccent,
+                    Box(
                         modifier = Modifier
-                            .padding(vertical = 4.dp)
-                            .clickable {
-                                val mailIntent = Intent(
-                                    Intent.ACTION_SENDTO,
-                                    Uri.parse("mailto:bagomwaraphael@gmail.com?subject=Nerd%20App%20Feedback")
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                try {
-                                    context.startActivity(mailIntent)
-                                } catch (_: Exception) {
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Email the developer",
+                            style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.Underline),
+                            color = NerdPalette.LimeAccent,
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .clickable {
+                                    val mailIntent = Intent(
+                                        Intent.ACTION_SENDTO,
+                                        Uri.parse("mailto:bagomwaraphael@gmail.com?subject=Nerd%20App%20Feedback")
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    try {
+                                        context.startActivity(mailIntent)
+                                    } catch (_: Exception) {
+                                    }
                                 }
-                            }
-                    )
+                        )
+                    }
                 }
             }
         }

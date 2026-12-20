@@ -148,14 +148,16 @@
             android:name="org.commitmentblocker.focus.MindfulFrictionActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:launchMode="singleTop" />
+            android:launchMode="singleTask"
+            android:taskAffinity="" />
 
         <!-- Full-screen Liquid Glass Block Overlay for standard no-ADB enforcement -->
         <activity
             android:name="org.commitmentblocker.focus.AppBlockOverlayActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:launchMode="singleTop" />
+            android:launchMode="singleTask"
+            android:taskAffinity="" />
 
         <!-- Home Screen Widget -->
         <receiver

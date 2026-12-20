@@ -1,5 +1,6 @@
 package org.commitmentblocker.focus
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,6 +39,7 @@ class MindfulFrictionActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val appName = intent.getStringExtra(EXTRA_APP_NAME) ?: "this app"
+        val targetPackage = intent.getStringExtra(EXTRA_TARGET_PACKAGE)
 
         setContent {
             CommitmentBlockerTheme {
@@ -91,7 +93,14 @@ class MindfulFrictionActivity : ComponentActivity() {
                                 GlassPillButton(
                                     text = "Close and stay focused",
                                     onClick = {
-                                        moveTaskToBack(true)
+                                        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                                            addCategory(Intent.CATEGORY_HOME)
+                                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                        }
+                                        try {
+                                            startActivity(homeIntent)
+                                        } catch (_: Exception) {
+                                        }
                                         finish()
                                     },
                                     accent = true,
@@ -101,7 +110,20 @@ class MindfulFrictionActivity : ComponentActivity() {
                                 GlassOutlinedPillButton(
                                     text = if (secondsLeft > 0) "Wait ${secondsLeft}s" else "Continue to $appName",
                                     enabled = secondsLeft == 0,
-                                    onClick = { finish() }
+                                    onClick = {
+                                        val launchIntent = targetPackage?.let {
+                                            packageManager.getLaunchIntentForPackage(it)
+                                        }?.apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                                        }
+                                        if (launchIntent != null) {
+                                            try {
+                                                startActivity(launchIntent)
+                                            } catch (_: Exception) {
+                                            }
+                                        }
+                                        finish()
+                                    }
                                 )
                             }
                         }
@@ -113,5 +135,6 @@ class MindfulFrictionActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_APP_NAME = "extra_app_name"
+        const val EXTRA_TARGET_PACKAGE = "extra_target_package"
     }
 }

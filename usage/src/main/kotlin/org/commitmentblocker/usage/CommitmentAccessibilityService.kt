@@ -163,7 +163,8 @@ class CommitmentAccessibilityService : AccessibilityService() {
                     val intent = Intent().apply {
                         component = ComponentName(packageName, MINDFUL_FRICTION_ACTIVITY)
                         putExtra("extra_app_name", appName)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        putExtra("extra_target_package", pkg)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     }
                     try {
                         startActivity(intent)

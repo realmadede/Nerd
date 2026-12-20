@@ -259,35 +259,6 @@ fun UsageReportsScreen(
                 }
             }
         }
-
-        item {
-            Text(text = "Daily history", style = MaterialTheme.typography.titleMedium)
-        }
-
-        val grouped = historicalUsage.groupBy { it.localDateIso }.entries.sortedByDescending { it.key }
-        items(grouped, key = { it.key }) { (dateIso, records) ->
-            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(dateIso, style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.height(8.dp))
-                    records.forEach { rec ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(resolveLabel(rec.packageName), style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "${rec.usedMillis / 60_000L} / ${rec.limitMinutes} min",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = NerdPalette.TextSecondary
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

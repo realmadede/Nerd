@@ -2,7 +2,10 @@ package org.commitmentblocker.ui
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
@@ -30,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -81,18 +86,44 @@ fun ActiveCommitmentDashboard(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column {
-                Text(
-                    text = "Shield",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = NerdPalette.TextPrimary
-                )
-                if (userDisplayName.isNotBlank()) {
+            val initial = userDisplayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "N"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
                     Text(
-                        text = "$userDisplayName · Day ${elapsedDays + 1} of ${commitment.originalDurationDays}",
+                        text = "Shield",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = NerdPalette.TextPrimary
+                    )
+                    Text(
+                        text = "Day ${elapsedDays + 1} of ${commitment.originalDurationDays}",
                         style = MaterialTheme.typography.labelMedium,
                         color = NerdPalette.TextSecondary
                     )
+                }
+
+                LiquidGlassSurface(
+                    modifier = Modifier.size(40.dp),
+                    cornerRadius = 20.dp,
+                    tintColor = Color(0xFF1F2230),
+                    tintStrength = 0.45f
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .border(1.dp, Color(0x45FFFFFF), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = initial,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = NerdPalette.LimeAccent
+                        )
+                    }
                 }
             }
         }

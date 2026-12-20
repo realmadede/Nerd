@@ -290,13 +290,14 @@ fun GlassPillButton(
                 interactionSource = interactionSource,
                 indication = null
             ) {
+                if (tapPulse) return@clickable
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 scope.launch {
                     tapPulse = true
-                    delay(115L)
+                    delay(95L)
                     tapPulse = false
+                    onClick()
                 }
-                onClick()
             }
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center
@@ -369,13 +370,14 @@ fun GlassOutlinedPillButton(
                 interactionSource = interactionSource,
                 indication = null
             ) {
+                if (tapPulse) return@clickable
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 scope.launch {
                     tapPulse = true
-                    delay(115L)
+                    delay(95L)
                     tapPulse = false
+                    onClick()
                 }
-                onClick()
             },
         cornerRadius = 22.dp,
         tintColor = if (stretched) Color(0xFFFFFFFF) else Color(0xFFDDE2FF),
@@ -458,13 +460,14 @@ fun LiquidGlassIconButton(
                 interactionSource = interactionSource,
                 indication = null
             ) {
+                if (tapPulse) return@clickable
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 scope.launch {
                     tapPulse = true
-                    delay(115L)
+                    delay(95L)
                     tapPulse = false
+                    onClick()
                 }
-                onClick()
             },
         cornerRadius = size / 2f,
         tintColor = if (stretched) Color(0xFFFFFFFF) else Color(0xFFDDE2FF),

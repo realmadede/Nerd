@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import org.commitmentblocker.expenses.ExpenseCategories
 import org.commitmentblocker.expenses.NerdPdfExporter
 import org.commitmentblocker.expenses.PdfExportResult
+import org.commitmentblocker.expenses.PdfVerificationResult
+import org.commitmentblocker.expenses.PdfVerificationStatus
 import org.commitmentblocker.expenses.SupportedCurrency
 import org.commitmentblocker.persistence.ExpenseBudgetEntity
 import org.commitmentblocker.persistence.ExpenseEntity
@@ -69,6 +71,7 @@ fun ExpensesScreen(
     incomes: List<IncomeEntity>,
     recurringExpenses: List<RecurringExpenseEntity>,
     lastPdfExportResult: PdfExportResult?,
+    lastPdfVerificationResult: PdfVerificationResult?,
     onSelectCurrency: (SupportedCurrency) -> Unit,
     onAddExpense: (title: String, rawAmount: String, currency: SupportedCurrency, category: String, note: String) -> Unit,
     onDeleteExpense: (Long) -> Unit,
@@ -76,7 +79,9 @@ fun ExpensesScreen(
     onSetMonthlyBudget: (rawLimit: String, currency: SupportedCurrency) -> Unit,
     onAddRecurringExpense: (title: String, rawAmount: String, currency: SupportedCurrency, category: String, dayOfMonth: Int) -> Unit,
     onDeleteRecurringExpense: (Long) -> Unit,
-    onExportPdf: () -> Unit
+    onExportPdf: () -> Unit,
+    onVerifyPdf: () -> Unit,
+    onDismissPdfVerification: () -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var showIncomeDialog by remember { mutableStateOf(false) }
@@ -193,6 +198,7 @@ fun ExpensesScreen(
                 GlassOutlinedPillButton(text = "Income", onClick = { showIncomeDialog = true })
                 GlassOutlinedPillButton(text = "Recurring", onClick = { showRecurringDialog = true })
                 GlassOutlinedPillButton(text = "Export PDF", onClick = onExportPdf)
+                GlassOutlinedPillButton(text = "Verify PDF", onClick = onVerifyPdf)
             }
         }
 
@@ -204,16 +210,27 @@ fun ExpensesScreen(
                     tintColor = if (lastPdfExportResult.succeeded) Color(0xFF1F3824) else Color(0xFF4D1F1F),
                     tintStrength = 0.42f
                 ) {
-                    Text(
-                        text = if (lastPdfExportResult.succeeded) {
-                            "PDF saved to ${lastPdfExportResult.displayPath}"
-                        } else {
-                            lastPdfExportResult.error ?: "PDF export failed"
-                        },
+                    Column(
                         modifier = Modifier.padding(14.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (lastPdfExportResult.succeeded) NerdPalette.LimeAccent else NerdPalette.Danger
-                    )
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (lastPdfExportResult.succeeded) {
+                                "Official statement saved to ${lastPdfExportResult.displayPath}"
+                            } else {
+                                lastPdfExportResult.error ?: "PDF export failed"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (lastPdfExportResult.succeeded) NerdPalette.LimeAccent else NerdPalette.Danger
+                        )
+                        if (lastPdfExportResult.succeeded && lastPdfExportResult.statementId != null) {
+                            Text(
+                                text = "Seal ID: ${lastPdfExportResult.statementId} · SHA-256: ${lastPdfExportResult.dataFingerprint}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NerdPalette.TextSecondary
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -508,6 +525,51 @@ fun ExpensesScreen(
                     placeholder = "Day of month (1-28)",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
+            }
+        }
+    }
+
+    if (lastPdfVerificationResult != null) {
+        val accentColor = when (lastPdfVerificationResult.status) {
+            PdfVerificationStatus.VERIFIED_THIS_DEVICE -> NerdPalette.LimeAccent
+            PdfVerificationStatus.VERIFIED_INTEGRITY_OTHER_DEVICE -> Color(0xFFFBBF24)
+            PdfVerificationStatus.TAMPERED, PdfVerificationStatus.UNVERIFIED_NO_SEAL -> NerdPalette.Danger
+        }
+        LiquidGlassModal(
+            title = lastPdfVerificationResult.headline,
+            onDismiss = onDismissPdfVerification,
+            confirmText = "Done",
+            cancelText = "Close",
+            confirmAccent = lastPdfVerificationResult.status == PdfVerificationStatus.VERIFIED_THIS_DEVICE,
+            onConfirm = onDismissPdfVerification
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = lastPdfVerificationResult.details,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = accentColor
+                )
+                if (!lastPdfVerificationResult.statementId.isNullOrBlank()) {
+                    Text(
+                        text = "Statement ID: ${lastPdfVerificationResult.statementId}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NerdPalette.TextPrimary
+                    )
+                }
+                if (!lastPdfVerificationResult.profileName.isNullOrBlank()) {
+                    Text(
+                        text = "Profile: ${lastPdfVerificationResult.profileName} · ${lastPdfVerificationResult.monthIso} (${lastPdfVerificationResult.currencyCode})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NerdPalette.TextSecondary
+                    )
+                }
+                if (!lastPdfVerificationResult.shortFingerprint.isNullOrBlank()) {
+                    Text(
+                        text = "Data SHA-256: ${lastPdfVerificationResult.shortFingerprint}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NerdPalette.TextMuted
+                    )
+                }
             }
         }
     }

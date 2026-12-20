@@ -121,6 +121,14 @@ private fun NerdAppRoot(
         }
     }
 
+    val verifyPdfLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.verifyExportedPdf(uri)
+        }
+    }
+
     // Automatically refresh Usage Access, DND, and Device Owner checks whenever returning to Nerd
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshSystemState()
@@ -271,6 +279,7 @@ private fun NerdAppRoot(
                         incomes = state.incomes,
                         recurringExpenses = state.recurringExpenses,
                         lastPdfExportResult = state.lastPdfExportResult,
+                        lastPdfVerificationResult = state.lastPdfVerificationResult,
                         onSelectCurrency = viewModel::selectCurrency,
                         onAddExpense = viewModel::addExpense,
                         onDeleteExpense = viewModel::deleteExpense,
@@ -278,7 +287,9 @@ private fun NerdAppRoot(
                         onSetMonthlyBudget = viewModel::setMonthlyBudget,
                         onAddRecurringExpense = viewModel::addRecurringExpense,
                         onDeleteRecurringExpense = viewModel::deleteRecurringExpense,
-                        onExportPdf = viewModel::exportCurrentMonthPdf
+                        onExportPdf = viewModel::exportCurrentMonthPdf,
+                        onVerifyPdf = { verifyPdfLauncher.launch(arrayOf("application/pdf")) },
+                        onDismissPdfVerification = viewModel::clearPdfVerificationResult
                     )
                 }
             }

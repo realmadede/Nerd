@@ -1,6 +1,7 @@
 package org.commitmentblocker.ui
 
 import android.content.Context
+import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,6 +36,7 @@ import org.commitmentblocker.commitment.ValidationReport
 import org.commitmentblocker.enforcement.EnforcementCoordinator
 import org.commitmentblocker.expenses.NerdPdfExporter
 import org.commitmentblocker.expenses.PdfExportResult
+import org.commitmentblocker.expenses.PdfVerificationResult
 import org.commitmentblocker.expenses.SupportedCurrency
 import org.commitmentblocker.focus.DndController
 import org.commitmentblocker.focus.FocusTimerController
@@ -124,6 +126,7 @@ data class CommitmentUiState(
     val incomes: List<IncomeEntity> = emptyList(),
     val recurringExpenses: List<RecurringExpenseEntity> = emptyList(),
     val lastPdfExportResult: PdfExportResult? = null,
+    val lastPdfVerificationResult: PdfVerificationResult? = null,
     // Focus + To-Do + Habits
     val tasks: List<TodoTaskEntity> = emptyList(),
     val habits: List<DailyHabitEntity> = emptyList(),
@@ -571,6 +574,17 @@ class MainViewModel @Inject constructor(
             )
             _uiState.update { it.copy(lastPdfExportResult = result) }
         }
+    }
+
+    fun verifyExportedPdf(uri: Uri) {
+        viewModelScope.launch {
+            val result = pdfExporter.verifyPdfUri(uri)
+            _uiState.update { it.copy(lastPdfVerificationResult = result) }
+        }
+    }
+
+    fun clearPdfVerificationResult() {
+        _uiState.update { it.copy(lastPdfVerificationResult = null) }
     }
 
     // --- System Toggles & Encrypted Local Backup ---

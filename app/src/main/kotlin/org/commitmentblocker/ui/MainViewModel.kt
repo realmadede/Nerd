@@ -192,6 +192,7 @@ class MainViewModel @Inject constructor(
 
     private val analyticsEngine = AdaptiveAnalysisEngine()
     private var latestStarPromptState: Pair<Boolean, Long>? = null
+    private var pendingInstallApkAfterPermission: java.io.File? = null
     private val _uiState = MutableStateFlow(CommitmentUiState())
     val uiState: StateFlow<CommitmentUiState> = _uiState.asStateFlow()
 
@@ -379,6 +380,16 @@ class MainViewModel @Inject constructor(
                     trustedNowEpochMs = outcome.trustedNowEpochMs,
                     showStarPrompt = refreshedStarPrompt ?: state.showStarPrompt
                 )
+            }
+
+            // Auto-resume APK installation immediately after user grants "Install unknown apps"
+            val pendingApk = pendingInstallApkAfterPermission
+            if (pendingApk != null && pendingApk.exists() && updateHandler.canRequestPackageInstalls(appContext)) {
+                pendingInstallApkAfterPermission = null
+                withContext(Dispatchers.Main) {
+                    updateHandler.launchInAppInstaller(appContext, pendingApk)
+                    _uiState.update { it.copy(updateDownloadStatus = "Opening installer…") }
+                }
             }
         }
     }
@@ -676,10 +687,11 @@ class MainViewModel @Inject constructor(
         val cached = updateHandler.getCachedApkFile(appContext, available.latestVersion)
         if (cached != null) {
             val launched = updateHandler.launchInAppInstaller(appContext, cached)
+            pendingInstallApkAfterPermission = if (launched) null else cached
             _uiState.update {
                 it.copy(
                     isUpdateApkReadyToInstall = true,
-                    updateDownloadStatus = if (launched) "Opening installer…" else "Allow 'Install unknown apps', then tap Install"
+                    updateDownloadStatus = if (launched) "Opening installer…" else "Allow 'Install unknown apps' — install will resume automatically"
                 )
             }
             return
@@ -692,11 +704,12 @@ class MainViewModel @Inject constructor(
             }) {
                 is InAppDownloadResult.ReadyToInstall -> {
                     val launched = updateHandler.launchInAppInstaller(appContext, res.apkFile)
+                    pendingInstallApkAfterPermission = if (launched) null else res.apkFile
                     _uiState.update {
                         it.copy(
                             updateDownloadProgress = null,
                             isUpdateApkReadyToInstall = true,
-                            updateDownloadStatus = if (launched) "Opening installer…" else "Allow 'Install unknown apps', then tap Install"
+                            updateDownloadStatus = if (launched) "Opening installer…" else "Allow 'Install unknown apps' — install will resume automatically"
                         )
                     }
                 }

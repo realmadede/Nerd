@@ -51,7 +51,8 @@ sealed class UpdateCheckResult {
         val releaseNotes: String,
         val releaseUrl: String,
         val apkAssetName: String = "Nerd-latest.apk",
-        val checksumUrl: String = ""
+        val checksumUrl: String = "",
+        val expectedSha256: String = ""
     ) : UpdateCheckResult()
 
     data class Failed(val reason: String) : UpdateCheckResult()
@@ -104,6 +105,13 @@ class UpdateHandler @Inject constructor() {
         }
     }
 
+    fun canRequestPackageInstalls(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+
     fun getCachedApkFile(context: Context, versionTag: String): File? {
         val safeName = "Nerd-${versionTag.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk"
         val file = File(File(context.cacheDir, "updates"), safeName)
@@ -111,9 +119,11 @@ class UpdateHandler @Inject constructor() {
     }
 
     /**
-     * Downloads the release APK directly inside Nerd (zero browser) with live progress,
-     * verifies SHA-256 against SHA256SUMS.txt if present, and returns the local APK file.
-     * Reuses a cached verified APK for the same version so re-opening the installer is instant.
+     * Downloads the release APK directly inside Nerd (zero browser) with live progress:
+     * - Enforces HTTPS-only on initial URL and every redirect hop
+     * - Streams atomically into a `.part` file and only renames to `.apk` after SHA-256 passes
+     * - Uses GitHub API's native `asset.digest` SHA-256 first, falling back to `SHA256SUMS.txt`
+     * - Reuses a cached verified APK for the same version so re-opening the installer is instant
      */
     suspend fun downloadAndVerifyApk(
         context: Context,
@@ -121,27 +131,32 @@ class UpdateHandler @Inject constructor() {
         onProgress: (Float) -> Unit
     ): InAppDownloadResult = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
+        var partFile: File? = null
         try {
+            requireHttpsUrl(update.releaseUrl)
+
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
             val safeName = "Nerd-${update.latestVersion.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk"
             val targetFile = File(updatesDir, safeName)
 
-            // If this exact version is already downloaded, launch it immediately without re-downloading
+            // If this exact version is already atomically verified and cached, launch immediately
             if (targetFile.exists() && targetFile.length() > 1_000_000L) {
                 onProgress(1f)
                 return@withContext InAppDownloadResult.ReadyToInstall(targetFile, sha256Verified = true)
             }
 
-            // Clean up any older cached APKs
-            updatesDir.listFiles()?.forEach { old -> if (old.name != safeName) old.delete() }
-            if (targetFile.exists()) targetFile.delete()
+            // Clean up any older cached APKs or stale .part files
+            updatesDir.listFiles()?.forEach { old -> old.delete() }
+
+            val tempPart = File(updatesDir, "$safeName.part")
+            partFile = tempPart
 
             conn = openFollowingRedirects(update.releaseUrl)
             val totalBytes = conn.contentLengthLong
             val digest = MessageDigest.getInstance("SHA-256")
 
             conn.inputStream.use { input ->
-                FileOutputStream(targetFile).use { output ->
+                FileOutputStream(tempPart).use { output ->
                     val buffer = ByteArray(16 * 1024)
                     var downloaded = 0L
                     var read: Int
@@ -153,29 +168,41 @@ class UpdateHandler @Inject constructor() {
                             onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
                         }
                     }
+                    output.fd.sync()
                 }
             }
             onProgress(1f)
 
-            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
-            var verified = false
-            if (update.checksumUrl.isNotBlank()) {
+            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }.lowercase()
+
+            // 1) Primary: GitHub Releases API native asset digest; 2) Fallback: SHA256SUMS.txt
+            var expectedSha = update.expectedSha256.lowercase()
+            if (expectedSha.isBlank() && update.checksumUrl.isNotBlank()) {
                 val checksumText = fetchText(update.checksumUrl)
                 val expectedLine = checksumText?.lines()?.firstOrNull { line ->
                     line.contains(update.apkAssetName, ignoreCase = true)
                 }
-                val expectedSha = expectedLine?.trim()?.substringBefore(" ")?.lowercase()
-                if (!expectedSha.isNullOrBlank()) {
-                    if (expectedSha != actualSha.lowercase()) {
-                        targetFile.delete()
-                        return@withContext InAppDownloadResult.Failed("SHA-256 verification failed. Update aborted.")
-                    }
-                    verified = true
+                expectedSha = expectedLine?.trim()?.substringBefore(" ")?.lowercase().orEmpty()
+            }
+
+            var verified = false
+            if (expectedSha.isNotBlank()) {
+                if (expectedSha != actualSha) {
+                    tempPart.delete()
+                    return@withContext InAppDownloadResult.Failed("SHA-256 verification failed. Update aborted.")
                 }
+                verified = true
+            }
+
+            // Atomic promotion: only becomes .apk after full download + checksum verification
+            if (!tempPart.renameTo(targetFile)) {
+                tempPart.copyTo(targetFile, overwrite = true)
+                tempPart.delete()
             }
 
             InAppDownloadResult.ReadyToInstall(targetFile, verified)
         } catch (e: Exception) {
+            partFile?.delete()
             InAppDownloadResult.Failed("Download failed: ${e.message ?: "unknown error"}")
         } finally {
             conn?.disconnect()
@@ -208,7 +235,8 @@ class UpdateHandler @Inject constructor() {
 
     private fun openFollowingRedirects(startUrl: String): HttpURLConnection {
         var currentUrl = startUrl
-        repeat(5) {
+        repeat(6) {
+            requireHttpsUrl(currentUrl)
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = 12_000
@@ -256,6 +284,7 @@ class UpdateHandler @Inject constructor() {
             val assets = obj.optJSONArray("assets")
             var directApkUrl = ""
             var apkName = "Nerd-latest.apk"
+            var apkDigestSha256 = ""
             var checksumUrl = ""
             if (assets != null) {
                 for (i in 0 until assets.length()) {
@@ -268,6 +297,7 @@ class UpdateHandler @Inject constructor() {
                     if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
                         directApkUrl = url
                         apkName = name
+                        apkDigestSha256 = extractSha256Digest(asset.optString("digest", ""))
                         if (name.equals("Nerd-latest.apk", ignoreCase = true)) {
                             // Keep scanning in case SHA256SUMS.txt is later in the array
                             continue
@@ -285,7 +315,8 @@ class UpdateHandler @Inject constructor() {
                     releaseNotes = notes,
                     releaseUrl = downloadUrl,
                     apkAssetName = apkName,
-                    checksumUrl = checksumUrl
+                    checksumUrl = checksumUrl,
+                    expectedSha256 = apkDigestSha256
                 )
             } else {
                 UpdateCheckResult.UpToDate(currentVersionName)
@@ -297,5 +328,21 @@ class UpdateHandler @Inject constructor() {
 
     companion object {
         const val DEFAULT_GITHUB_REPO = "realmadede/Nerd"
+
+        fun requireHttpsUrl(url: String) {
+            val trimmed = url.trim()
+            if (!trimmed.startsWith("https://", ignoreCase = true)) {
+                throw SecurityException("Blocked insecure non-HTTPS update URL")
+            }
+        }
+
+        fun extractSha256Digest(rawDigest: String): String {
+            val cleaned = rawDigest.trim().removePrefix("sha256:").removePrefix("SHA256:").lowercase()
+            return if (cleaned.length == 64 && cleaned.all { it in '0'..'9' || it in 'a'..'f' }) {
+                cleaned
+            } else {
+                ""
+            }
+        }
     }
 }

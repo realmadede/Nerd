@@ -5,7 +5,10 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,14 +20,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,9 +50,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.commitmentblocker.BuildConfig
 import org.commitmentblocker.analytics.AdaptiveAnalysisReport
@@ -60,6 +69,7 @@ import org.commitmentblocker.ui.components.DotMatrixText
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.GlisseGlassTextField
+import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.NerdEmptyStateCard
@@ -356,6 +366,7 @@ fun ExpirationScreen(
 @Composable
 fun ProtectionStatusScreen(
     userDisplayName: String,
+    onUpdateUserName: (String) -> Unit,
     protectionStatus: DeviceProtectionStatus?,
     hasDndPermission: Boolean,
     auditEvents: List<EnforcementAuditEntity>,
@@ -387,6 +398,7 @@ fun ProtectionStatusScreen(
 ) {
     val context = LocalContext.current
     var showBackupExportDialog by remember { mutableStateOf(false) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
     var pendingDriveSyncUri by remember { mutableStateOf<Uri?>(null) }
     var pendingRestoreContent by remember { mutableStateOf<String?>(null) }
     var activeLegalDoc by remember { mutableStateOf<String?>(null) }
@@ -441,14 +453,72 @@ fun ProtectionStatusScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column {
-                Text(text = "System", style = MaterialTheme.typography.headlineLarge, color = NerdPalette.TextPrimary)
-                if (userDisplayName.isNotBlank()) {
-                    Text(
-                        text = userDisplayName.uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = NerdPalette.TextSecondary
-                    )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "System",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = NerdPalette.TextPrimary
+                )
+
+                LiquidGlassSurface(
+                    modifier = Modifier
+                        .widthIn(max = 232.dp)
+                        .clickable { showEditProfileDialog = true },
+                    cornerRadius = 22.dp,
+                    tintColor = Color(0xFF1D1F2A),
+                    tintStrength = 0.42f
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 8.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x26FFFFFF)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = "Profile",
+                                tint = NerdPalette.LimeAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f, fill = false)) {
+                            Text(
+                                text = userDisplayName.ifBlank { "NERD" }.uppercase(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = NerdPalette.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Private local profile",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NerdPalette.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        LiquidGlassIconButton(
+                            size = 28.dp,
+                            onClick = { showEditProfileDialog = true }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit profile name",
+                                tint = NerdPalette.TextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -796,6 +866,34 @@ fun ProtectionStatusScreen(
                 placeholder = "Backup passphrase",
                 visualTransformation = PasswordVisualTransformation()
             )
+        }
+    }
+
+    if (showEditProfileDialog) {
+        var nameDraft by remember(userDisplayName) { mutableStateOf(userDisplayName) }
+        LiquidGlassModal(
+            title = "Edit profile",
+            onDismiss = { showEditProfileDialog = false },
+            confirmText = "Save",
+            confirmAccent = true,
+            confirmEnabled = nameDraft.trim().isNotEmpty(),
+            onConfirm = {
+                onUpdateUserName(nameDraft)
+                showEditProfileDialog = false
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlisseGlassTextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it },
+                    placeholder = "Your name"
+                )
+                Text(
+                    text = "Stored locally on this device in uppercase.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NerdPalette.TextSecondary
+                )
+            }
         }
     }
 

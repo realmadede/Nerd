@@ -369,6 +369,14 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun updateUserDisplayName(displayName: String) {
+        val cleaned = displayName.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            preferences.updateDisplayName(cleaned)
+        }
+    }
+
     fun refreshSystemState() {
         viewModelScope.launch(Dispatchers.IO) {
             val apps = appDiscovery.discoverApplications(includeIneligible = false)

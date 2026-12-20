@@ -355,11 +355,22 @@ fun FocusAndTodoScreen(
             }
         }
 
-        // Sleek off-white pill Start / End CTA
+        // Sleek mode-aware off-white pill Start / Stop CTA
         item {
+            val startLabel = when (focusState.mode) {
+                "Pomodoro" -> "Start Pomodoro"
+                "Stopwatch" -> "Start stopwatch"
+                else -> "Start timer"
+            }
+            val stopLabel = when (focusState.mode) {
+                "Pomodoro" -> "End Pomodoro"
+                "Stopwatch" -> "Stop stopwatch"
+                else -> "Stop timer"
+            }
+
             if (!focusState.isRunning) {
                 GlassPillButton(
-                    text = "Start focus",
+                    text = startLabel,
                     onClick = onStartFocus,
                     modifier = Modifier.fillMaxWidth(),
                     leading = {
@@ -372,7 +383,7 @@ fun FocusAndTodoScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     GlassOutlinedPillButton(
-                        text = "End focus",
+                        text = stopLabel,
                         onClick = { showStopNoteDialog = true },
                         modifier = Modifier.weight(1f)
                     )
@@ -385,7 +396,7 @@ fun FocusAndTodoScreen(
                 }
             } else {
                 GlassOutlinedPillButton(
-                    text = "End focus",
+                    text = stopLabel,
                     onClick = { showStopNoteDialog = true },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -557,8 +568,13 @@ fun FocusAndTodoScreen(
 
     if (showStopNoteDialog) {
         var note by remember { mutableStateOf("") }
+        val stopDialogTitle = when (focusState.mode) {
+            "Pomodoro" -> "End Pomodoro session"
+            "Stopwatch" -> "Stop stopwatch"
+            else -> "Stop timer"
+        }
         LiquidGlassModal(
-            title = "End focus session",
+            title = stopDialogTitle,
             onDismiss = { showStopNoteDialog = false },
             confirmText = "Finish",
             cancelText = "Keep going",

@@ -364,6 +364,7 @@ private fun NerdAppRoot(
 
             4 -> ProtectionStatusScreen(
                 userDisplayName = state.userDisplayName,
+                onUpdateUserName = viewModel::updateUserDisplayName,
                 protectionStatus = state.protectionStatus,
                 hasDndPermission = state.hasDndPermission,
                 auditEvents = state.auditEvents,

@@ -24,6 +24,30 @@ Inside one cohesive native app, **Nerd** combines:
 - **All Releases & SHA-256 Checksums**: [GitHub Releases](https://github.com/realmadede/Nerd/releases)
 - Every tagged release (`v*`) runs all automated unit tests, builds an R8-shrunken signed release APK, and publishes `Nerd-latest.apk` and `SHA256SUMS.txt` via [.github/workflows/release.yml](.github/workflows/release.yml).
 
+### Google Play Protect — "App blocked to protect your device" (Normal for Sideloading)
+
+<p align="center">
+  <img src="docs/images/play-protect-block.png" alt="Google Play Protect blocking sideloaded Nerd APK" width="280" />
+</p>
+
+When installing `Nerd-latest.apk` for the first time from GitHub, you may see a strict **Google Play Protect** block with only an **OK** button (no *"Install anyway"* option). **This is normal when sideloading an open-source app blocker outside the Google Play Store.**
+
+#### Why is it strictly blocked instead of a normal warning?
+Google Play Protect's **Enhanced Fraud Protection** automatically hard-blocks *any* sideloaded APK (downloaded from a browser or file manager) that declares sensitive system permissions—specifically **`BIND_ACCESSIBILITY_SERVICE`** (`AccessibilityService`) or **`BIND_DEVICE_ADMIN`**.
+- **Nerd requires Accessibility** so it can detect when a locked app hits its daily limit (or enters a Focus/Lockdown window) and automatically close it.
+- Play Protect does **not** mean Nerd contains malware—it triggers automatically on every non-Play-Store app with those permissions.
+- **100% verifiable:** Nerd is completely open-source (`GPL-3.0-or-later`) with **zero ads, zero accounts, and zero telemetry**. Every line of code is public in this repository and the APK is built transparently by GitHub Actions (or you can build it yourself from source).
+
+#### How to Install Safely (Step-by-Step)
+1. Open the **Google Play Store** app on your phone.
+2. Tap your **Profile icon** (top-right) → **Play Protect** → **Settings** (gear icon, top-right).
+3. Temporarily toggle **OFF** **"Scan apps with Play Protect"**.
+4. Open your Downloads folder and tap **`Nerd-latest.apk`** to install it.
+5. Once Nerd is installed, go back to **Play Protect → Settings** and toggle **"Scan apps with Play Protect"** back **ON**.
+6. *(Android 13+ only)* When enabling **Settings → Accessibility → Installed apps → Nerd**, if Android says *"Restricted setting"*, open **Settings → Apps → Nerd → ⋮ (top-right) → Allow restricted settings**, then return to Accessibility and turn Nerd on.
+
+*(Alternative for developers: installing via `adb install Nerd-latest.apk` from a computer bypasses the browser sideload block without changing Play Protect settings.)*
+
 ## Design & Attribution
 - Visual direction and UI craft follow **Unslop** by Damir Sokolovsky (`@heydamir`, CC-BY-4.0) paired with **Plus Jakarta Sans** typography, dynamic stretching Liquid Glass surfaces (`io.github.kyant0:backdrop`), Glisse-inspired modals/dialogs/inputs, and dot-matrix tabular numerals.
 - 100% local Room + DataStore storage with zero accounts and zero telemetry. Onboarding collects only your local display name.
@@ -47,7 +71,7 @@ Inside one cohesive native app, **Nerd** combines:
 | `:enforcement` | Android Lib | `CommitmentDeviceAdminReceiver`, `DeviceOwnerController`, `EnforcementCoordinator` |
 | `:usage` | Android Lib | `InstalledAppDiscovery`, `UsageSessionAccumulator`, `UsageStatsTracker`, `ForegroundMonitorService`, `CommitmentAccessibilityService` |
 | `:scheduler` | Android Lib | `ReconciliationWorker`, `CommitmentScheduler`, `BootAndTimeReceiver`, `MidnightResetReceiver` |
-| `:persistence` | Android Lib | Room `CommitmentDatabase` (v3 with migrations), DAOs, `CommitmentRepository`, `AppPreferencesDataStore` |
+| `:persistence` | Android Lib | Room `CommitmentDatabase` (v4 with migrations), DAOs, `CommitmentRepository`, `AppPreferencesDataStore` |
 | `:analytics` | Kotlin JVM | `AdaptiveAnalysisEngine`, `DisciplineScoreCalculator` |
 | `:security` | Android Lib | `KeystoreIntegrityManager` (Android Keystore HMAC-SHA256), `PolicyVerifier` |
 

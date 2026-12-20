@@ -52,6 +52,7 @@ import org.commitmentblocker.ui.components.FocusRulerScrubber
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.GlisseGlassTextField
+import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSegmentedControl
 import org.commitmentblocker.ui.components.LiquidGlassSurface
@@ -110,24 +111,20 @@ fun FocusAndTodoScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     color = NerdPalette.TextPrimary
                 )
-                LiquidGlassSurface(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clickable { if (!hasDndPermission) onOpenDndSettings() },
-                    cornerRadius = 20.dp
+                LiquidGlassIconButton(
+                    size = 40.dp,
+                    onClick = { if (!hasDndPermission) onOpenDndSettings() }
                 ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.DoNotDisturbOn,
-                            contentDescription = "Do Not Disturb status",
-                            modifier = Modifier.size(18.dp),
-                            tint = if (focusState.dndActive || hasDndPermission) {
-                                NerdPalette.LimeAccent
-                            } else {
-                                NerdPalette.TextSecondary
-                            }
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.DoNotDisturbOn,
+                        contentDescription = "Do Not Disturb status",
+                        modifier = Modifier.size(18.dp),
+                        tint = if (focusState.dndActive || hasDndPermission) {
+                            NerdPalette.LimeAccent
+                        } else {
+                            NerdPalette.TextSecondary
+                        }
+                    )
                 }
             }
         }
@@ -269,15 +266,11 @@ fun FocusAndTodoScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                LiquidGlassSurface(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clickable { onSelectDuration(focusState.plannedMinutes - 5) },
-                                    cornerRadius = 19.dp
+                                LiquidGlassIconButton(
+                                    size = 38.dp,
+                                    onClick = { onSelectDuration(focusState.plannedMinutes - 5) }
                                 ) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Remove, contentDescription = "-5 min", modifier = Modifier.size(16.dp))
-                                    }
+                                    Icon(Icons.Default.Remove, contentDescription = "-5 min", modifier = Modifier.size(16.dp))
                                 }
 
                                 LiquidGlassSurface(
@@ -295,15 +288,11 @@ fun FocusAndTodoScreen(
                                     }
                                 }
 
-                                LiquidGlassSurface(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clickable { onSelectDuration(focusState.plannedMinutes + 5) },
-                                    cornerRadius = 19.dp
+                                LiquidGlassIconButton(
+                                    size = 38.dp,
+                                    onClick = { onSelectDuration(focusState.plannedMinutes + 5) }
                                 ) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Add, contentDescription = "+5 min", modifier = Modifier.size(16.dp))
-                                    }
+                                    Icon(Icons.Default.Add, contentDescription = "+5 min", modifier = Modifier.size(16.dp))
                                 }
                             }
                         }

@@ -31,14 +31,18 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.HorizontalDivider
@@ -94,6 +98,7 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.commitmentblocker.ui.theme.NerdPalette
 import kotlin.math.PI
@@ -225,16 +230,20 @@ fun GlassPillButton(
     leading: (@Composable () -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    var tapPulse by remember { mutableStateOf(false) }
+    val stretched = (pressed || tapPulse) && enabled
+
     val scaleX by animateFloatAsState(
-        targetValue = if (pressed && enabled) 1.08f else 1f,
-        animationSpec = spring(dampingRatio = 0.40f, stiffness = 340f),
+        targetValue = if (stretched) 1.11f else 1f,
+        animationSpec = spring(dampingRatio = 0.36f, stiffness = 340f),
         label = "pillScaleX"
     )
     val scaleY by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.90f else 1f,
-        animationSpec = spring(dampingRatio = 0.40f, stiffness = 340f),
+        targetValue = if (stretched) 0.87f else 1f,
+        animationSpec = spring(dampingRatio = 0.36f, stiffness = 340f),
         label = "pillScaleY"
     )
 
@@ -257,15 +266,15 @@ fun GlassPillButton(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(if (pressed && enabled) 0x58FFFFFF else 0x34FFFFFF),
+                        Color(if (stretched) 0x66FFFFFF else 0x34FFFFFF),
                         Color.Transparent,
                         Color(0x18000000)
                     )
                 )
             )
             .border(
-                width = if (pressed && enabled) 1.4.dp else 1.dp,
-                color = if (pressed && enabled) Color(0x99FFFFFF) else Color(0x45FFFFFF),
+                width = if (stretched) 1.5.dp else 1.dp,
+                color = if (stretched) Color(0xAAFFFFFF) else Color(0x45FFFFFF),
                 shape = CircleShape
             )
             .clickable(
@@ -274,6 +283,11 @@ fun GlassPillButton(
                 indication = null
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch {
+                    tapPulse = true
+                    delay(115L)
+                    tapPulse = false
+                }
                 onClick()
             }
             .padding(horizontal = 18.dp),
@@ -301,7 +315,7 @@ fun GlassPillButton(
 /**
  * Tactile, compact Liquid Glass pill button.
  * Wraps its content width cleanly (or centers cleanly when fillMaxWidth is passed) and
- * responds to press with bouncy liquid squash-and-stretch + intensified glass refraction + haptic feedback.
+ * responds to both quick taps and presses with bouncy liquid squash-and-stretch + glass refraction + haptic feedback.
  */
 @Composable
 fun GlassOutlinedPillButton(
@@ -312,16 +326,20 @@ fun GlassOutlinedPillButton(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    var tapPulse by remember { mutableStateOf(false) }
+    val stretched = (pressed || tapPulse) && enabled
+
     val scaleX by animateFloatAsState(
-        targetValue = if (pressed && enabled) 1.09f else 1f,
-        animationSpec = spring(dampingRatio = 0.40f, stiffness = 340f),
+        targetValue = if (stretched) 1.11f else 1f,
+        animationSpec = spring(dampingRatio = 0.36f, stiffness = 340f),
         label = "glassBtnScaleX"
     )
     val scaleY by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.89f else 1f,
-        animationSpec = spring(dampingRatio = 0.40f, stiffness = 340f),
+        targetValue = if (stretched) 0.87f else 1f,
+        animationSpec = spring(dampingRatio = 0.36f, stiffness = 340f),
         label = "glassBtnScaleY"
     )
 
@@ -334,8 +352,8 @@ fun GlassOutlinedPillButton(
             .height(44.dp)
             .clip(CircleShape)
             .border(
-                width = if (pressed && enabled) 1.2.dp else 0.8.dp,
-                color = if (pressed && enabled) Color(0x66FFFFFF) else Color(0x28FFFFFF),
+                width = if (stretched) 1.3.dp else 0.8.dp,
+                color = if (stretched) Color(0x78FFFFFF) else Color(0x28FFFFFF),
                 shape = CircleShape
             )
             .clickable(
@@ -344,14 +362,19 @@ fun GlassOutlinedPillButton(
                 indication = null
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch {
+                    tapPulse = true
+                    delay(115L)
+                    tapPulse = false
+                }
                 onClick()
             },
         cornerRadius = 22.dp,
-        tintColor = if (pressed && enabled) Color(0xFFFFFFFF) else Color(0xFFDDE2FF),
-        tintStrength = if (pressed && enabled) 0.32f else 0.12f,
+        tintColor = if (stretched) Color(0xFFFFFFFF) else Color(0xFFDDE2FF),
+        tintStrength = if (stretched) 0.36f else 0.12f,
         blurRadius = 10.dp,
-        refractionHeight = if (pressed && enabled) 20.dp else 11.dp,
-        refractionAmount = if (pressed && enabled) 38.dp else 20.dp
+        refractionHeight = if (stretched) 22.dp else 11.dp,
+        refractionAmount = if (stretched) 42.dp else 20.dp
     ) {
         Box(
             modifier = Modifier
@@ -376,6 +399,77 @@ fun GlassOutlinedPillButton(
                 }
             }
         }
+    }
+}
+
+/**
+ * Circular Liquid Glass icon button (for modal X close buttons, +/- steppers, and DND button)
+ * with bouncy liquid stretch-pulse on tap/press and haptic tick.
+ */
+@Composable
+fun LiquidGlassIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    enabled: Boolean = true,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    var tapPulse by remember { mutableStateOf(false) }
+    val stretched = (pressed || tapPulse) && enabled
+
+    val scaleX by animateFloatAsState(
+        targetValue = if (stretched) 1.15f else 1f,
+        animationSpec = spring(dampingRatio = 0.36f, stiffness = 340f),
+        label = "iconBtnScaleX"
+    )
+    val scaleY by animateFloatAsState(
+        targetValue = if (stretched) 0.86f else 1f,
+        animationSpec = spring(dampingRatio = 0.36f, stiffness = 340f),
+        label = "iconBtnScaleY"
+    )
+
+    LiquidGlassSurface(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                this.scaleX = scaleX
+                this.scaleY = scaleY
+            }
+            .clip(CircleShape)
+            .border(
+                width = if (stretched) 1.2.dp else 0.8.dp,
+                color = if (stretched) Color(0x78FFFFFF) else Color(0x30FFFFFF),
+                shape = CircleShape
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch {
+                    tapPulse = true
+                    delay(115L)
+                    tapPulse = false
+                }
+                onClick()
+            },
+        cornerRadius = size / 2f,
+        tintColor = if (stretched) Color(0xFFFFFFFF) else Color(0xFFDDE2FF),
+        tintStrength = if (stretched) 0.34f else 0.14f,
+        blurRadius = 8.dp,
+        refractionHeight = if (stretched) 18.dp else 10.dp,
+        refractionAmount = if (stretched) 34.dp else 18.dp
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+            content = content
+        )
     }
 }
 
@@ -875,7 +969,10 @@ fun LiquidGlassModal(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         var visible by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { visible = true }
@@ -884,12 +981,14 @@ fun LiquidGlassModal(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color(0x70000000))
+                .imePadding()
+                .navigationBarsPadding()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onDismiss
                 )
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             contentAlignment = Alignment.Center
         ) {
             AnimatedVisibility(
@@ -909,7 +1008,7 @@ fun LiquidGlassModal(
                         ),
                     cornerRadius = 26.dp,
                     tintColor = Color(0xFF14161F),
-                    tintStrength = 0.74f,
+                    tintStrength = 0.78f,
                     blurRadius = 26.dp,
                     refractionHeight = 16.dp,
                     refractionAmount = 26.dp,
@@ -919,10 +1018,11 @@ fun LiquidGlassModal(
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(1.dp, Color(0x36FFFFFF), RoundedCornerShape(26.dp))
+                            .verticalScroll(rememberScrollState())
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // Title bar with circular glass close button
+                        // Title bar with dynamic stretching circular Liquid Glass close button
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -933,14 +1033,9 @@ fun LiquidGlassModal(
                                 style = MaterialTheme.typography.titleLarge,
                                 color = NerdPalette.TextPrimary
                             )
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0x22FFFFFF))
-                                    .border(1.dp, Color(0x30FFFFFF), CircleShape)
-                                    .clickable(onClick = onDismiss),
-                                contentAlignment = Alignment.Center
+                            LiquidGlassIconButton(
+                                size = 34.dp,
+                                onClick = onDismiss
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,

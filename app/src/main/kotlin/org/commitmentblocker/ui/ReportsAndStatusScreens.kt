@@ -782,28 +782,6 @@ fun ProtectionStatusScreen(
                 }
             }
         }
-
-        if (auditEvents.isNotEmpty()) {
-            item {
-                Text("Enforcement audit log", style = MaterialTheme.typography.titleMedium)
-            }
-            items(auditEvents.take(12), key = { it.id }) { event ->
-                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = event.eventType,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = NerdPalette.LimeAccent
-                        )
-                        Text(
-                            text = event.details,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NerdPalette.TextSecondary
-                        )
-                    }
-                }
-            }
-        }
     }
 
     if (pendingDriveSyncUri != null) {

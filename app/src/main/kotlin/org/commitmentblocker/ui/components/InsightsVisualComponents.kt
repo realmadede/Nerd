@@ -160,7 +160,7 @@ fun TrackedAppUsageInsightsCard(
 }
 
 /**
- * Card 2: 28-Day Discipline & Habit Consistency Heatmap (Dot-Matrix Grid)
+ * Card 2: 8-Week (56-Day) Discipline & Habit Consistency Heatmap (Compact 14x4 GitHub Grid)
  */
 @Composable
 fun DisciplineHeatmapCard(
@@ -170,7 +170,7 @@ fun DisciplineHeatmapCard(
 ) {
     val today = remember { LocalDate.now() }
     val days = remember(today, focusSessions, historicalUsage, habits) {
-        (27 downTo 0).map { offset ->
+        (55 downTo 0).map { offset ->
             val d = today.minusDays(offset.toLong())
             val iso = d.toString()
             val focusMins = (focusSessions.filter { it.localDateIso == iso }.sumOf { it.completedMillis } / 60_000L).toInt()
@@ -202,7 +202,7 @@ fun DisciplineHeatmapCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("28-day consistency", style = MaterialTheme.typography.titleMedium)
+                    Text("8-week consistency", style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = "Shield, Focus & Habits activity",
                         style = MaterialTheme.typography.labelSmall,
@@ -210,19 +210,19 @@ fun DisciplineHeatmapCard(
                     )
                 }
                 Text(
-                    text = "$activeDays / 28 days",
+                    text = "$activeDays / 56 days",
                     style = MaterialTheme.typography.labelLarge,
                     color = NerdPalette.LimeAccent
                 )
             }
 
-            // Compact GitHub-style 14x2 micro-square grid (28 days)
+            // Compact GitHub-style 14x4 micro-square grid (56 days / 8 weeks)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                for (row in 0 until 2) {
+                for (row in 0 until 4) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -257,7 +257,7 @@ fun DisciplineHeatmapCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("4 weeks ago", style = MaterialTheme.typography.labelSmall, color = NerdPalette.TextMuted)
+                Text("8 weeks ago", style = MaterialTheme.typography.labelSmall, color = NerdPalette.TextMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Less", style = MaterialTheme.typography.labelSmall, color = NerdPalette.TextMuted)
                     listOf(Color(0x16FFFFFF), Color(0x45DDF247), Color(0x99DDF247), NerdPalette.LimeAccent).forEach { c ->

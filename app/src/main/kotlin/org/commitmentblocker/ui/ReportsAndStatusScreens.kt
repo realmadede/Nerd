@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.commitmentblocker.BuildConfig
@@ -815,6 +816,24 @@ fun ProtectionStatusScreen(
                         GlassOutlinedPillButton(text = "Privacy Policy", onClick = { activeLegalDoc = "privacy" })
                         GlassOutlinedPillButton(text = "Terms of Service", onClick = { activeLegalDoc = "terms" })
                     }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Email the developer",
+                        style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.Underline),
+                        color = NerdPalette.LimeAccent,
+                        modifier = Modifier
+                            .padding(vertical = 4.dp)
+                            .clickable {
+                                val mailIntent = Intent(
+                                    Intent.ACTION_SENDTO,
+                                    Uri.parse("mailto:bagomwaraphael@gmail.com?subject=Nerd%20App%20Feedback")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                try {
+                                    context.startActivity(mailIntent)
+                                } catch (_: Exception) {
+                                }
+                            }
+                    )
                 }
             }
         }

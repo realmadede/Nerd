@@ -7,73 +7,70 @@
 
 ## About This Repository
 
-**Nerd** is a fully open-source (`GPL-3.0-or-later`), local-first, native Android discipline instrument built in Kotlin and Jetpack Compose. It is designed to help you make deliberate decisions about your digital habits when thinking clearly and prevent you from impulsively reversing them later—with zero accounts, zero cloud sync, and zero telemetry.
+**Nerd** is a 100% open-source (`GPL-3.0-or-later`), local-first, native Android discipline app built in Kotlin, Jetpack Compose, and optical Liquid Glass (`io.github.kyant0:backdrop`). It helps you lock in digital habits when thinking clearly and keeps your data strictly on your phone—with **zero accounts, zero ads, and zero telemetry**, packaged into a **~2.2 MB** R8-optimized APK.
 
-Inside one cohesive local app, **Nerd** combines:
-- **Immutable App Commitments (Device Owner)**: Lock independent daily usage allowances (30–120 min) for any installed apps for at least 14 consecutive days via `DevicePolicyManager`.
-- **Focus Mode + To-Do with Automatic DND**: Link tasks to a dot-matrix focus timer that automatically enables Android Do Not Disturb and restores your prior notification policy when finished.
-- **Private Expenses Tracker**: Local-only expense logging across 6 currencies (`USD`, `EUR`, `GBP`, `KES`, `UGX`, and `TZS` as default).
-- **Opt-in GitHub Releases Updater**: Manual, user-triggered version checks against GitHub Releases.
+Inside one cohesive native app, **Nerd** combines:
+- **Immutable Shield (App, Website & Schedule Blocking)**: Lock independent daily usage limits (30–120 min) for any installed apps for at least 14 consecutive days, add blocked websites across major browsers, and configure daily lockdown windows. Works on standard phones via **Usage Access + Accessibility** and upgrades to OS-level suspension & uninstall lock if **Device Owner** is provisioned.
+- **Focus Mode, Automatic Pomodoro & Habits**: Dot-matrix Timer, Stopwatch, and automatic **Pomodoro cycles** (configurable `5/15m`, `5/10m`, `10/20m` short/long breaks with completion chime + vibration), automatic Do Not Disturb (DND), optional 10-second Mindful Pause, linked To-Do tasks, Daily Habits, Quick Settings Tile, and a live Home Screen Widget.
+- **Private Expenses Tracker & Official Verified PDF Statements**: Multi-currency local ledger (`TZS` default, `USD`, `EUR`, `GBP`, `KES`, `UGX`) with monthly budgets, income ledger, recurring bills, month switcher, inline editing, instant PIN/Biometric re-lock, and **official Nerd-branded PDF statements** sealed with offline SHA-256 + Android Keystore HMAC verification (**Verify PDF**).
+- **Encrypted Local Backup & Universal Cloud Drive Sync**: AES-256-GCM password-encrypted `.nerdbackup` export/restore (deduplicated) plus one-tap sync to **Google Drive, OneDrive, Samsung, Nextcloud, Proton Drive, or Dropbox** via Android's native Storage Access Framework—no cloud SDKs or OAuth accounts.
+- **Safe In-App GitHub Releases Updater**: Strictly manual, HTTPS-only update checks with atomic `.part` downloads, GitHub API SHA-256 digest verification, cached APK re-install, and automatic installer resume.
 
 > **Core Product Principle**
-> Once a commitment is activated, the user cannot change, weaken, pause, override, or cancel its restrictions until the commitment reaches its persisted expiration timestamp.
+> Once a commitment is activated, you cannot change, weaken, pause, override, or cancel its restrictions until the commitment reaches its persisted expiration timestamp.
 
 ## Download
 - **Direct APK Download**: [Download Nerd-latest.apk](https://github.com/realmadede/Nerd/releases/latest/download/Nerd-latest.apk) *(starts downloading immediately on phone or desktop)*
 - **All Releases & SHA-256 Checksums**: [GitHub Releases](https://github.com/realmadede/Nerd/releases)
-- Every tagged release (`v*`) automatically builds the APK and publishes `Nerd-latest.apk` and `SHA256SUMS.txt` via [.github/workflows/release.yml](.github/workflows/release.yml).
+- Every tagged release (`v*`) runs all automated unit tests, builds an R8-shrunken signed release APK, and publishes `Nerd-latest.apk` and `SHA256SUMS.txt` via [.github/workflows/release.yml](.github/workflows/release.yml).
 
 ## Design & Attribution
-- Visual direction and UI craft follow **Unslop** by Damir Sokolovsky (`@heydamir`, CC-BY-4.0): matte graphite dark / warm paper light palettes, quiet neutral chrome, single accent, dot-matrix tabular numerals, and native Jetpack Compose AGSL Liquid Glass surfaces (API 33+ with frosted fallback on API 26–32).
-- 100% local storage (Room + DataStore) with zero accounts and zero telemetry. Onboarding collects only your local display name.
+- Visual direction and UI craft follow **Unslop** by Damir Sokolovsky (`@heydamir`, CC-BY-4.0) paired with **Plus Jakarta Sans** typography, dynamic stretching Liquid Glass surfaces (`io.github.kyant0:backdrop`), Glisse-inspired modals/dialogs/inputs, and dot-matrix tabular numerals.
+- 100% local Room + DataStore storage with zero accounts and zero telemetry. Onboarding collects only your local display name.
 
 ## Key Features
 
-- **Dynamic Application Selection**: Discovers eligible launcher applications dynamically via Android `PackageManager` (`<queries>`). No apps are hardcoded or pre-selected. Essential system, Settings, dialer, emergency, and home launcher apps are automatically excluded.
-- **Independent Daily Limits**: 30–120 minutes per selected application at 1-minute precision. Limits apply independently per app; unused minutes expire at midnight and never accumulate.
-- **Immutable Commitment Lifecycle**: `DRAFT` -> `VALIDATION` -> `ACTIVE` -> `EXPIRED` -> new commitment. Minimum 14 consecutive days (30 days default, custom durations supported). All 14 prohibited mutations are rejected by `CommitmentEngine` as well as absent from the UI.
-- **Native Device Owner Enforcement**: Uses `DevicePolicyManager.setPackagesSuspended()` and `setUninstallBlocked()`, verified against Android system state before reporting protection active. Refuses activation if Device Owner or required checks fail.
-- **Tamper-Resistant Timekeeping & Daily Reset**: Uses `SystemClock.elapsedRealtime()` deltas and persisted time anchors (`TimeIntegrityEngine`) plus the frozen activation timezone (`DailyResetEvaluator`) so changing the phone clock or timezone cannot grant early unlocks or double resets.
-- **Offline & Integrity-Protected Persistence**: Room transactional database + Android Keystore `HmacSHA256` integrity signing + fail-closed recovery markers. Zero `INTERNET` permission, zero ads, zero telemetry, zero cloud services.
-- **Post-Day-14 Observational Adaptive Analysis**: Unlocks after 14 elapsed days to report usage trends, peak distraction hours, exhaustion rates, and next-commitment recommendations without ever weakening the active commitment.
+- **Dynamic Application Selection**: Discovers eligible launcher apps via Android `PackageManager` (`<queries>`). No apps are hardcoded; Settings, dialer, emergency, and launcher apps are always excluded.
+- **Independent Daily Limits (30–120 min)**: Per-app 1-minute precision limits that reset at midnight in your frozen activation timezone; unused minutes never roll over.
+- **Immutable Commitment Lifecycle**: `DRAFT → VALIDATION → ACTIVE → EXPIRED`. Minimum 14 consecutive days (30 days default, custom durations supported). All 14 prohibited mutations are rejected in `CommitmentEngine`.
+- **No-ADB Accessibility Enforcement + Optional Device Owner**: Standard installs enforce daily limits, lockdown windows, Focus app-locking, blocked websites (Chrome, Brave, Edge, Firefox, Samsung Internet, Opera), and the 10-second Mindful Pause. Optional Device Owner adds OS-level `setPackagesSuspended()` and `setUninstallBlocked()`.
+- **Tamper-Resistant Timekeeping**: Uses `SystemClock.elapsedRealtime()` deltas and persisted time anchors (`TimeIntegrityEngine`) so changing the phone clock or timezone cannot grant early unlocks or double resets.
+- **Daily Discipline Score & Post-Day-14 Insights**: Combines Shield compliance, Focus minutes, Habits, and Budget pace into a 0–100 daily score, plus observational post-Day-14 adaptive analytics.
+- **Official Cryptographically Sealed PDF Statements**: Exports Nerd-branded A4 financial statements with embedded SHA-256 + Android Keystore HMAC seals verifiable offline in **Expenses → Verify PDF**.
 
 ## Module Architecture
 
 | Module | Type | Responsibility |
 |---|---|---|
-| `:app` | Android App | Jetpack Compose UI, Hilt DI, Navigation, Manifest |
-| `:commitment` | Kotlin JVM | `CommitmentEngine`, immutability rules, `TimeIntegrityEngine`, `DailyResetEvaluator` |
+| `:app` | Android App | Jetpack Compose Liquid Glass UI, Hilt DI, Focus Service, PDF Exporter/Verifier, Encrypted Backup & Drive Sync, In-App Updater, Widget |
+| `:commitment` | Kotlin JVM | `CommitmentEngine`, immutability rules, `TimeIntegrityEngine`, `DailyResetEvaluator`, `ScheduleEvaluator` |
 | `:enforcement` | Android Lib | `CommitmentDeviceAdminReceiver`, `DeviceOwnerController`, `EnforcementCoordinator` |
-| `:usage` | Android Lib | `InstalledAppDiscovery`, `UsageSessionAccumulator`, `UsageStatsTracker`, `ForegroundMonitorService`, optional `CommitmentAccessibilityService` |
+| `:usage` | Android Lib | `InstalledAppDiscovery`, `UsageSessionAccumulator`, `UsageStatsTracker`, `ForegroundMonitorService`, `CommitmentAccessibilityService` |
 | `:scheduler` | Android Lib | `ReconciliationWorker`, `CommitmentScheduler`, `BootAndTimeReceiver`, `MidnightResetReceiver` |
-| `:persistence` | Android Lib | Room `CommitmentDatabase`, DAOs, `CommitmentRepository`, `AppPreferencesDataStore` |
-| `:analytics` | Kotlin JVM | `AdaptiveAnalysisEngine` (post-Day-14 observational insights & recommendations) |
-| `:security` | Android Lib | `KeystoreIntegrityManager` (Android Keystore HMAC), `PolicyVerifier` |
+| `:persistence` | Android Lib | Room `CommitmentDatabase` (v3 with migrations), DAOs, `CommitmentRepository`, `AppPreferencesDataStore` |
+| `:analytics` | Kotlin JVM | `AdaptiveAnalysisEngine`, `DisciplineScoreCalculator` |
+| `:security` | Android Lib | `KeystoreIntegrityManager` (Android Keystore HMAC-SHA256), `PolicyVerifier` |
 
 ## Build & Installation
 
 ### Prerequisites
 - JDK 17+ (tested on Gradle 9.8.1)
 - Android SDK Platform 36 (`compileSdk = 36`, `minSdk = 26`)
-- ADB (`platform-tools`) for Device Owner provisioning
 
 ### Build & Run Tests
 ```bash
-# Run all JVM unit & acceptance tests
-./gradlew testDebugUnitTest :commitment:test :analytics:test
+# Run all JVM & Android unit tests
+./gradlew :commitment:test :analytics:test :persistence:testDebugUnitTest :app:testDebugUnitTest
 
 # Build debug APK
 ./gradlew :app:assembleDebug
 
-# Install on connected Android device
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+# Build R8-minified release APK (~2.2 MB)
+./gradlew :app:assembleRelease
 ```
 
-### Provision Device Owner
-See [docs/PROVISIONING.md](docs/PROVISIONING.md) for complete step-by-step Device Owner setup.
-
 ## Documentation
-- [Device Owner Provisioning Guide](docs/PROVISIONING.md)
+- [Device Owner Provisioning Guide (Optional Power-User Mode)](docs/PROVISIONING.md)
 - [Security Model & Known Android Limitations](docs/SECURITY_AND_LIMITATIONS.md)
 - [Device Recovery Procedure](docs/RECOVERY.md)
 - [Permissions & Privileged Capabilities](docs/PERMISSIONS.md)
@@ -92,4 +89,3 @@ If you find **Nerd** useful for protecting your focus, time, and habits, please 
 [![Star on GitHub](https://img.shields.io/github/stars/realmadede/Nerd?style=social)](https://github.com/realmadede/Nerd)
 
 Built by **Bagomwa Raphael**.
-

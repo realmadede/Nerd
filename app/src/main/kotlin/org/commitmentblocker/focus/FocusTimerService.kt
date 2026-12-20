@@ -39,6 +39,7 @@ import org.commitmentblocker.persistence.CommitmentRepository
 import org.commitmentblocker.persistence.FocusAndTodoDao
 import org.commitmentblocker.persistence.FocusSessionEntity
 import org.commitmentblocker.ui.ActiveFocusState
+import org.commitmentblocker.widget.NerdWidgetProvider
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -99,10 +100,12 @@ class FocusTimerService : Service() {
             ACTION_START -> {
                 val mode = intent.getStringExtra(EXTRA_MODE) ?: controller.state.value.mode
                 val minutes = intent.getIntExtra(EXTRA_MINUTES, controller.state.value.plannedMinutes)
+                val shortBreak = intent.getIntExtra(EXTRA_SHORT_BREAK, controller.state.value.pomodoroShortBreakMinutes)
+                val longBreak = intent.getIntExtra(EXTRA_LONG_BREAK, controller.state.value.pomodoroLongBreakMinutes)
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: controller.state.value.linkedTaskTitle
                 val category = intent.getStringExtra(EXTRA_CATEGORY) ?: controller.state.value.linkedCategory
                 val taskId = intent.getLongExtra(EXTRA_TASK_ID, -1L).takeIf { it > 0L }
-                startSession(mode, minutes, title, category, taskId)
+                startSession(mode, minutes, shortBreak, longBreak, title, category, taskId)
             }
         }
         return START_STICKY
@@ -111,6 +114,8 @@ class FocusTimerService : Service() {
     private fun startSession(
         mode: String,
         plannedMinutes: Int,
+        shortBreakMinutes: Int,
+        longBreakMinutes: Int,
         title: String,
         category: String,
         taskId: Long?
@@ -130,9 +135,12 @@ class FocusTimerService : Service() {
                 dndActive = dndActive,
                 startedAtEpochMs = nowMs,
                 isBreakPhase = false,
-                pomodoroRound = 1
+                pomodoroRound = 1,
+                pomodoroShortBreakMinutes = shortBreakMinutes.coerceIn(1, 30),
+                pomodoroLongBreakMinutes = longBreakMinutes.coerceIn(5, 45)
             )
         }
+        NerdWidgetProvider.refreshAll(applicationContext)
 
         val initialNotif = buildNotification(controller.state.value)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -195,6 +203,7 @@ class FocusTimerService : Service() {
 
     private fun applyFocusRestrictions() {
         scope.launch {
+            preferences.setFocusSessionActive(true)
             if (preferences.grayscaleDuringFocus.first()) {
                 grayscaleApplied = policyController.setGrayscaleEnabled(true).succeeded
             }
@@ -221,6 +230,7 @@ class FocusTimerService : Service() {
             grayscaleApplied = false
         }
         scope.launch {
+            preferences.setFocusSessionActive(false)
             if (focusSuspendedPackages.isNotEmpty()) {
                 focusSuspendedPackages.forEach { pkg ->
                     policyController.unsuspendPackage(pkg)
@@ -292,6 +302,7 @@ class FocusTimerService : Service() {
         val elapsedMs = (endedMs - snapshot.startedAtEpochMs).coerceAtLeast(0L)
 
         scope.launch {
+            preferences.setFocusSessionActive(false)
             if (focusSuspendedPackages.isNotEmpty()) {
                 focusSuspendedPackages.forEach { pkg ->
                     policyController.unsuspendPackage(pkg)
@@ -333,6 +344,7 @@ class FocusTimerService : Service() {
                 elapsedStopwatchSeconds = 0
             )
         }
+        NerdWidgetProvider.refreshAll(applicationContext)
 
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -414,6 +426,8 @@ class FocusTimerService : Service() {
         const val ACTION_SKIP_BREAK = "org.commitmentblocker.focus.ACTION_SKIP_BREAK"
         const val EXTRA_MODE = "extra_mode"
         const val EXTRA_MINUTES = "extra_minutes"
+        const val EXTRA_SHORT_BREAK = "extra_short_break"
+        const val EXTRA_LONG_BREAK = "extra_long_break"
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_CATEGORY = "extra_category"
         const val EXTRA_TASK_ID = "extra_task_id"
@@ -449,12 +463,16 @@ class FocusTimerService : Service() {
             plannedMinutes: Int,
             title: String,
             category: String,
-            taskId: Long?
+            taskId: Long?,
+            shortBreakMinutes: Int = 5,
+            longBreakMinutes: Int = 15
         ) {
             val intent = Intent(context, FocusTimerService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_MODE, mode)
                 putExtra(EXTRA_MINUTES, plannedMinutes)
+                putExtra(EXTRA_SHORT_BREAK, shortBreakMinutes)
+                putExtra(EXTRA_LONG_BREAK, longBreakMinutes)
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_CATEGORY, category)
                 if (taskId != null) putExtra(EXTRA_TASK_ID, taskId)

@@ -3,15 +3,19 @@ package org.commitmentblocker.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import kotlinx.coroutines.runBlocking
 import org.commitmentblocker.MainActivity
 import org.commitmentblocker.R
 import org.commitmentblocker.focus.FocusTimerService
+import org.commitmentblocker.persistence.AppPreferencesDataStore
 
 /**
- * Compact dark glass-styled Home Screen Widget for Nerd with 1-tap 25m DND Focus launch.
+ * Live dark glass-styled Home Screen Widget for Nerd showing today's Discipline Score,
+ * live Focus status, and a 1-tap Start / Stop 25m DND Focus toggle.
  */
 class NerdWidgetProvider : AppWidgetProvider() {
 
@@ -20,8 +24,26 @@ class NerdWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        val prefs = AppPreferencesDataStore(context.applicationContext)
+        val (score, focusActive) = try {
+            runBlocking {
+                prefs.getLastDisciplineScore() to prefs.isFocusLockActiveNow()
+            }
+        } catch (_: Exception) {
+            0 to false
+        }
+
         appWidgetIds.forEach { appWidgetId ->
             val views = RemoteViews(context.packageName, R.layout.widget_nerd)
+            views.setTextViewText(R.id.widget_title, "Nerd · Score $score")
+            views.setTextViewText(
+                R.id.widget_subtitle,
+                if (focusActive) "Focus session active · DND on" else "Ready for deep focus"
+            )
+            views.setTextViewText(
+                R.id.widget_focus_button,
+                if (focusActive) "End Focus" else "Focus 25m"
+            )
 
             val openAppIntent = PendingIntent.getActivity(
                 context,
@@ -31,22 +53,54 @@ class NerdWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, openAppIntent)
 
-            val focusIntent = Intent(context, FocusTimerService::class.java).apply {
-                action = FocusTimerService.ACTION_START
-                putExtra(FocusTimerService.EXTRA_MODE, "Timer")
-                putExtra(FocusTimerService.EXTRA_MINUTES, 25)
-                putExtra(FocusTimerService.EXTRA_TITLE, "Widget Focus")
-                putExtra(FocusTimerService.EXTRA_CATEGORY, "")
+            val actionIntent = if (focusActive) {
+                Intent(context, FocusTimerService::class.java).apply {
+                    action = FocusTimerService.ACTION_STOP
+                }
+            } else {
+                Intent(context, FocusTimerService::class.java).apply {
+                    action = FocusTimerService.ACTION_START
+                    putExtra(FocusTimerService.EXTRA_MODE, "Timer")
+                    putExtra(FocusTimerService.EXTRA_MINUTES, 25)
+                    putExtra(FocusTimerService.EXTRA_TITLE, "Widget Focus")
+                    putExtra(FocusTimerService.EXTRA_CATEGORY, "")
+                }
             }
-            val focusPending = PendingIntent.getForegroundService(
-                context,
-                1,
-                focusIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+            val focusPending = if (focusActive) {
+                PendingIntent.getService(
+                    context,
+                    1,
+                    actionIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else {
+                PendingIntent.getForegroundService(
+                    context,
+                    1,
+                    actionIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            }
             views.setOnClickPendingIntent(R.id.widget_focus_button, focusPending)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+    }
+
+    companion object {
+        fun refreshAll(context: Context) {
+            try {
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, NerdWidgetProvider::class.java))
+                if (ids.isNotEmpty()) {
+                    val intent = Intent(context, NerdWidgetProvider::class.java).apply {
+                        action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                    }
+                    context.sendBroadcast(intent)
+                }
+            } catch (_: Exception) {
+            }
         }
     }
 }

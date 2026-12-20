@@ -75,6 +75,7 @@ fun FocusAndTodoScreen(
     onSelectMode: (String) -> Unit,
     onEditTitle: (String) -> Unit,
     onSelectDuration: (Int) -> Unit,
+    onSelectPomodoroBreaks: (shortBreak: Int, longBreak: Int) -> Unit,
     onLinkTask: (TodoTaskEntity?) -> Unit,
     onStartFocus: () -> Unit,
     onStopFocus: (String) -> Unit,
@@ -325,6 +326,29 @@ fun FocusAndTodoScreen(
                                 onClick = { onSelectDuration(preset) },
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+                    }
+                    if (focusState.mode == "Pomodoro") {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Break lengths (short / long)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NerdPalette.TextSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(5 to 15, 5 to 10, 10 to 20).forEach { (shortB, longB) ->
+                                val selected = focusState.pomodoroShortBreakMinutes == shortB &&
+                                    focusState.pomodoroLongBreakMinutes == longB
+                                GlassStretchChip(
+                                    text = "${shortB}m / ${longB}m",
+                                    selected = selected,
+                                    onClick = { onSelectPomodoroBreaks(shortB, longB) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }

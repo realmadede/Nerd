@@ -129,6 +129,8 @@ data class CommitmentUiState(
     val draft: DraftCommitment = DraftCommitment(),
     val draftBlockedDomains: List<String> = emptyList(),
     val draftSchedules: List<ShieldTimeWindow> = emptyList(),
+    val activeBlockedDomains: List<String> = emptyList(),
+    val activeSchedules: List<ShieldTimeWindow> = emptyList(),
     val validationReport: ValidationReport? = null,
     val trustedNowEpochMs: Long = System.currentTimeMillis(),
     val errorMessage: String? = null,
@@ -277,6 +279,10 @@ class MainViewModel @Inject constructor(
             totalHabits = s.habits.size
         )
         _uiState.update { it.copy(disciplineScore = breakdown) }
+        viewModelScope.launch(Dispatchers.IO) {
+            preferences.setLastDisciplineScore(breakdown.totalScore)
+            org.commitmentblocker.widget.NerdWidgetProvider.refreshAll(appContext)
+        }
     }
 
     private fun reconcileDueRecurringExpenses() {
@@ -317,7 +323,16 @@ class MainViewModel @Inject constructor(
                         isConfiguringNewCommitment = if (commitment?.status == CommitmentStatus.ACTIVE) false else it.isConfiguringNewCommitment
                     )
                 }
-                if (commitment != null) observeCommitmentDetails(commitment, trustedNow)
+                if (commitment != null) {
+                    observeCommitmentDetails(commitment, trustedNow)
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val domains = focusAndTodoDao.getBlockedDomains(commitment.id).map { it.domain }
+                        val schedules = focusAndTodoDao.getShieldSchedules(commitment.id).map {
+                            ShieldTimeWindow(it.label, it.startHour, it.startMinute, it.endHour, it.endMinute)
+                        }
+                        _uiState.update { it.copy(activeBlockedDomains = domains, activeSchedules = schedules) }
+                    }
+                }
             }
         }
         viewModelScope.launch {
@@ -430,6 +445,16 @@ class MainViewModel @Inject constructor(
         focusTimerController.updateState { it.copy(plannedMinutes = clamped, remainingSeconds = clamped * 60) }
     }
 
+    fun setPomodoroBreakLengths(shortBreakMinutes: Int, longBreakMinutes: Int) {
+        if (focusTimerController.state.value.isRunning) return
+        focusTimerController.updateState {
+            it.copy(
+                pomodoroShortBreakMinutes = shortBreakMinutes.coerceIn(1, 30),
+                pomodoroLongBreakMinutes = longBreakMinutes.coerceIn(5, 45)
+            )
+        }
+    }
+
     fun linkFocusTask(task: TodoTaskEntity?) {
         if (focusTimerController.state.value.isRunning) return
         focusTimerController.updateState {
@@ -452,7 +477,9 @@ class MainViewModel @Inject constructor(
             plannedMinutes = current.plannedMinutes,
             title = current.linkedTaskTitle,
             category = current.linkedCategory,
-            taskId = current.linkedTaskId
+            taskId = current.linkedTaskId,
+            shortBreakMinutes = current.pomodoroShortBreakMinutes,
+            longBreakMinutes = current.pomodoroLongBreakMinutes
         )
     }
 

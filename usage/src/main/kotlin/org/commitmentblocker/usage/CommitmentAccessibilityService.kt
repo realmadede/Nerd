@@ -107,19 +107,21 @@ class CommitmentAccessibilityService : AccessibilityService() {
             val inLockdown = ScheduleEvaluator.isAnyWindowActive(schedules, trustedNow, commitment.timezoneId)
 
             val appName = resolveAppName(pkg)
+            val focusLocked = preferences.isFocusLockActiveNow()
 
-            // 2. Enforce Daily Limit or Lockdown Window (works on every normal Android phone without ADB)
-            if (inLockdown || todayUsage?.isLimitReached == true) {
+            // 2. Enforce Daily Limit, Lockdown Window, or Focus Mode Lock (works on normal Android phones without ADB)
+            if (inLockdown || focusLocked || todayUsage?.isLimitReached == true) {
                 usageStatsTracker.recordSuspendedLaunchAttempt(pkg)
+                val (blockTitle, blockSubtitle) = when {
+                    focusLocked -> "Focus mode active" to "$appName is locked while your Focus session is running."
+                    inLockdown -> "Lockdown active" to "$appName is locked during your scheduled lockdown window."
+                    else -> "Daily limit reached" to "You reached your ${todayUsage?.limitMinutes ?: 30}m daily limit for $appName."
+                }
                 enforceBlock(
                     key = "app:$pkg",
-                    title = if (inLockdown) "Lockdown active" else "Daily limit reached",
+                    title = blockTitle,
                     target = appName,
-                    subtitle = if (inLockdown) {
-                        "$appName is locked during your scheduled lockdown window."
-                    } else {
-                        "You reached your ${todayUsage?.limitMinutes ?: 30}m daily limit for $appName."
-                    }
+                    subtitle = blockSubtitle
                 )
                 return@launch
             }

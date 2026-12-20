@@ -226,6 +226,8 @@ private fun NerdAppRoot(
                             userDisplayName = state.userDisplayName,
                             commitment = active,
                             todayUsage = state.todayUsage,
+                            blockedDomains = state.activeBlockedDomains,
+                            schedules = state.activeSchedules,
                             protectionStatus = state.protectionStatus,
                             trustedNowEpochMs = state.trustedNowEpochMs,
                             resolveLabel = viewModel::resolveLabel
@@ -292,6 +294,7 @@ private fun NerdAppRoot(
                 onSelectMode = viewModel::setFocusMode,
                 onEditTitle = viewModel::setFocusSessionTitle,
                 onSelectDuration = viewModel::setFocusDurationMinutes,
+                onSelectPomodoroBreaks = viewModel::setPomodoroBreakLengths,
                 onLinkTask = viewModel::linkFocusTask,
                 onStartFocus = viewModel::startFocusSession,
                 onStopFocus = viewModel::stopFocusSession,

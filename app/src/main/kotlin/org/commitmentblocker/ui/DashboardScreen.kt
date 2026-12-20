@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.DailyAppUsage
+import org.commitmentblocker.commitment.ShieldTimeWindow
 import org.commitmentblocker.security.DeviceProtectionStatus
 import org.commitmentblocker.ui.components.DotMatrixText
 import org.commitmentblocker.ui.components.LiquidGlassSurface
@@ -48,6 +49,8 @@ fun ActiveCommitmentDashboard(
     userDisplayName: String,
     commitment: Commitment,
     todayUsage: List<DailyAppUsage>,
+    blockedDomains: List<String>,
+    schedules: List<ShieldTimeWindow>,
     protectionStatus: DeviceProtectionStatus?,
     trustedNowEpochMs: Long,
     resolveLabel: (String) -> String
@@ -142,11 +145,35 @@ fun ActiveCommitmentDashboard(
         }
 
         item {
-            val verified = protectionStatus?.isFullEnforcementConfirmed == true
+            val isDeviceOwner = protectionStatus?.isFullEnforcementConfirmed == true
+            val isAccessibilityActive = protectionStatus?.isUsageStatsGranted == true && protectionStatus.isAccessibilityEnabled
+            val isUsageOnly = protectionStatus?.isUsageStatsGranted == true
+            val cardTint = when {
+                isDeviceOwner || isAccessibilityActive -> Color(0xFF1F3824)
+                isUsageOnly -> Color(0xFF3A2D18)
+                else -> Color(0xFF4D1F1F)
+            }
+            val iconTint = when {
+                isDeviceOwner || isAccessibilityActive -> NerdPalette.LimeAccent
+                isUsageOnly -> Color(0xFFFBBF24)
+                else -> NerdPalette.Danger
+            }
+            val statusTitle = when {
+                isDeviceOwner -> "OS-level Shield active"
+                isAccessibilityActive -> "Active Shield protection"
+                isUsageOnly -> "Usage tracking active"
+                else -> "Usage Access needed"
+            }
+            val statusSubtitle = when {
+                isDeviceOwner -> "Suspension, uninstall lock, and usage tracking confirmed"
+                isAccessibilityActive -> "Daily limits, lockdown windows, and website blocking active"
+                isUsageOnly -> "Enable Accessibility in System for instant app & website blocking"
+                else -> "Enable Usage Access in System to track daily limits"
+            }
             LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 18.dp,
-                tintColor = if (verified) Color(0xFF1F3824) else Color(0xFF4D1F1F),
+                tintColor = cardTint,
                 tintStrength = 0.42f
             ) {
                 Row(
@@ -154,26 +181,15 @@ fun ActiveCommitmentDashboard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = if (verified) Icons.Default.Shield else Icons.Default.Warning,
+                        imageVector = if (isDeviceOwner || isAccessibilityActive) Icons.Default.Shield else Icons.Default.Warning,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = if (verified) NerdPalette.LimeAccent else NerdPalette.Danger
+                        tint = iconTint
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text(
-                            text = if (verified) "Device Owner verified" else "Policy verification needed",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            text = if (verified) {
-                                "Suspension, uninstall lock, and usage tracking confirmed by Android."
-                            } else {
-                                "Open the System tab to inspect policy status."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NerdPalette.TextSecondary
-                        )
+                        Text(text = statusTitle, style = MaterialTheme.typography.titleSmall)
+                        Text(text = statusSubtitle, style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
                     }
                 }
             }
@@ -246,6 +262,36 @@ fun ActiveCommitmentDashboard(
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isBlocked) NerdPalette.Danger else NerdPalette.TextSecondary
                         )
+                    }
+                }
+            }
+        }
+
+        if (blockedDomains.isNotEmpty()) {
+            item {
+                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Blocked websites", style = MaterialTheme.typography.titleSmall)
+                        blockedDomains.forEach { domain ->
+                            Text(domain, style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (schedules.isNotEmpty()) {
+            item {
+                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Lockdown windows", style = MaterialTheme.typography.titleSmall)
+                        schedules.forEach { win ->
+                            Text(
+                                "${win.label} · ${win.formattedRange()}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NerdPalette.TextSecondary
+                            )
+                        }
                     }
                 }
             }

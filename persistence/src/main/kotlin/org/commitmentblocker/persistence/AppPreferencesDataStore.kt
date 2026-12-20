@@ -138,6 +138,24 @@ class AppPreferencesDataStore @Inject constructor(
     suspend fun isMindfulFrictionEnabledNow(): Boolean =
         dataStore.data.first()[KEY_MINDFUL_FRICTION] ?: false
 
+    suspend fun setFocusSessionActive(active: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_FOCUS_SESSION_ACTIVE] = active }
+    }
+
+    suspend fun isFocusLockActiveNow(): Boolean {
+        val prefs = dataStore.data.first()
+        val running = prefs[KEY_FOCUS_SESSION_ACTIVE] ?: false
+        val lockTracked = prefs[KEY_FOCUS_SUSPEND_APPS] ?: true
+        return running && lockTracked
+    }
+
+    suspend fun setLastDisciplineScore(score: Int) {
+        dataStore.edit { prefs -> prefs[KEY_LAST_DISCIPLINE_SCORE] = score }
+    }
+
+    suspend fun getLastDisciplineScore(): Int =
+        dataStore.data.first()[KEY_LAST_DISCIPLINE_SCORE] ?: 0
+
     suspend fun setActiveCommitmentFailClosedMarker(active: Boolean, packages: Set<String>) {
         dataStore.edit { prefs ->
             prefs[KEY_ACTIVE_COMMITMENT_MARKER] = active
@@ -194,5 +212,7 @@ class AppPreferencesDataStore @Inject constructor(
         private val KEY_STAR_PROMPT_STARRED = booleanPreferencesKey("star_prompt_starred")
         private val KEY_STAR_PROMPT_DISMISSED_AT_MS = longPreferencesKey("star_prompt_dismissed_at_ms")
         private val KEY_CLOUD_SYNC_URI = stringPreferencesKey("cloud_sync_uri")
+        private val KEY_FOCUS_SESSION_ACTIVE = booleanPreferencesKey("focus_session_active")
+        private val KEY_LAST_DISCIPLINE_SCORE = androidx.datastore.preferences.core.intPreferencesKey("last_discipline_score")
     }
 }

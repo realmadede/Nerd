@@ -56,6 +56,7 @@ import org.commitmentblocker.persistence.TodoTaskEntity
 import org.commitmentblocker.scheduler.CommitmentScheduler
 import org.commitmentblocker.security.DeviceProtectionStatus
 import org.commitmentblocker.security.PolicyVerifier
+import org.commitmentblocker.update.InAppDownloadResult
 import org.commitmentblocker.update.UpdateCheckResult
 import org.commitmentblocker.update.UpdateHandler
 import org.commitmentblocker.usage.ForegroundMonitorService
@@ -134,9 +135,11 @@ data class CommitmentUiState(
     val mindfulFrictionEnabled: Boolean = false,
     val biometricLockEnabled: Boolean = false,
     val lastBackupResult: BackupResult? = null,
-    // Opt-in Update Handler
+    // Opt-in Update Handler (in-app download + SHA-256 verify + FileProvider install)
     val isCheckingUpdates: Boolean = false,
-    val updateCheckResult: UpdateCheckResult? = null
+    val updateCheckResult: UpdateCheckResult? = null,
+    val updateDownloadProgress: Float? = null,
+    val updateDownloadStatus: String? = null
 ) {
     val activeCommitment: Commitment?
         get() = latestCommitment?.takeIf { it.status == CommitmentStatus.ACTIVE }
@@ -568,9 +571,39 @@ class MainViewModel @Inject constructor(
 
     fun checkForUpdates() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isCheckingUpdates = true) }
+            _uiState.update { it.copy(isCheckingUpdates = true, updateDownloadStatus = null) }
             val result = updateHandler.checkForUpdates(BuildConfig.VERSION_NAME)
             _uiState.update { it.copy(isCheckingUpdates = false, updateCheckResult = result) }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val available = _uiState.value.updateCheckResult as? UpdateCheckResult.UpdateAvailable ?: return
+        if (_uiState.value.updateDownloadProgress != null) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(updateDownloadProgress = 0f, updateDownloadStatus = "Downloading ${available.latestVersion}…") }
+            when (val res = updateHandler.downloadAndVerifyApk(appContext, available) { progress ->
+                _uiState.update { it.copy(updateDownloadProgress = progress) }
+            }) {
+                is InAppDownloadResult.ReadyToInstall -> {
+                    val launched = updateHandler.launchInAppInstaller(appContext, res.apkFile)
+                    _uiState.update {
+                        it.copy(
+                            updateDownloadProgress = null,
+                            updateDownloadStatus = if (launched) {
+                                if (res.sha256Verified) "SHA-256 verified. Opening Android installer…" else "Opening Android installer…"
+                            } else {
+                                "Grant 'Install unknown apps' for Nerd, then tap Install update again."
+                            }
+                        )
+                    }
+                }
+                is InAppDownloadResult.Failed -> {
+                    _uiState.update {
+                        it.copy(updateDownloadProgress = null, updateDownloadStatus = res.reason)
+                    }
+                }
+            }
         }
     }
 

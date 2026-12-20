@@ -302,6 +302,8 @@ private fun NerdAppRoot(
                 lastBackupResult = state.lastBackupResult,
                 isCheckingUpdates = state.isCheckingUpdates,
                 updateCheckResult = state.updateCheckResult,
+                updateDownloadProgress = state.updateDownloadProgress,
+                updateDownloadStatus = state.updateDownloadStatus,
                 onToggleGrayscale = viewModel::toggleGrayscaleDuringFocus,
                 onToggleFocusSuspendApps = viewModel::toggleFocusSuspendTrackedApps,
                 onToggleMindfulFriction = viewModel::toggleMindfulFriction,
@@ -309,7 +311,8 @@ private fun NerdAppRoot(
                 onExportBackup = viewModel::exportEncryptedBackup,
                 onImportBackup = viewModel::importEncryptedBackup,
                 onOpenDndSettings = { context.startActivity(viewModel.openDndSettingsIntent()) },
-                onCheckForUpdates = viewModel::checkForUpdates
+                onCheckForUpdates = viewModel::checkForUpdates,
+                onInstallUpdateInApp = viewModel::downloadAndInstallUpdate
             )
             }
             }

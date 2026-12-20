@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -362,6 +363,8 @@ fun ProtectionStatusScreen(
     lastBackupResult: BackupResult?,
     isCheckingUpdates: Boolean,
     updateCheckResult: UpdateCheckResult?,
+    updateDownloadProgress: Float?,
+    updateDownloadStatus: String?,
     onToggleGrayscale: (Boolean) -> Unit,
     onToggleFocusSuspendApps: (Boolean) -> Unit,
     onToggleMindfulFriction: (Boolean) -> Unit,
@@ -369,7 +372,8 @@ fun ProtectionStatusScreen(
     onExportBackup: (String) -> Unit,
     onImportBackup: (String, String) -> Unit,
     onOpenDndSettings: () -> Unit,
-    onCheckForUpdates: () -> Unit
+    onCheckForUpdates: () -> Unit,
+    onInstallUpdateInApp: () -> Unit
 ) {
     val context = LocalContext.current
     var showBackupExportDialog by remember { mutableStateOf(false) }
@@ -531,17 +535,36 @@ fun ProtectionStatusScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = NerdPalette.LimeAccent
                             )
-                            if (updateCheckResult.releaseUrl.isNotBlank()) {
+                            if (updateDownloadProgress != null) {
+                                Spacer(Modifier.height(10.dp))
+                                LinearProgressIndicator(
+                                    progress = { updateDownloadProgress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp),
+                                    color = NerdPalette.LimeAccent,
+                                    trackColor = Color(0x22FFFFFF)
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "Downloading… ${(updateDownloadProgress * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.TextSecondary
+                                )
+                            } else if (updateCheckResult.releaseUrl.isNotBlank()) {
                                 Spacer(Modifier.height(10.dp))
                                 GlassPillButton(
-                                    text = "Download APK",
+                                    text = "Install update in-app",
                                     accent = true,
-                                    onClick = {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(updateCheckResult.releaseUrl))
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    }
+                                    onClick = onInstallUpdateInApp
+                                )
+                            }
+                            if (!updateDownloadStatus.isNullOrBlank()) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = updateDownloadStatus,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NerdPalette.TextSecondary
                                 )
                             }
                         }

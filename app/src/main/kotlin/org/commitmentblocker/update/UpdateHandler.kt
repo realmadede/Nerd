@@ -1,10 +1,19 @@
 package org.commitmentblocker.update
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,15 +49,22 @@ sealed class UpdateCheckResult {
         val currentVersion: String,
         val latestVersion: String,
         val releaseNotes: String,
-        val releaseUrl: String
+        val releaseUrl: String,
+        val apkAssetName: String = "Nerd-latest.apk",
+        val checksumUrl: String = ""
     ) : UpdateCheckResult()
 
     data class Failed(val reason: String) : UpdateCheckResult()
 }
 
+sealed class InAppDownloadResult {
+    data class ReadyToInstall(val apkFile: File, val sha256Verified: Boolean) : InAppDownloadResult()
+    data class Failed(val reason: String) : InAppDownloadResult()
+}
+
 /**
- * Opt-in, strictly user-initiated GitHub Releases update checker.
- * Sends zero telemetry, zero device identifiers, and performs zero background network calls.
+ * Opt-in, strictly user-initiated GitHub Releases updater with in-app APK download,
+ * SHA-256 verification, and native Android FileProvider installation (no browser required).
  */
 @Singleton
 class UpdateHandler @Inject constructor() {
@@ -76,12 +92,8 @@ class UpdateHandler @Inject constructor() {
             }
 
             val code = connection.responseCode
-            if (code == 404) {
-                return@withContext UpdateCheckResult.UpToDate(currentVersionName)
-            }
-            if (code !in 200..299) {
-                return@withContext UpdateCheckResult.Failed("GitHub returned HTTP $code.")
-            }
+            if (code == 404) return@withContext UpdateCheckResult.UpToDate(currentVersionName)
+            if (code !in 200..299) return@withContext UpdateCheckResult.Failed("GitHub returned HTTP $code.")
 
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             evaluateReleaseJson(current, currentVersionName, body)
@@ -90,6 +102,127 @@ class UpdateHandler @Inject constructor() {
         } finally {
             connection?.disconnect()
         }
+    }
+
+    /**
+     * Downloads the release APK directly inside Nerd (zero browser) with live progress,
+     * verifies SHA-256 against SHA256SUMS.txt if present, and returns the local APK file.
+     */
+    suspend fun downloadAndVerifyApk(
+        context: Context,
+        update: UpdateCheckResult.UpdateAvailable,
+        onProgress: (Float) -> Unit
+    ): InAppDownloadResult = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val targetFile = File(updatesDir, "Nerd-update.apk")
+            if (targetFile.exists()) targetFile.delete()
+
+            conn = openFollowingRedirects(update.releaseUrl)
+            val totalBytes = conn.contentLengthLong
+            val digest = MessageDigest.getInstance("SHA-256")
+
+            conn.inputStream.use { input ->
+                FileOutputStream(targetFile).use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    var downloaded = 0L
+                    var read: Int
+                    while (input.read(buffer).also { read = it } != -1) {
+                        output.write(buffer, 0, read)
+                        digest.update(buffer, 0, read)
+                        downloaded += read
+                        if (totalBytes > 0L) {
+                            onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+                        }
+                    }
+                }
+            }
+            onProgress(1f)
+
+            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+            var verified = false
+            if (update.checksumUrl.isNotBlank()) {
+                val checksumText = fetchText(update.checksumUrl)
+                val expectedLine = checksumText?.lines()?.firstOrNull { line ->
+                    line.contains(update.apkAssetName, ignoreCase = true)
+                }
+                val expectedSha = expectedLine?.trim()?.substringBefore(" ")?.lowercase()
+                if (!expectedSha.isNullOrBlank()) {
+                    if (expectedSha != actualSha.lowercase()) {
+                        targetFile.delete()
+                        return@withContext InAppDownloadResult.Failed("SHA-256 verification failed. Update aborted.")
+                    }
+                    verified = true
+                }
+            }
+
+            InAppDownloadResult.ReadyToInstall(targetFile, verified)
+        } catch (e: Exception) {
+            InAppDownloadResult.Failed("Download failed: ${e.message ?: "unknown error"}")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun launchInAppInstaller(context: Context, apkFile: File): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            val permIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(permIntent)
+            return false
+        }
+
+        val apkUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile
+        )
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(apkUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(installIntent)
+        return true
+    }
+
+    private fun openFollowingRedirects(startUrl: String): HttpURLConnection {
+        var currentUrl = startUrl
+        repeat(5) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 12_000
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", "Nerd-Android-Updater")
+            }
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (location.isNullOrBlank()) throw IllegalStateException("Redirect missing Location header")
+                currentUrl = location
+            } else if (code in 200..299) {
+                return conn
+            } else {
+                conn.disconnect()
+                throw IllegalStateException("HTTP $code downloading update")
+            }
+        }
+        throw IllegalStateException("Too many redirects")
+    }
+
+    private fun fetchText(url: String): String? = try {
+        val conn = openFollowingRedirects(url)
+        try {
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    } catch (_: Exception) {
+        null
     }
 
     internal fun evaluateReleaseJson(
@@ -105,14 +238,23 @@ class UpdateHandler @Inject constructor() {
             val htmlUrl = obj.optString("html_url", "")
             val assets = obj.optJSONArray("assets")
             var directApkUrl = ""
+            var apkName = "Nerd-latest.apk"
+            var checksumUrl = ""
             if (assets != null) {
                 for (i in 0 until assets.length()) {
                     val asset = assets.optJSONObject(i) ?: continue
                     val name = asset.optString("name", "")
                     val url = asset.optString("browser_download_url", "")
+                    if (name.equals("SHA256SUMS.txt", ignoreCase = true) && url.isNotBlank()) {
+                        checksumUrl = url
+                    }
                     if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
                         directApkUrl = url
-                        if (name.equals("Nerd-latest.apk", ignoreCase = true)) break
+                        apkName = name
+                        if (name.equals("Nerd-latest.apk", ignoreCase = true)) {
+                            // Keep scanning in case SHA256SUMS.txt is later in the array
+                            continue
+                        }
                     }
                 }
             }
@@ -124,7 +266,9 @@ class UpdateHandler @Inject constructor() {
                     currentVersion = currentVersionName,
                     latestVersion = tagName,
                     releaseNotes = notes,
-                    releaseUrl = downloadUrl
+                    releaseUrl = downloadUrl,
+                    apkAssetName = apkName,
+                    checksumUrl = checksumUrl
                 )
             } else {
                 UpdateCheckResult.UpToDate(currentVersionName)

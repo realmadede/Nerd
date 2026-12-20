@@ -19,8 +19,9 @@
     <!-- Automatic Do Not Disturb (DND) while Focus Mode is active -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
-    <!-- Opt-in, strictly user-triggered GitHub Releases update check (zero telemetry, zero background calls) -->
+    <!-- Opt-in, strictly user-triggered GitHub Releases update check & in-app APK install -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!--
         Package visibility: request ONLY launcher-visible applications and default
@@ -160,6 +161,17 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/nerd_widget_info" />
         </receiver>
+
+        <!-- FileProvider for in-app APK self-updater -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Disable default WorkManager initializer so HiltWorkerFactory is used -->
         <provider

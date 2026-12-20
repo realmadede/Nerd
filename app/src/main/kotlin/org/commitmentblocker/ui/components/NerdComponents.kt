@@ -1,31 +1,55 @@
 package org.commitmentblocker.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,9 +62,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -49,17 +81,21 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import kotlinx.coroutines.launch
 import org.commitmentblocker.ui.theme.NerdPalette
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 val LocalNerdBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+val LocalScrollingContentBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 /**
- * Full-screen atmospheric obsidian backdrop captured into a live [LayerBackdrop]
- * so every [LiquidGlassSurface] card, pill, and control refracts real light and depth.
+ * Full-screen atmospheric obsidian backdrop captured into a live [LayerBackdrop],
+ * and provides [LocalContentColor] = [NerdPalette.TextPrimary] so text & icons are
+ * always crisp white on every glass surface.
  */
 @Composable
 fun NerdGlassBackdrop(
@@ -69,7 +105,6 @@ fun NerdGlassBackdrop(
     val backgroundBackdrop = rememberLayerBackdrop()
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Live background canvas captured for optical Liquid Glass refraction
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -78,16 +113,16 @@ fun NerdGlassBackdrop(
                 .drawBehind {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0x663B48A8), Color(0x22202658), Color.Transparent),
+                            colors = listOf(Color(0x703D4CB8), Color(0x28202658), Color.Transparent),
                             center = Offset(size.width * 0.16f, size.height * 0.16f),
-                            radius = size.width * 0.88f
+                            radius = size.width * 0.90f
                         ),
-                        radius = size.width * 0.88f,
+                        radius = size.width * 0.90f,
                         center = Offset(size.width * 0.16f, size.height * 0.16f)
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0x5E7A3067), Color(0x1E3D1533), Color.Transparent),
+                            colors = listOf(Color(0x68853370), Color(0x223D1533), Color.Transparent),
                             center = Offset(size.width * 0.86f, size.height * 0.44f),
                             radius = size.width * 0.82f
                         ),
@@ -96,29 +131,20 @@ fun NerdGlassBackdrop(
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0x528A4220), Color(0x1C4A2210), Color.Transparent),
+                            colors = listOf(Color(0x5E964822), Color(0x204A2210), Color.Transparent),
                             center = Offset(size.width * 0.28f, size.height * 0.84f),
                             radius = size.width * 0.80f
                         ),
                         radius = size.width * 0.80f,
                         center = Offset(size.width * 0.28f, size.height * 0.84f)
                     )
-                    // Subtle precision grid hairlines so lens refraction along glass edges is unmistakably visible
-                    val step = 36.dp.toPx()
-                    var y = step
-                    while (y < size.height) {
-                        drawLine(
-                            color = Color(0x0BFFFFFF),
-                            start = Offset(0f, y),
-                            end = Offset(size.width, y),
-                            strokeWidth = 1f
-                        )
-                        y += step
-                    }
                 }
         )
 
-        CompositionLocalProvider(LocalNerdBackdrop provides backgroundBackdrop) {
+        CompositionLocalProvider(
+            LocalNerdBackdrop provides backgroundBackdrop,
+            LocalContentColor provides NerdPalette.TextPrimary
+        ) {
             content()
         }
     }
@@ -126,7 +152,7 @@ fun NerdGlassBackdrop(
 
 /**
  * Real optical Liquid Glass surface powered by AndroidLiquidGlass (`io.github.kyant0:backdrop`).
- * Uses live backdrop sampling + vibrancy + Gaussian blur + SDF lens refraction + chromatic aberration.
+ * Samples the live backdrop with vibrancy, blur, SDF lens refraction, and chromatic aberration.
  */
 @Composable
 fun LiquidGlassSurface(
@@ -157,7 +183,7 @@ fun LiquidGlassSurface(
                 )
             },
             onDrawSurface = {
-                drawRect(tintColor.copy(alpha = tintStrength.coerceIn(0.06f, 0.45f)))
+                drawRect(tintColor.copy(alpha = tintStrength.coerceIn(0.05f, 0.45f)))
             }
         )
     } else {
@@ -173,7 +199,7 @@ fun LiquidGlassSurface(
 }
 
 /**
- * Compact, sleek pill primary button.
+ * Tactile spring-animated primary pill button (squashes slightly on press with haptic feedback).
  */
 @Composable
 fun GlassPillButton(
@@ -185,64 +211,412 @@ fun GlassPillButton(
     trailing: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null
 ) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(44.dp),
-        shape = CircleShape,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 0.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (accent) NerdPalette.LimeAccent else NerdPalette.TextPrimary,
-            contentColor = NerdPalette.ObsidianBg,
-            disabledContainerColor = Color(0x28FFFFFF),
-            disabledContentColor = NerdPalette.TextMuted
-        )
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+        label = "pillScale"
+    )
+
+    val bgColor = when {
+        !enabled -> Color(0x28FFFFFF)
+        accent -> NerdPalette.LimeAccent
+        else -> NerdPalette.TextPrimary
+    }
+    val fgColor = if (enabled) NerdPalette.ObsidianBg else NerdPalette.TextMuted
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .height(42.dp)
+            .clip(CircleShape)
+            .background(bgColor)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center
     ) {
-        if (leading != null) {
-            leading()
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(text = text, style = MaterialTheme.typography.labelLarge)
-        if (trailing != null) {
-            Spacer(Modifier.width(6.dp))
-            trailing()
+        CompositionLocalProvider(LocalContentColor provides fgColor) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (leading != null) {
+                    leading()
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(text = text, style = MaterialTheme.typography.labelLarge, color = fgColor, maxLines = 1)
+                if (trailing != null) {
+                    Spacer(Modifier.width(6.dp))
+                    trailing()
+                }
+            }
         }
     }
 }
 
 /**
- * Compact, real Liquid Glass outlined pill button using optical backdrop refraction.
+ * Tactile, compact Liquid Glass pill button.
+ * Wraps its content width cleanly (NEVER steals width inside a Row) and responds to press
+ * with spring squash-and-stretch + bright glass specular highlight + haptic feedback.
  */
 @Composable
 fun GlassOutlinedPillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null
 ) {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scaleX by animateFloatAsState(
+        targetValue = if (pressed && enabled) 1.05f else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = 480f),
+        label = "glassBtnScaleX"
+    )
+    val scaleY by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = 480f),
+        label = "glassBtnScaleY"
+    )
+
     LiquidGlassSurface(
         modifier = modifier
-            .height(40.dp)
+            .wrapContentWidth()
+            .graphicsLayer {
+                this.scaleX = scaleX
+                this.scaleY = scaleY
+            }
+            .height(38.dp)
             .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
-        cornerRadius = 20.dp,
-        tintColor = Color(0xFFFFFFFF),
-        tintStrength = if (enabled) 0.10f else 0.04f,
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        cornerRadius = 19.dp,
+        tintColor = if (pressed) Color(0xFFFFFFFF) else Color(0xFFDDE2FF),
+        tintStrength = if (pressed) 0.24f else 0.11f,
         blurRadius = 8.dp,
-        refractionHeight = 10.dp,
-        refractionAmount = 18.dp
+        refractionHeight = if (pressed) 14.dp else 10.dp,
+        refractionAmount = if (pressed) 26.dp else 18.dp
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
                 .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (enabled) NerdPalette.TextPrimary else NerdPalette.TextMuted
+                color = if (enabled) NerdPalette.TextPrimary else NerdPalette.TextMuted,
+                maxLines = 1
             )
+            if (trailing != null) {
+                Spacer(Modifier.width(4.dp))
+                trailing()
+            }
+        }
+    }
+}
+
+/**
+ * Dynamic iOS 26-style Liquid Glass Bottom Tab Dock:
+ * - Floating refractive glass bar capturing live scrolling content underneath
+ * - Interactive sliding Liquid Glass lens indicator that smoothly springs AND physically
+ *   stretches horizontally (liquid jelly squash-and-stretch) when switching tabs or dragging!
+ * - Supports both tapping any tab AND dragging your finger across the dock.
+ */
+data class GlassTabItem(
+    val label: String,
+    val icon: ImageVector
+)
+
+@Composable
+fun LiquidGlassBottomDock(
+    tabs: List<GlassTabItem>,
+    selectedIndex: Int,
+    onSelectTab: (Int) -> Unit,
+    scrollingContentBackdrop: Backdrop,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val animatedIndex = remember { Animatable(selectedIndex.toFloat()) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragVelocityStretch by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(selectedIndex) {
+        if (!isDragging) {
+            animatedIndex.animateTo(
+                targetValue = selectedIndex.toFloat(),
+                animationSpec = spring(
+                    dampingRatio = 0.62f,
+                    stiffness = 340f
+                )
+            )
+        }
+    }
+
+    // Compute dynamic liquid stretch from motion distance + drag state
+    val distanceToTarget = abs(animatedIndex.value - selectedIndex.toFloat())
+    val stretchFactor = (distanceToTarget * 0.34f + if (isDragging) 0.14f else 0f + dragVelocityStretch)
+        .coerceIn(0f, 0.32f)
+    val lensScaleX = 1f + stretchFactor
+    val lensScaleY = (1f - stretchFactor * 0.24f).coerceAtLeast(0.88f)
+
+    LiquidGlassSurface(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(66.dp),
+        cornerRadius = 33.dp,
+        tintColor = Color(0xFF14161F),
+        tintStrength = 0.22f,
+        blurRadius = 10.dp,
+        refractionHeight = 20.dp,
+        refractionAmount = 36.dp,
+        backdropOverride = scrollingContentBackdrop
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 5.dp)
+                .pointerInput(tabs.size) {
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            isDragging = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            dragVelocityStretch = 0f
+                            val snapped = animatedIndex.value.roundToInt().coerceIn(0, tabs.lastIndex)
+                            onSelectTab(snapped)
+                            scope.launch {
+                                animatedIndex.animateTo(
+                                    snapped.toFloat(),
+                                    spring(dampingRatio = 0.58f, stiffness = 380f)
+                                )
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            dragVelocityStretch = 0f
+                            scope.launch {
+                                animatedIndex.animateTo(selectedIndex.toFloat())
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val tabWidthPx = size.width.toFloat() / tabs.size
+                            if (tabWidthPx > 0f) {
+                                dragVelocityStretch = (abs(dragAmount) / 35f).coerceIn(0f, 0.22f)
+                                val nextVal = (animatedIndex.value + dragAmount / tabWidthPx)
+                                    .coerceIn(0f, tabs.lastIndex.toFloat())
+                                scope.launch { animatedIndex.snapTo(nextVal) }
+                                val nearest = nextVal.roundToInt().coerceIn(0, tabs.lastIndex)
+                                if (nearest != selectedIndex) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectTab(nearest)
+                                }
+                            }
+                        }
+                    )
+                }
+        ) {
+            val tabWidth = maxWidth / tabs.size
+            val indicatorOffsetX = tabWidth * animatedIndex.value
+
+            // Dynamic stretching Liquid Glass lens pill sliding between tabs
+            LiquidGlassSurface(
+                modifier = Modifier
+                    .offset { IntOffset(indicatorOffsetX.roundToPx(), 0) }
+                    .width(tabWidth)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        scaleX = lensScaleX
+                        scaleY = lensScaleY
+                    },
+                cornerRadius = 28.dp,
+                tintColor = Color(0xFFFFFFFF),
+                tintStrength = if (isDragging || distanceToTarget > 0.05f) 0.22f else 0.14f,
+                blurRadius = 4.dp,
+                refractionHeight = if (isDragging || distanceToTarget > 0.05f) 24.dp else 14.dp,
+                refractionAmount = if (isDragging || distanceToTarget > 0.05f) 44.dp else 26.dp,
+                backdropOverride = scrollingContentBackdrop
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .border(1.dp, Color(0x40FFFFFF), CircleShape)
+                )
+            }
+
+            // Tab icons & labels sitting over the sliding liquid pill
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEachIndexed { idx, tab ->
+                    val proximity = (1f - abs(animatedIndex.value - idx)).coerceIn(0f, 1f)
+                    val iconScale = 1f + proximity * 0.12f
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                if (selectedIndex != idx) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectTab(idx)
+                                }
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            modifier = Modifier
+                                .size(19.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                },
+                            tint = if (proximity > 0.5f) NerdPalette.LimeAccent else NerdPalette.TextSecondary
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (proximity > 0.5f) NerdPalette.TextPrimary else NerdPalette.TextSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Glisse / iOS-style morphing Liquid Glass Menu that grows smoothly out of its anchor pill
+ * with spring animation and real optical backdrop refraction (replacing static Material DropdownMenu).
+ */
+@Composable
+fun <T> LiquidGlassMenuPopup(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    items: List<T>,
+    selectedItem: T,
+    itemLabel: (T) -> String,
+    itemSublabel: ((T) -> String)? = null,
+    onSelect: (T) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val contentBackdrop = LocalScrollingContentBackdrop.current ?: LocalNerdBackdrop.current
+
+    if (expanded) {
+        Popup(
+            alignment = Alignment.TopEnd,
+            offset = IntOffset(0, 118),
+            onDismissRequest = onDismiss,
+            properties = PopupProperties(focusable = true)
+        ) {
+            var visible by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { visible = true }
+
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn() + scaleIn(
+                    initialScale = 0.72f,
+                    transformOrigin = TransformOrigin(0.85f, 0f),
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f)
+                ) + expandVertically(
+                    expandFrom = Alignment.Top,
+                    animationSpec = spring(dampingRatio = 0.7f, stiffness = 420f)
+                ),
+                exit = fadeOut() + scaleOut(
+                    targetScale = 0.78f,
+                    transformOrigin = TransformOrigin(0.85f, 0f)
+                ) + shrinkVertically(shrinkTowards = Alignment.Top)
+            ) {
+                LiquidGlassSurface(
+                    modifier = Modifier.width(220.dp),
+                    cornerRadius = 22.dp,
+                    tintColor = Color(0xFF181A24),
+                    tintStrength = 0.34f,
+                    blurRadius = 14.dp,
+                    refractionHeight = 16.dp,
+                    refractionAmount = 28.dp,
+                    backdropOverride = contentBackdrop
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, Color(0x36FFFFFF), RoundedCornerShape(22.dp))
+                            .padding(6.dp)
+                    ) {
+                        items.forEachIndexed { idx, item ->
+                            val isSelected = item == selectedItem
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isSelected) Color(0x28FFFFFF) else Color.Transparent)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(item)
+                                        onDismiss()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = itemLabel(item),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isSelected) NerdPalette.LimeAccent else NerdPalette.TextPrimary
+                                )
+                                if (itemSublabel != null) {
+                                    Text(
+                                        text = itemSublabel(item),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NerdPalette.TextSecondary
+                                    )
+                                }
+                            }
+                            if (idx < items.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    color = Color(0x14FFFFFF)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -284,6 +658,7 @@ fun FocusRulerScrubber(
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     val accent = NerdPalette.LimeAccent
     val tickColor = Color(0x55FFFFFF)
     val majorTickColor = Color(0x99FFFFFF)
@@ -297,10 +672,14 @@ fun FocusRulerScrubber(
                 detectHorizontalDragGestures { _, dragAmount ->
                     dragAccum -= dragAmount
                     val stepPx = 14f
-                    if (kotlin.math.abs(dragAccum) >= stepPx) {
+                    if (abs(dragAccum) >= stepPx) {
                         val delta = (dragAccum / stepPx).roundToInt()
                         dragAccum -= delta * stepPx
-                        onValueChange((valueMinutes + delta).coerceIn(minMinutes, maxMinutes))
+                        val next = (valueMinutes + delta).coerceIn(minMinutes, maxMinutes)
+                        if (next != valueMinutes) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onValueChange(next)
+                        }
                     }
                 }
             }

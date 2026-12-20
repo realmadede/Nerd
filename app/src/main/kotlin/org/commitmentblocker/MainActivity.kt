@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -61,7 +62,9 @@ import org.commitmentblocker.ui.ProtectionStatusScreen
 import org.commitmentblocker.ui.ReviewAndConfirmScreen
 import org.commitmentblocker.ui.UsageReportsScreen
 import org.commitmentblocker.ui.WelcomeAndOnboardingFlow
-import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.components.GlassTabItem
+import org.commitmentblocker.ui.components.LiquidGlassBottomDock
+import org.commitmentblocker.ui.components.LocalScrollingContentBackdrop
 import org.commitmentblocker.ui.components.NerdGlassBackdrop
 import org.commitmentblocker.ui.theme.CommitmentBlockerTheme
 import org.commitmentblocker.ui.theme.NerdPalette
@@ -124,17 +127,19 @@ private fun NerdAppRoot(
         return
     }
 
-    // Capture the live scrolling screen content so the floating Liquid Glass nav bar
-    // physically refracts the actual app icons, cards, and text scrolling underneath it.
     val scrollingContentBackdrop = rememberLayerBackdrop()
+    val dockTabs = remember {
+        NerdTab.entries.map { GlassTabItem(label = it.label, icon = it.icon) }
+    }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(scrollingContentBackdrop)
-        ) {
-            when (selectedTab) {
+    CompositionLocalProvider(LocalScrollingContentBackdrop provides scrollingContentBackdrop) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(scrollingContentBackdrop)
+            ) {
+                when (selectedTab) {
             0 -> {
                 val active = state.activeCommitment
                 val expired = state.expiredCommitment
@@ -238,57 +243,20 @@ private fun NerdAppRoot(
                 onOpenDndSettings = { context.startActivity(viewModel.openDndSettingsIntent()) },
                 onCheckForUpdates = viewModel::checkForUpdates
             )
-        }
-        }
-
-        // Floating Liquid Glass bottom navigation capsule refracting live scrolling content underneath
-        LiquidGlassSurface(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .fillMaxWidth(),
-            cornerRadius = 30.dp,
-            tintColor = Color(0xFF14161E),
-            tintStrength = 0.24f,
-            blurRadius = 8.dp,
-            refractionHeight = 18.dp,
-            refractionAmount = 32.dp,
-            backdropOverride = scrollingContentBackdrop
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                NerdTab.entries.forEachIndexed { idx, tab ->
-                    val isSelected = selectedTab == idx
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(if (isSelected) Color(0x26FFFFFF) else Color.Transparent)
-                            .clickable { selectedTab = idx }
-                            .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            modifier = Modifier.size(18.dp),
-                            tint = if (isSelected) NerdPalette.LimeAccent else NerdPalette.TextSecondary
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) NerdPalette.TextPrimary else NerdPalette.TextSecondary
-                        )
-                    }
-                }
             }
+            }
+
+            // Dynamic stretching iOS 26-style Liquid Glass Bottom Dock
+            LiquidGlassBottomDock(
+                tabs = dockTabs,
+                selectedIndex = selectedTab,
+                onSelectTab = { selectedTab = it },
+                scrollingContentBackdrop = scrollingContentBackdrop,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            )
         }
     }
 }

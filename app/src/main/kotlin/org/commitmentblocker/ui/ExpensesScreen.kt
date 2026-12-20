@@ -49,7 +49,9 @@ import androidx.compose.ui.unit.dp
 import org.commitmentblocker.expenses.ExpenseCategories
 import org.commitmentblocker.expenses.SupportedCurrency
 import org.commitmentblocker.persistence.ExpenseEntity
+import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
+import org.commitmentblocker.ui.components.LiquidGlassMenuPopup
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.theme.NerdPalette
 import java.time.LocalDate
@@ -112,22 +114,10 @@ fun ExpensesScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box {
-                        LiquidGlassSurface(
-                            modifier = Modifier
-                                .height(38.dp)
-                                .clickable { currencyMenuExpanded = true },
-                            cornerRadius = 19.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = selectedCurrency.code,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = NerdPalette.TextPrimary
-                                )
-                                Spacer(Modifier.width(4.dp))
+                        GlassOutlinedPillButton(
+                            text = selectedCurrency.code,
+                            onClick = { currencyMenuExpanded = !currencyMenuExpanded },
+                            trailing = {
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
                                     contentDescription = "Select currency",
@@ -135,24 +125,17 @@ fun ExpensesScreen(
                                     tint = NerdPalette.TextSecondary
                                 )
                             }
-                        }
+                        )
 
-                        DropdownMenu(
+                        LiquidGlassMenuPopup(
                             expanded = currencyMenuExpanded,
-                            onDismissRequest = { currencyMenuExpanded = false }
-                        ) {
-                            SupportedCurrency.entries.forEach { currency ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text("${currency.code} · ${currency.displayName}")
-                                    },
-                                    onClick = {
-                                        onSelectCurrency(currency)
-                                        currencyMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
+                            onDismiss = { currencyMenuExpanded = false },
+                            items = SupportedCurrency.entries,
+                            selectedItem = selectedCurrency,
+                            itemLabel = { it.code },
+                            itemSublabel = { it.displayName },
+                            onSelect = onSelectCurrency
+                        )
                     }
 
                     GlassPillButton(

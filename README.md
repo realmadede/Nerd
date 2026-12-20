@@ -91,3 +91,5 @@ If you find **Nerd** useful for protecting your focus, time, and habits, please 
 
 [![Star on GitHub](https://img.shields.io/github/stars/realmadede/Nerd?style=social)](https://github.com/realmadede/Nerd)
 
+Built by **Bagomwa Raphael**.
+

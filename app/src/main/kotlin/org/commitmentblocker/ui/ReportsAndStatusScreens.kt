@@ -414,20 +414,16 @@ fun ProtectionStatusScreen(
             }
         }
 
-        // Verified Android Policy State (auto-updates on ON_RESUME, no manual Re-check button)
+        // Clean user-friendly Permissions card (replaced raw developer Android policy diagnostics)
         item {
             LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Android policy state", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(8.dp))
-                    StatusRow("Device Owner active", protectionStatus?.isDeviceOwner == true)
-                    StatusRow("DeviceAdminReceiver active", protectionStatus?.isAdminActive == true)
-                    StatusRow("Self uninstall block confirmed", protectionStatus?.isSelfUninstallBlocked == true)
-                    StatusRow("Usage Access granted", protectionStatus?.isUsageStatsGranted == true)
-                    StatusRow("Do Not Disturb policy", hasDndPermission)
-                    StatusRow("Accessibility detector (optional)", protectionStatus?.isAccessibilityEnabled == true)
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Permissions", style = MaterialTheme.typography.titleMedium)
+                    StatusRow("Usage Access (app limits)", protectionStatus?.isUsageStatsGranted == true)
+                    StatusRow("Do Not Disturb (Focus Mode)", hasDndPermission)
+                    StatusRow("Accessibility (optional friction)", protectionStatus?.isAccessibilityEnabled == true)
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassOutlinedPillButton(
                             text = "Usage",
@@ -589,9 +585,9 @@ fun ProtectionStatusScreen(
         item {
             LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Open source & legal", style = MaterialTheme.typography.titleMedium)
+                    Text("About Nerd", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Licensed under GPL-3.0-or-later. 100% local storage with zero telemetry.",
+                        text = "Built by Bagomwa Raphael · GPL-3.0-or-later · 100% local with zero telemetry.",
                         style = MaterialTheme.typography.bodySmall,
                         color = NerdPalette.TextSecondary
                     )
@@ -609,21 +605,6 @@ fun ProtectionStatusScreen(
                         GlassOutlinedPillButton(text = "Privacy Policy", onClick = { activeLegalDoc = "privacy" })
                         GlassOutlinedPillButton(text = "Terms of Service", onClick = { activeLegalDoc = "terms" })
                     }
-                }
-            }
-        }
-
-        // Device Owner Provisioning Reference
-        item {
-            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Device Owner provisioning", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "adb shell dpm set-device-owner ${protectionStatus?.adminComponentName ?: "org.commitmentblocker/org.commitmentblocker.enforcement.CommitmentDeviceAdminReceiver"}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NerdPalette.TextSecondary
-                    )
                 }
             }
         }

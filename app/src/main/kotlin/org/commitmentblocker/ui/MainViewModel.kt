@@ -193,7 +193,12 @@ class MainViewModel @Inject constructor(
 
     private fun observePreferences() {
         viewModelScope.launch { preferences.onboardingCompleted.collectLatest { v -> _uiState.update { it.copy(onboardingCompleted = v) } } }
-        viewModelScope.launch { preferences.userDisplayName.collectLatest { v -> _uiState.update { it.copy(userDisplayName = v) } } }
+        viewModelScope.launch {
+            preferences.userDisplayName.collectLatest { v ->
+                val formatted = AppPreferencesDataStore.formatDisplayName(v)
+                _uiState.update { it.copy(userDisplayName = formatted) }
+            }
+        }
         viewModelScope.launch { preferences.defaultCurrencyCode.collectLatest { code -> _uiState.update { it.copy(selectedCurrency = SupportedCurrency.fromCode(code)) }; recomputeDisciplineScore() } }
         viewModelScope.launch { preferences.grayscaleDuringFocus.collectLatest { v -> _uiState.update { it.copy(grayscaleDuringFocus = v) } } }
         viewModelScope.launch { preferences.focusSuspendTrackedApps.collectLatest { v -> _uiState.update { it.copy(focusSuspendTrackedApps = v) } } }

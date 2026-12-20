@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -295,11 +297,18 @@ fun WelcomeAndOnboardingFlow(
                     ) {
                         OutlinedTextField(
                             value = nameInput,
-                            onValueChange = { nameInput = it },
+                            onValueChange = { raw ->
+                                nameInput = raw
+                                    .split(" ")
+                                    .joinToString(" ") { word ->
+                                        if (word.isEmpty()) "" else word.replaceFirstChar { it.titlecase() }
+                                    }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(6.dp),
                             placeholder = { Text("Enter your name") },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent,
@@ -342,17 +351,6 @@ fun WelcomeAndOnboardingFlow(
                         subtitle = "Automatically silences notifications during Focus Mode",
                         granted = hasDndPermission,
                         onGrant = onOpenDndSettings
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    PermissionGlassRow(
-                        title = "Device Owner",
-                        subtitle = if (protectionStatus?.isDeviceOwner == true) {
-                            "Active and verified"
-                        } else {
-                            "Provision via ADB before activating a commitment"
-                        },
-                        granted = protectionStatus?.isDeviceOwner == true,
-                        onGrant = null
                     )
                 }
             }

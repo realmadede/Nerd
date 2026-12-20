@@ -75,15 +75,17 @@ class AppPreferencesDataStore @Inject constructor(
     }
 
     suspend fun saveOnboardingProfile(displayName: String) {
+        val formatted = formatDisplayName(displayName)
         dataStore.edit { prefs ->
-            prefs[KEY_USER_DISPLAY_NAME] = displayName.trim()
+            prefs[KEY_USER_DISPLAY_NAME] = formatted
             prefs[KEY_ONBOARDING_COMPLETED] = true
         }
     }
 
     suspend fun updateDisplayName(displayName: String) {
+        val formatted = formatDisplayName(displayName)
         dataStore.edit { prefs ->
-            prefs[KEY_USER_DISPLAY_NAME] = displayName.trim()
+            prefs[KEY_USER_DISPLAY_NAME] = formatted
         }
     }
 
@@ -142,6 +144,14 @@ class AppPreferencesDataStore @Inject constructor(
 
     companion object {
         const val DEFAULT_CURRENCY_TZS = "TZS"
+
+        fun formatDisplayName(raw: String): String =
+            raw.trim()
+                .split(Regex("\\s+"))
+                .filter { it.isNotEmpty() }
+                .joinToString(" ") { word ->
+                    word.lowercase().replaceFirstChar { ch -> ch.titlecase() }
+                }
         private val KEY_USER_DISPLAY_NAME = stringPreferencesKey("user_display_name")
         private val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         private val KEY_DEFAULT_CURRENCY = stringPreferencesKey("default_currency")

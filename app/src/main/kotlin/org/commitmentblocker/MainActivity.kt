@@ -46,6 +46,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.AndroidEntryPoint
 import org.commitmentblocker.ui.ActiveCommitmentDashboard
 import org.commitmentblocker.ui.AppSelectionScreen
@@ -122,8 +124,17 @@ private fun NerdAppRoot(
         return
     }
 
+    // Capture the live scrolling screen content so the floating Liquid Glass nav bar
+    // physically refracts the actual app icons, cards, and text scrolling underneath it.
+    val scrollingContentBackdrop = rememberLayerBackdrop()
+
     Box(modifier = Modifier.fillMaxSize()) {
-        when (selectedTab) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(scrollingContentBackdrop)
+        ) {
+            when (selectedTab) {
             0 -> {
                 val active = state.activeCommitment
                 val expired = state.expiredCommitment
@@ -228,8 +239,9 @@ private fun NerdAppRoot(
                 onCheckForUpdates = viewModel::checkForUpdates
             )
         }
+        }
 
-        // Floating Liquid Glass bottom navigation capsule with circular active-tab pill
+        // Floating Liquid Glass bottom navigation capsule refracting live scrolling content underneath
         LiquidGlassSurface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -237,8 +249,12 @@ private fun NerdAppRoot(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .fillMaxWidth(),
             cornerRadius = 30.dp,
-            tintColor = Color(0xFF1E2028),
-            tintStrength = 0.42f
+            tintColor = Color(0xFF14161E),
+            tintStrength = 0.24f,
+            blurRadius = 8.dp,
+            refractionHeight = 18.dp,
+            refractionAmount = 32.dp,
+            backdropOverride = scrollingContentBackdrop
         ) {
             Row(
                 modifier = Modifier

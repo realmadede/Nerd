@@ -19,6 +19,7 @@ Personal Commitment Blocker is licensed under the **GNU General Public License v
 | AndroidX DataStore (`androidx.datastore.*`) | Apache-2.0 | Preferences storage |
 | AndroidX WorkManager (`androidx.work.*`) | Apache-2.0 | Periodic & boot reconciliation jobs |
 | Dagger Hilt (`com.google.dagger:hilt-*`, `androidx.hilt:*`) | Apache-2.0 | Dependency injection |
+| AndroidLiquidGlass Backdrop (`io.github.kyant0:backdrop`) | Apache-2.0 | Real-time optical backdrop refraction & Liquid Glass lens rendering |
 | JUnit 4 (`junit:junit`) | EPL-1.0 | Unit testing (test-only) |
 | AndroidX Test & Espresso (`androidx.test.*`) | Apache-2.0 | Instrumentation testing (test-only) |
 | Robolectric (`org.robolectric:robolectric`) | MIT | Local JVM Android unit testing (test-only) |

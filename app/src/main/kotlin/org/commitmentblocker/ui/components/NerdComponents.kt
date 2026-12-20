@@ -1,11 +1,7 @@
 package org.commitmentblocker.ui.components
 
-import android.graphics.RuntimeShader
-import android.os.Build
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -26,10 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,146 +37,143 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import org.commitmentblocker.ui.theme.NerdPalette
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+val LocalNerdBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
 /**
- * Full-screen atmospheric obsidian backdrop that gives every Liquid Glass card,
- * pill, and floating nav bar authentic refractive light & depth behind it.
+ * Full-screen atmospheric obsidian backdrop captured into a live [LayerBackdrop]
+ * so every [LiquidGlassSurface] card, pill, and control refracts real light and depth.
  */
 @Composable
 fun NerdGlassBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NerdPalette.ObsidianBg)
-            .drawBehind {
-                // Subtle deep atmospheric ambient pools behind the glass surfaces
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0x362C3778), Color.Transparent),
-                        center = Offset(size.width * 0.18f, size.height * 0.14f),
-                        radius = size.width * 0.85f
-                    ),
-                    radius = size.width * 0.85f,
-                    center = Offset(size.width * 0.18f, size.height * 0.14f)
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0x2E5C294E), Color.Transparent),
-                        center = Offset(size.width * 0.85f, size.height * 0.42f),
-                        radius = size.width * 0.78f
-                    ),
-                    radius = size.width * 0.78f,
-                    center = Offset(size.width * 0.85f, size.height * 0.42f)
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0x266B361D), Color.Transparent),
-                        center = Offset(size.width * 0.30f, size.height * 0.84f),
-                        radius = size.width * 0.75f
-                    ),
-                    radius = size.width * 0.75f,
-                    center = Offset(size.width * 0.30f, size.height * 0.84f)
-                )
-            },
-        content = content
-    )
+    val backgroundBackdrop = rememberLayerBackdrop()
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // Live background canvas captured for optical Liquid Glass refraction
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backgroundBackdrop)
+                .background(NerdPalette.ObsidianBg)
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0x663B48A8), Color(0x22202658), Color.Transparent),
+                            center = Offset(size.width * 0.16f, size.height * 0.16f),
+                            radius = size.width * 0.88f
+                        ),
+                        radius = size.width * 0.88f,
+                        center = Offset(size.width * 0.16f, size.height * 0.16f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0x5E7A3067), Color(0x1E3D1533), Color.Transparent),
+                            center = Offset(size.width * 0.86f, size.height * 0.44f),
+                            radius = size.width * 0.82f
+                        ),
+                        radius = size.width * 0.82f,
+                        center = Offset(size.width * 0.86f, size.height * 0.44f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0x528A4220), Color(0x1C4A2210), Color.Transparent),
+                            center = Offset(size.width * 0.28f, size.height * 0.84f),
+                            radius = size.width * 0.80f
+                        ),
+                        radius = size.width * 0.80f,
+                        center = Offset(size.width * 0.28f, size.height * 0.84f)
+                    )
+                    // Subtle precision grid hairlines so lens refraction along glass edges is unmistakably visible
+                    val step = 36.dp.toPx()
+                    var y = step
+                    while (y < size.height) {
+                        drawLine(
+                            color = Color(0x0BFFFFFF),
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1f
+                        )
+                        y += step
+                    }
+                }
+        )
+
+        CompositionLocalProvider(LocalNerdBackdrop provides backgroundBackdrop) {
+            content()
+        }
+    }
 }
 
 /**
- * Full Liquid Glass surface:
- * - Android 13+ (API 33+): Real AGSL RuntimeShader with Fresnel edge glow,
- *   top-left specular lens sheen, subtle refraction gradient, and glass depth.
- * - Android 8–12 (API 26–32): Layered translucent specular gradient fallback.
+ * Real optical Liquid Glass surface powered by AndroidLiquidGlass (`io.github.kyant0:backdrop`).
+ * Uses live backdrop sampling + vibrancy + Gaussian blur + SDF lens refraction + chromatic aberration.
  */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 22.dp,
-    tintColor: Color = Color(0xFF1D1E26),
-    tintStrength: Float = 0.28f,
+    tintColor: Color = Color(0xFF1A1C26),
+    tintStrength: Float = 0.22f,
+    blurRadius: Dp = 10.dp,
+    refractionHeight: Dp = 14.dp,
+    refractionAmount: Dp = 24.dp,
+    backdropOverride: Backdrop? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val activeBackdrop = backdropOverride ?: LocalNerdBackdrop.current
     val shape = RoundedCornerShape(cornerRadius)
-    val rimBrush = Brush.linearGradient(
-        colors = listOf(
-            Color(0x52FFFFFF),
-            Color(0x1CFFFFFF),
-            Color(0x0AFFFFFF),
-            Color(0x2AFFFFFF)
-        ),
-        start = Offset(0f, 0f),
-        end = Offset(600f, 600f)
-    )
 
-    val glassFillModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val shader = remember { RuntimeShader(FULL_LIQUID_GLASS_AGSL) }
-        Modifier.drawBehind {
-            shader.setFloatUniform("resolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-            shader.setFloatUniform("tint", tintColor.red, tintColor.green, tintColor.blue, tintStrength)
-            drawRect(brush = ShaderBrush(shader))
-        }
-    } else {
-        Modifier.background(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    tintColor.copy(alpha = (0.34f + tintStrength * 0.35f).coerceIn(0f, 0.85f)),
-                    Color(0xB817181E),
-                    Color(0xCC121318)
+    val glassModifier = if (activeBackdrop != null) {
+        Modifier.drawBackdrop(
+            backdrop = activeBackdrop,
+            shape = { shape },
+            effects = {
+                vibrancy()
+                blur(blurRadius.toPx())
+                lens(
+                    refractionHeight = refractionHeight.toPx(),
+                    refractionAmount = refractionAmount.toPx(),
+                    chromaticAberration = true
                 )
-            )
+            },
+            onDrawSurface = {
+                drawRect(tintColor.copy(alpha = tintStrength.coerceIn(0.06f, 0.45f)))
+            }
         )
+    } else {
+        Modifier
+            .clip(shape)
+            .background(tintColor.copy(alpha = 0.72f))
     }
 
     Box(
-        modifier = modifier
-            .clip(shape)
-            .then(glassFillModifier)
-            .border(width = 1.dp, brush = rimBrush, shape = shape),
+        modifier = modifier.then(glassModifier),
         content = content
     )
 }
 
-private const val FULL_LIQUID_GLASS_AGSL = """
-    uniform float2 resolution;
-    uniform float4 tint;
-
-    half4 main(float2 fragCoord) {
-        float2 uv = fragCoord / max(resolution, float2(1.0, 1.0));
-
-        // Top specular glass catch-light + Fresnel edge lens dispersion
-        float topSpecular = smoothstep(0.42, 0.0, uv.y) * 0.14;
-        float leftSpecular = smoothstep(0.38, 0.0, uv.x) * 0.06;
-        float bottomDepth = smoothstep(0.55, 1.0, uv.y) * 0.07;
-        float edgeX = abs(uv.x - 0.5) * 2.0;
-        float edgeY = abs(uv.y - 0.5) * 2.0;
-        float fresnel = smoothstep(0.65, 1.0, max(edgeX, edgeY)) * 0.09;
-
-        // Subtle curved glass sheen band across upper-left quadrant
-        float sheenDist = abs((uv.x * 0.55 + uv.y * 0.85) - 0.32);
-        float glassSheen = smoothstep(0.24, 0.0, sheenDist) * 0.055;
-
-        float3 base = float3(0.095, 0.10, 0.125);
-        float3 tinted = mix(base, tint.rgb, tint.a * (0.55 + 0.45 * (1.0 - uv.y)));
-        float3 finalRgb = tinted + float3(topSpecular + leftSpecular + fresnel + glassSheen - bottomDepth);
-        return half4(clamp(finalRgb, 0.0, 1.0), 0.78);
-    }
-"""
-
 /**
- * Compact, sleek pill primary button (matching reference image proportions).
+ * Compact, sleek pill primary button.
  */
 @Composable
 fun GlassPillButton(
@@ -217,7 +211,7 @@ fun GlassPillButton(
 }
 
 /**
- * Compact, sleek glass outlined pill button.
+ * Compact, real Liquid Glass outlined pill button using optical backdrop refraction.
  */
 @Composable
 fun GlassOutlinedPillButton(
@@ -226,19 +220,30 @@ fun GlassOutlinedPillButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(40.dp),
-        shape = CircleShape,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-        border = BorderStroke(1.dp, Color(0x30FFFFFF)),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = Color(0x1CFFFFFF),
-            contentColor = NerdPalette.TextPrimary
-        )
+    LiquidGlassSurface(
+        modifier = modifier
+            .height(40.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        cornerRadius = 20.dp,
+        tintColor = Color(0xFFFFFFFF),
+        tintStrength = if (enabled) 0.10f else 0.04f,
+        blurRadius = 8.dp,
+        refractionHeight = 10.dp,
+        refractionAmount = 18.dp
     ) {
-        Text(text = text, style = MaterialTheme.typography.labelLarge)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) NerdPalette.TextPrimary else NerdPalette.TextMuted
+            )
+        }
     }
 }
 

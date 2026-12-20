@@ -355,8 +355,16 @@ private fun NerdAppRoot(
 
             3 -> UsageReportsScreen(
                 commitment = state.latestCommitment,
+                todayUsage = state.todayUsage,
                 historicalUsage = state.historicalUsage,
+                usageSessions = state.usageSessions,
                 focusSessions = state.focusSessions,
+                habits = state.habits,
+                selectedCurrency = state.selectedCurrency,
+                expenses = state.expenses,
+                incomes = state.incomes,
+                budgets = state.budgets,
+                subscriptions = state.recurringExpenses,
                 adaptiveReport = state.adaptiveReport,
                 disciplineScore = state.disciplineScore,
                 resolveLabel = viewModel::resolveLabel

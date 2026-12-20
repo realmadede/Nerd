@@ -227,52 +227,54 @@ fun ActiveCommitmentDashboard(
             }
         }
 
-        item {
-            val isDeviceOwner = protectionStatus?.isFullEnforcementConfirmed == true
-            val isAccessibilityActive = protectionStatus?.isUsageStatsGranted == true && protectionStatus.isAccessibilityEnabled
-            val isUsageOnly = protectionStatus?.isUsageStatsGranted == true
-            val cardTint = when {
-                isDeviceOwner || isAccessibilityActive -> Color(0xFF1F3824)
-                isUsageOnly -> Color(0xFF3A2D18)
-                else -> Color(0xFF4D1F1F)
-            }
-            val iconTint = when {
-                isDeviceOwner || isAccessibilityActive -> NerdPalette.LimeAccent
-                isUsageOnly -> Color(0xFFFBBF24)
-                else -> NerdPalette.Danger
-            }
-            val statusTitle = when {
-                isDeviceOwner -> "OS-level Shield active"
-                isAccessibilityActive -> "Active Shield protection"
-                isUsageOnly -> "Usage tracking active"
-                else -> "Usage Access needed"
-            }
-            val statusSubtitle = when {
-                isDeviceOwner -> "Suspension, uninstall lock, and usage tracking confirmed"
-                isAccessibilityActive -> "Daily limits, lockdown windows, and website blocking active"
-                isUsageOnly -> "Enable Accessibility in System for instant app & website blocking"
-                else -> "Enable Usage Access in System to track daily limits"
-            }
-            LiquidGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 18.dp,
-                tintColor = cardTint,
-                tintStrength = 0.42f
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        if (protectionStatus != null) {
+            item {
+                val isDeviceOwner = protectionStatus.isFullEnforcementConfirmed
+                val isAccessibilityActive = protectionStatus.isUsageStatsGranted && protectionStatus.isAccessibilityEnabled
+                val isUsageOnly = protectionStatus.isUsageStatsGranted
+                val cardTint = when {
+                    isDeviceOwner || isAccessibilityActive -> Color(0xFF1F3824)
+                    isUsageOnly -> Color(0xFF3A2D18)
+                    else -> Color(0xFF4D1F1F)
+                }
+                val iconTint = when {
+                    isDeviceOwner || isAccessibilityActive -> NerdPalette.LimeAccent
+                    isUsageOnly -> Color(0xFFFBBF24)
+                    else -> NerdPalette.Danger
+                }
+                val statusTitle = when {
+                    isDeviceOwner -> "OS-level Shield active"
+                    isAccessibilityActive -> "Active Shield protection"
+                    isUsageOnly -> "Usage tracking active"
+                    else -> "Usage Access needed"
+                }
+                val statusSubtitle = when {
+                    isDeviceOwner -> "Suspension, uninstall lock, and usage tracking confirmed"
+                    isAccessibilityActive -> "Daily limits, lockdown windows, and website blocking active"
+                    isUsageOnly -> "Enable Accessibility in System for instant app & website blocking"
+                    else -> "Enable Usage Access in System to track daily limits"
+                }
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 18.dp,
+                    tintColor = cardTint,
+                    tintStrength = 0.42f
                 ) {
-                    Icon(
-                        imageVector = if (isDeviceOwner || isAccessibilityActive) Icons.Default.Shield else Icons.Default.Warning,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = iconTint
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(text = statusTitle, style = MaterialTheme.typography.titleSmall)
-                        Text(text = statusSubtitle, style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (isDeviceOwner || isAccessibilityActive) Icons.Default.Shield else Icons.Default.Warning,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = iconTint
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(text = statusTitle, style = MaterialTheme.typography.titleSmall)
+                            Text(text = statusSubtitle, style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
+                        }
                     }
                 }
             }

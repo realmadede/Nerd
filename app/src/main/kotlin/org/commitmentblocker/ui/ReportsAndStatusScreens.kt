@@ -59,21 +59,33 @@ import androidx.compose.ui.unit.dp
 import org.commitmentblocker.BuildConfig
 import org.commitmentblocker.analytics.AdaptiveAnalysisReport
 import org.commitmentblocker.analytics.DisciplineScoreBreakdown
+import org.commitmentblocker.analytics.UsageSessionSummary
 import org.commitmentblocker.backup.BackupResult
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.DailyAppUsage
+import org.commitmentblocker.expenses.SupportedCurrency
+import org.commitmentblocker.persistence.DailyHabitEntity
 import org.commitmentblocker.persistence.EnforcementAuditEntity
+import org.commitmentblocker.persistence.ExpenseBudgetEntity
+import org.commitmentblocker.persistence.ExpenseEntity
 import org.commitmentblocker.persistence.FocusSessionEntity
+import org.commitmentblocker.persistence.IncomeEntity
+import org.commitmentblocker.persistence.RecurringExpenseEntity
 import org.commitmentblocker.security.DeviceProtectionStatus
+import org.commitmentblocker.ui.components.CircadianActivityCard
+import org.commitmentblocker.ui.components.DisciplineHeatmapCard
 import org.commitmentblocker.ui.components.DotMatrixText
+import org.commitmentblocker.ui.components.FinancialPulseInsightsCard
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.GlisseGlassTextField
+import org.commitmentblocker.ui.components.HabitStreaksInsightsCard
 import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.components.SingleAccentBarChart
+import org.commitmentblocker.ui.components.TrackedAppUsageInsightsCard
 import org.commitmentblocker.ui.theme.NerdPalette
 import org.commitmentblocker.update.UpdateCheckResult
 import java.time.LocalDate
@@ -83,8 +95,16 @@ import java.util.Locale
 @Composable
 fun UsageReportsScreen(
     commitment: Commitment?,
+    todayUsage: List<DailyAppUsage>,
     historicalUsage: List<DailyAppUsage>,
+    usageSessions: List<UsageSessionSummary>,
     focusSessions: List<FocusSessionEntity>,
+    habits: List<DailyHabitEntity>,
+    selectedCurrency: SupportedCurrency,
+    expenses: List<ExpenseEntity>,
+    incomes: List<IncomeEntity>,
+    budgets: List<ExpenseBudgetEntity>,
+    subscriptions: List<RecurringExpenseEntity>,
     adaptiveReport: AdaptiveAnalysisReport?,
     disciplineScore: DisciplineScoreBreakdown?,
     resolveLabel: (String) -> String
@@ -199,12 +219,57 @@ fun UsageReportsScreen(
             }
         }
 
+        // 1. Tracked App Usage & Opens + 7-Day Screen-Time Trend
+        if (commitment != null) {
+            item {
+                TrackedAppUsageInsightsCard(
+                    commitment = commitment,
+                    todayUsage = todayUsage,
+                    historicalUsage = historicalUsage,
+                    resolveLabel = resolveLabel
+                )
+            }
+        }
+
+        // 2. 28-Day Discipline & Habit Consistency Heatmap
+        item {
+            DisciplineHeatmapCard(
+                focusSessions = focusSessions,
+                historicalUsage = historicalUsage,
+                habits = habits
+            )
+        }
+
+        // 3. 24-Hour Circadian Rhythm (Focus vs. Tracked Apps)
+        item {
+            CircadianActivityCard(
+                focusSessions = focusSessions,
+                usageSessions = usageSessions
+            )
+        }
+
+        // 4. Habit Streaks & Today's Progress
+        item {
+            HabitStreaksInsightsCard(habits = habits)
+        }
+
+        // 5. Financial Pulse Snapshot
+        item {
+            FinancialPulseInsightsCard(
+                selectedCurrency = selectedCurrency,
+                expenses = expenses,
+                incomes = incomes,
+                budgets = budgets,
+                subscriptions = subscriptions
+            )
+        }
+
         if (commitment == null) {
             item {
                 NerdEmptyStateCard(
                     icon = Icons.Default.Insights,
                     title = "No commitment data yet",
-                    subtitle = "Activate a commitment on Shield to track daily app usage"
+                    subtitle = "Activate a commitment on Shield to unlock Adaptive analysis"
                 )
             }
             return@LazyColumn

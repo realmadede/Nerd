@@ -119,6 +119,7 @@ data class CommitmentUiState(
     val latestCommitment: Commitment? = null,
     val todayUsage: List<DailyAppUsage> = emptyList(),
     val historicalUsage: List<DailyAppUsage> = emptyList(),
+    val usageSessions: List<UsageSessionSummary> = emptyList(),
     val adaptiveReport: AdaptiveAnalysisReport? = null,
     val disciplineScore: DisciplineScoreBreakdown? = null,
     val auditEvents: List<EnforcementAuditEntity> = emptyList(),
@@ -347,7 +348,7 @@ class MainViewModel @Inject constructor(
                     }
                 }
                 val report = analyticsEngine.analyze(commitment, allUsage, sessions, _uiState.value.trustedNowEpochMs)
-                _uiState.update { it.copy(historicalUsage = allUsage, adaptiveReport = report) }
+                _uiState.update { it.copy(historicalUsage = allUsage, usageSessions = sessions, adaptiveReport = report) }
             }
         }
     }
@@ -368,12 +369,22 @@ class MainViewModel @Inject constructor(
 
     fun refreshSystemState() {
         viewModelScope.launch(Dispatchers.IO) {
-            val apps = appDiscovery.discoverApplications(includeIneligible = false)
-            val labels = apps.associate { it.packageName to it.displayName }
+            // Fast path (< 2ms): check permissions & protection state IMMEDIATELY before scanning installed apps
+            // so the Shield tab never flashes a false "Usage Access needed" banner on cold start.
             val accessibilityEnabled = isAccessibilityServiceEnabled()
             val status = policyVerifier.getProtectionStatus(accessibilityEnabled)
             val dndGranted = dndController.hasDndPermission()
             val systemGrayscaleOn = readSystemGrayscaleState()
+            _uiState.update { state ->
+                state.copy(
+                    protectionStatus = status,
+                    hasDndPermission = dndGranted,
+                    isSystemGrayscaleActive = systemGrayscaleOn
+                )
+            }
+
+            val apps = appDiscovery.discoverApplications(includeIneligible = false)
+            val labels = apps.associate { it.packageName to it.displayName }
 
             val outcome = enforcementCoordinator.reconcile()
             if (outcome.commitmentStatus == CommitmentStatus.ACTIVE) {

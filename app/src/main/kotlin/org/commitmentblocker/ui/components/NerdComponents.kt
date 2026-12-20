@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -226,6 +227,7 @@ fun GlassPillButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     accent: Boolean = false,
+    destructive: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null
 ) {
@@ -249,10 +251,15 @@ fun GlassPillButton(
 
     val bgColor = when {
         !enabled -> Color(0x28FFFFFF)
+        destructive -> Color(0xFFE25B5B)
         accent -> NerdPalette.LimeAccent
         else -> NerdPalette.TextPrimary
     }
-    val fgColor = if (enabled) NerdPalette.ObsidianBg else NerdPalette.TextMuted
+    val fgColor = when {
+        !enabled -> NerdPalette.TextMuted
+        destructive -> Color.White
+        else -> NerdPalette.ObsidianBg
+    }
 
     Box(
         modifier = modifier
@@ -1067,6 +1074,188 @@ fun LiquidGlassModal(
                                 enabled = confirmEnabled,
                                 accent = confirmAccent,
                                 onClick = onConfirm
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Tactile Liquid Glass selectable chip (for Focus presets, Expense categories, Duration presets)
+ * with bouncy spring stretch on tap/press and haptic tick.
+ */
+@Composable
+fun GlassStretchChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 36.dp
+) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    var tapPulse by remember { mutableStateOf(false) }
+    val stretched = pressed || tapPulse
+
+    val scaleX by animateFloatAsState(
+        targetValue = if (stretched) 1.11f else 1f,
+        animationSpec = spring(dampingRatio = 0.36f, stiffness = 340f),
+        label = "chipScaleX"
+    )
+    val scaleY by animateFloatAsState(
+        targetValue = if (stretched) 0.87f else 1f,
+        animationSpec = spring(dampingRatio = 0.36f, stiffness = 340f),
+        label = "chipScaleY"
+    )
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                this.scaleX = scaleX
+                this.scaleY = scaleY
+            }
+            .height(height)
+            .clip(CircleShape)
+            .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(if (stretched) 0x48FFFFFF else 0x22FFFFFF),
+                        Color.Transparent
+                    )
+                )
+            )
+            .border(
+                width = if (stretched) 1.2.dp else 0.8.dp,
+                color = when {
+                    stretched -> Color(0x88FFFFFF)
+                    selected -> Color(0x66FFFFFF)
+                    else -> Color(0x26FFFFFF)
+                },
+                shape = CircleShape
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch {
+                    tapPulse = true
+                    delay(110L)
+                    tapPulse = false
+                }
+                onClick()
+            }
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Glisse-style compact Liquid Glass destructive confirmation dialog:
+ * Title + concise warning + equal-width Cancel & coral-red Delete pills with bouncy liquid stretch.
+ */
+@Composable
+fun LiquidGlassDestructiveDialog(
+    title: String,
+    description: String = "This item will be deleted immediately. You can't undo this action.",
+    confirmText: String = "Delete",
+    cancelText: String = "Cancel",
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val contentBackdrop = LocalScrollingContentBackdrop.current ?: LocalNerdBackdrop.current
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        var visible by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { visible = true }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x70000000))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .padding(horizontal = 28.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn() + scaleIn(
+                    initialScale = 0.86f,
+                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f)
+                )
+            ) {
+                LiquidGlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 316.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        ),
+                    cornerRadius = 26.dp,
+                    tintColor = Color(0xFF181922),
+                    tintStrength = 0.84f,
+                    blurRadius = 28.dp,
+                    refractionHeight = 16.dp,
+                    refractionAmount = 28.dp,
+                    backdropOverride = contentBackdrop
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(26.dp))
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = NerdPalette.TextPrimary
+                        )
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            GlassOutlinedPillButton(
+                                text = cancelText,
+                                onClick = onDismiss,
+                                modifier = Modifier.weight(1f)
+                            )
+                            GlassPillButton(
+                                text = confirmText,
+                                destructive = true,
+                                onClick = onConfirm,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }

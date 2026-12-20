@@ -51,7 +51,9 @@ import org.commitmentblocker.ui.components.DotMatrixText
 import org.commitmentblocker.ui.components.FocusRulerScrubber
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
+import org.commitmentblocker.ui.components.GlassStretchChip
 import org.commitmentblocker.ui.components.GlisseGlassTextField
+import org.commitmentblocker.ui.components.LiquidGlassDestructiveDialog
 import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSegmentedControl
@@ -89,6 +91,8 @@ fun FocusAndTodoScreen(
     var showAddHabitDialog by remember { mutableStateOf(false) }
     var showEditTitleDialog by remember { mutableStateOf(false) }
     var showStopNoteDialog by remember { mutableStateOf(false) }
+    var pendingDeleteTask by remember { mutableStateOf<TodoTaskEntity?>(null) }
+    var pendingDeleteHabit by remember { mutableStateOf<DailyHabitEntity?>(null) }
     val todayIso = remember { LocalDate.now().toString() }
 
     LazyColumn(
@@ -315,24 +319,12 @@ fun FocusAndTodoScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FOCUS_PRESETS.forEach { preset ->
-                            val selected = focusState.plannedMinutes == preset
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(36.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF)
-                                    )
-                                    .clickable { onSelectDuration(preset) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${preset}m",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
-                                )
-                            }
+                            GlassStretchChip(
+                                text = "${preset}m",
+                                selected = focusState.plannedMinutes == preset,
+                                onClick = { onSelectDuration(preset) },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -447,11 +439,14 @@ fun FocusAndTodoScreen(
                                 color = if (isLinked) NerdPalette.LimeAccent else NerdPalette.TextSecondary
                             )
                         }
-                        IconButton(onClick = { onDeleteTask(task.id) }) {
+                        LiquidGlassIconButton(
+                            size = 34.dp,
+                            onClick = { pendingDeleteTask = task }
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = "Delete task",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = NerdPalette.TextMuted
                             )
                         }
@@ -519,11 +514,14 @@ fun FocusAndTodoScreen(
                                 color = if (done) NerdPalette.LimeAccent else NerdPalette.TextSecondary
                             )
                         }
-                        IconButton(onClick = { onDeleteHabit(habit.id) }) {
+                        LiquidGlassIconButton(
+                            size = 34.dp,
+                            onClick = { pendingDeleteHabit = habit }
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = "Delete habit",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = NerdPalette.TextMuted
                             )
                         }
@@ -551,6 +549,28 @@ fun FocusAndTodoScreen(
                 placeholder = "What did you finish? (optional)"
             )
         }
+    }
+
+    pendingDeleteTask?.let { task ->
+        LiquidGlassDestructiveDialog(
+            title = "Delete “${task.title}”?",
+            onDismiss = { pendingDeleteTask = null },
+            onConfirm = {
+                onDeleteTask(task.id)
+                pendingDeleteTask = null
+            }
+        )
+    }
+
+    pendingDeleteHabit?.let { habit ->
+        LiquidGlassDestructiveDialog(
+            title = "Delete “${habit.title}”?",
+            onDismiss = { pendingDeleteHabit = null },
+            onConfirm = {
+                onDeleteHabit(habit.id)
+                pendingDeleteHabit = null
+            }
+        )
     }
 
     if (showAddHabitDialog) {
@@ -635,22 +655,12 @@ private fun AddTodoDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(15, 25, 45, 60).forEach { mins ->
-                    val selected = minutes == mins
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
-                            .clickable { minutes = mins },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "${mins}m",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
-                        )
-                    }
+                    GlassStretchChip(
+                        text = "${mins}m",
+                        selected = minutes == mins,
+                        onClick = { minutes = mins },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }

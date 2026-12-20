@@ -64,6 +64,7 @@ import org.commitmentblocker.commitment.ShieldTimeWindow
 import org.commitmentblocker.commitment.ValidationReport
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
+import org.commitmentblocker.ui.components.GlassStretchChip
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.theme.NerdPalette
@@ -374,25 +375,15 @@ fun DurationConfigScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             presets.forEach { preset ->
-                val selected = durationDays == preset
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
-                        .clickable {
-                            customInput = preset.toString()
-                            onUpdateDuration(preset)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "${preset}d",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
-                    )
-                }
+                GlassStretchChip(
+                    text = "${preset}d",
+                    selected = durationDays == preset,
+                    onClick = {
+                        customInput = preset.toString()
+                        onUpdateDuration(preset)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 

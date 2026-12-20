@@ -55,7 +55,10 @@ import org.commitmentblocker.persistence.IncomeEntity
 import org.commitmentblocker.persistence.RecurringExpenseEntity
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
+import org.commitmentblocker.ui.components.GlassStretchChip
 import org.commitmentblocker.ui.components.GlisseGlassTextField
+import org.commitmentblocker.ui.components.LiquidGlassDestructiveDialog
+import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassMenuPopup
 import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSurface
@@ -90,6 +93,8 @@ fun ExpensesScreen(
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
+    var pendingDeleteExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
+    var pendingDeleteRecurring by remember { mutableStateOf<RecurringExpenseEntity?>(null) }
 
     LaunchedEffect(lastPdfExportResult) {
         if (lastPdfExportResult != null) {
@@ -335,8 +340,12 @@ fun ExpensesScreen(
                                     )
                                 }
                                 Text(selectedCurrency.formatMinorUnits(rec.amountMinorUnits), style = MaterialTheme.typography.labelMedium)
-                                IconButton(onClick = { onDeleteRecurringExpense(rec.id) }) {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp), tint = NerdPalette.TextMuted)
+                                Spacer(Modifier.width(8.dp))
+                                LiquidGlassIconButton(
+                                    size = 32.dp,
+                                    onClick = { pendingDeleteRecurring = rec }
+                                ) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete recurring", modifier = Modifier.size(16.dp), tint = NerdPalette.TextMuted)
                                 }
                             }
                         }
@@ -427,11 +436,15 @@ fun ExpensesScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = NerdPalette.TextPrimary
                         )
-                        IconButton(onClick = { onDeleteExpense(expense.id) }) {
+                        Spacer(Modifier.width(8.dp))
+                        LiquidGlassIconButton(
+                            size = 34.dp,
+                            onClick = { pendingDeleteExpense = expense }
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = "Delete expense",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = NerdPalette.TextMuted
                             )
                         }
@@ -448,6 +461,28 @@ fun ExpensesScreen(
             onConfirm = { title, amount, currency, category, note ->
                 onAddExpense(title, amount, currency, category, note)
                 showAddDialog = false
+            }
+        )
+    }
+
+    pendingDeleteExpense?.let { exp ->
+        LiquidGlassDestructiveDialog(
+            title = "Delete “${exp.title}”?",
+            onDismiss = { pendingDeleteExpense = null },
+            onConfirm = {
+                onDeleteExpense(exp.id)
+                pendingDeleteExpense = null
+            }
+        )
+    }
+
+    pendingDeleteRecurring?.let { rec ->
+        LiquidGlassDestructiveDialog(
+            title = "Delete “${rec.title}”?",
+            onDismiss = { pendingDeleteRecurring = null },
+            onConfirm = {
+                onDeleteRecurringExpense(rec.id)
+                pendingDeleteRecurring = null
             }
         )
     }
@@ -640,20 +675,12 @@ private fun AddExpenseDialog(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 ExpenseCategories.ALL.forEach { cat ->
-                    val selected = cat == category
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
-                            .clickable { category = cat }
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            text = cat,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
-                        )
-                    }
+                    GlassStretchChip(
+                        text = cat,
+                        selected = cat == category,
+                        onClick = { category = cat },
+                        height = 32.dp
+                    )
                 }
             }
             GlisseGlassTextField(

@@ -158,7 +158,8 @@ data class CommitmentUiState(
     val isCheckingUpdates: Boolean = false,
     val updateCheckResult: UpdateCheckResult? = null,
     val updateDownloadProgress: Float? = null,
-    val updateDownloadStatus: String? = null
+    val updateDownloadStatus: String? = null,
+    val isUpdateApkReadyToInstall: Boolean = false
 ) {
     val activeCommitment: Commitment?
         get() = latestCommitment?.takeIf { it.status == CommitmentStatus.ACTIVE }
@@ -641,15 +642,48 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isCheckingUpdates = true, updateDownloadStatus = null) }
             val result = updateHandler.checkForUpdates(BuildConfig.VERSION_NAME)
-            _uiState.update { it.copy(isCheckingUpdates = false, updateCheckResult = result) }
+            val cachedReady = (result as? UpdateCheckResult.UpdateAvailable)?.let {
+                updateHandler.getCachedApkFile(appContext, it.latestVersion) != null
+            } ?: false
+            _uiState.update {
+                it.copy(
+                    isCheckingUpdates = false,
+                    updateCheckResult = result,
+                    isUpdateApkReadyToInstall = cachedReady
+                )
+            }
+        }
+    }
+
+    fun clearTransientUpdateStatus() {
+        _uiState.update { state ->
+            val keepResult = state.updateCheckResult as? UpdateCheckResult.UpdateAvailable
+            state.copy(
+                updateCheckResult = keepResult,
+                updateDownloadStatus = null
+            )
         }
     }
 
     fun downloadAndInstallUpdate() {
         val available = _uiState.value.updateCheckResult as? UpdateCheckResult.UpdateAvailable ?: return
         if (_uiState.value.updateDownloadProgress != null) return
+
+        // If already downloaded, re-open Android installer immediately without re-downloading!
+        val cached = updateHandler.getCachedApkFile(appContext, available.latestVersion)
+        if (cached != null) {
+            val launched = updateHandler.launchInAppInstaller(appContext, cached)
+            _uiState.update {
+                it.copy(
+                    isUpdateApkReadyToInstall = true,
+                    updateDownloadStatus = if (launched) "Opening installer…" else "Allow 'Install unknown apps', then tap Install"
+                )
+            }
+            return
+        }
+
         viewModelScope.launch {
-            _uiState.update { it.copy(updateDownloadProgress = 0f, updateDownloadStatus = "Downloading ${available.latestVersion}…") }
+            _uiState.update { it.copy(updateDownloadProgress = 0f, updateDownloadStatus = null) }
             when (val res = updateHandler.downloadAndVerifyApk(appContext, available) { progress ->
                 _uiState.update { it.copy(updateDownloadProgress = progress) }
             }) {
@@ -658,17 +692,14 @@ class MainViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             updateDownloadProgress = null,
-                            updateDownloadStatus = if (launched) {
-                                if (res.sha256Verified) "SHA-256 verified. Opening Android installer…" else "Opening Android installer…"
-                            } else {
-                                "Grant 'Install unknown apps' for Nerd, then tap Install update again."
-                            }
+                            isUpdateApkReadyToInstall = true,
+                            updateDownloadStatus = if (launched) "Opening installer…" else "Allow 'Install unknown apps', then tap Install"
                         )
                     }
                 }
                 is InAppDownloadResult.Failed -> {
                     _uiState.update {
-                        it.copy(updateDownloadProgress = null, updateDownloadStatus = res.reason)
+                        it.copy(updateDownloadProgress = null, updateDownloadStatus = "Download failed")
                     }
                 }
             }

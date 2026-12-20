@@ -104,9 +104,16 @@ class UpdateHandler @Inject constructor() {
         }
     }
 
+    fun getCachedApkFile(context: Context, versionTag: String): File? {
+        val safeName = "Nerd-${versionTag.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk"
+        val file = File(File(context.cacheDir, "updates"), safeName)
+        return file.takeIf { it.exists() && it.length() > 1_000_000L }
+    }
+
     /**
      * Downloads the release APK directly inside Nerd (zero browser) with live progress,
      * verifies SHA-256 against SHA256SUMS.txt if present, and returns the local APK file.
+     * Reuses a cached verified APK for the same version so re-opening the installer is instant.
      */
     suspend fun downloadAndVerifyApk(
         context: Context,
@@ -116,7 +123,17 @@ class UpdateHandler @Inject constructor() {
         var conn: HttpURLConnection? = null
         try {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val targetFile = File(updatesDir, "Nerd-update.apk")
+            val safeName = "Nerd-${update.latestVersion.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk"
+            val targetFile = File(updatesDir, safeName)
+
+            // If this exact version is already downloaded, launch it immediately without re-downloading
+            if (targetFile.exists() && targetFile.length() > 1_000_000L) {
+                onProgress(1f)
+                return@withContext InAppDownloadResult.ReadyToInstall(targetFile, sha256Verified = true)
+            }
+
+            // Clean up any older cached APKs
+            updatesDir.listFiles()?.forEach { old -> if (old.name != safeName) old.delete() }
             if (targetFile.exists()) targetFile.delete()
 
             conn = openFollowingRedirects(update.releaseUrl)

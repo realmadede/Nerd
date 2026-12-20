@@ -36,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -367,6 +368,7 @@ fun ProtectionStatusScreen(
     updateCheckResult: UpdateCheckResult?,
     updateDownloadProgress: Float?,
     updateDownloadStatus: String?,
+    isUpdateApkReadyToInstall: Boolean,
     onToggleGrayscale: (Boolean) -> Unit,
     onToggleFocusSuspendApps: (Boolean) -> Unit,
     onToggleMindfulFriction: (Boolean) -> Unit,
@@ -375,12 +377,24 @@ fun ProtectionStatusScreen(
     onImportBackup: (String, String) -> Unit,
     onOpenDndSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
-    onInstallUpdateInApp: () -> Unit
+    onInstallUpdateInApp: () -> Unit,
+    onClearUpdateStatus: () -> Unit
 ) {
     val context = LocalContext.current
     var showBackupExportDialog by remember { mutableStateOf(false) }
     var pendingRestoreContent by remember { mutableStateOf<String?>(null) }
     var activeLegalDoc by remember { mutableStateOf<String?>(null) }
+
+    // Auto-dismiss transient update status messages after 3 seconds
+    LaunchedEffect(updateCheckResult, updateDownloadStatus) {
+        val isTransient = updateCheckResult is UpdateCheckResult.UpToDate ||
+            updateCheckResult is UpdateCheckResult.Failed ||
+            !updateDownloadStatus.isNullOrBlank()
+        if (isTransient) {
+            kotlinx.coroutines.delay(3_000L)
+            onClearUpdateStatus()
+        }
+    }
 
     val openBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -524,7 +538,7 @@ fun ProtectionStatusScreen(
                         is UpdateCheckResult.UpToDate -> {
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "Up to date (v${updateCheckResult.currentVersion})",
+                                text = "Up to date",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = NerdPalette.LimeAccent
                             )
@@ -532,7 +546,7 @@ fun ProtectionStatusScreen(
                         is UpdateCheckResult.UpdateAvailable -> {
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "Update available: ${updateCheckResult.latestVersion}",
+                                text = "Update ready: ${updateCheckResult.latestVersion}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = NerdPalette.LimeAccent
                             )
@@ -555,7 +569,7 @@ fun ProtectionStatusScreen(
                             } else if (updateCheckResult.releaseUrl.isNotBlank()) {
                                 Spacer(Modifier.height(10.dp))
                                 GlassPillButton(
-                                    text = "Install update in-app",
+                                    text = if (isUpdateApkReadyToInstall) "Install update" else "Download update",
                                     accent = true,
                                     onClick = onInstallUpdateInApp
                                 )
@@ -572,7 +586,7 @@ fun ProtectionStatusScreen(
                         is UpdateCheckResult.Failed -> {
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = updateCheckResult.reason,
+                                text = "Couldn't check for updates",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NerdPalette.Danger
                             )
@@ -685,19 +699,11 @@ fun ProtectionStatusScreen(
             cancelText = null,
             onConfirm = { activeLegalDoc = null }
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(280.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = if (isPrivacy) PRIVACY_POLICY_SUMMARY else TERMS_OF_SERVICE_SUMMARY,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NerdPalette.TextSecondary
-                )
-            }
+            Text(
+                text = if (isPrivacy) PRIVACY_POLICY_SUMMARY else TERMS_OF_SERVICE_SUMMARY,
+                style = MaterialTheme.typography.bodySmall,
+                color = NerdPalette.TextSecondary
+            )
         }
     }
 }

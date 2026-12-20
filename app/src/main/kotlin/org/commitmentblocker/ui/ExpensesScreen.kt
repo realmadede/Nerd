@@ -24,8 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
@@ -55,20 +54,24 @@ import org.commitmentblocker.persistence.ExpenseBudgetEntity
 import org.commitmentblocker.persistence.ExpenseEntity
 import org.commitmentblocker.persistence.IncomeEntity
 import org.commitmentblocker.persistence.RecurringExpenseEntity
+import org.commitmentblocker.ui.components.CashflowComparisonGlassChart
+import org.commitmentblocker.ui.components.ExpensePeriod
+import org.commitmentblocker.ui.components.ExpenseQuantitativeMath
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.GlassStretchChip
 import org.commitmentblocker.ui.components.GlisseGlassTextField
+import org.commitmentblocker.ui.components.InlineLiquidGlassDatePicker
 import org.commitmentblocker.ui.components.LiquidGlassDestructiveDialog
 import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassMenuPopup
 import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.NerdEmptyStateCard
+import org.commitmentblocker.ui.components.SpendTrajectoryGlassChart
 import org.commitmentblocker.ui.theme.NerdPalette
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 
@@ -82,8 +85,8 @@ fun ExpensesScreen(
     lastPdfExportResult: PdfExportResult?,
     lastPdfVerificationResult: PdfVerificationResult?,
     onSelectCurrency: (SupportedCurrency) -> Unit,
-    onAddExpense: (title: String, rawAmount: String, currency: SupportedCurrency, category: String, note: String) -> Unit,
-    onUpdateExpense: (existing: ExpenseEntity, title: String, rawAmount: String, currency: SupportedCurrency, category: String, note: String) -> Unit,
+    onAddExpense: (title: String, rawAmount: String, currency: SupportedCurrency, category: String, note: String, localDateIso: String) -> Unit,
+    onUpdateExpense: (existing: ExpenseEntity, title: String, rawAmount: String, currency: SupportedCurrency, category: String, note: String, localDateIso: String) -> Unit,
     onDeleteExpense: (Long) -> Unit,
     onAddIncome: (title: String, rawAmount: String, currency: SupportedCurrency) -> Unit,
     onDeleteIncome: (Long) -> Unit,
@@ -101,12 +104,12 @@ fun ExpensesScreen(
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
+    var periodMenuExpanded by remember { mutableStateOf(false) }
     var pendingDeleteExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
     var pendingDeleteIncome by remember { mutableStateOf<IncomeEntity?>(null) }
     var pendingDeleteRecurring by remember { mutableStateOf<RecurringExpenseEntity?>(null) }
-    val currentMonth = remember { YearMonth.now() }
-    var selectedMonth by remember { mutableStateOf(currentMonth) }
-    val monthFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US) }
+    val today = remember { LocalDate.now() }
+    var selectedPeriod by remember { mutableStateOf(ExpensePeriod.THIS_MONTH) }
 
     LaunchedEffect(lastPdfExportResult) {
         if (lastPdfExportResult != null) {
@@ -115,28 +118,42 @@ fun ExpensesScreen(
         }
     }
 
-    val monthPrefix = selectedMonth.toString() // YYYY-MM
-    val filtered = remember(expenses, selectedCurrency, monthPrefix) {
-        expenses.filter {
-            it.currencyCode.equals(selectedCurrency.code, ignoreCase = true) &&
-                it.localDateIso.startsWith(monthPrefix)
-        }
-    }
-    val filteredIncomes = remember(incomes, selectedCurrency, monthPrefix) {
-        incomes.filter {
-            it.currencyCode.equals(selectedCurrency.code, ignoreCase = true) &&
-                it.localDateIso.startsWith(monthPrefix)
-        }
-    }
-    val todayIso = remember { LocalDate.now().toString() }
+    val (rangeStart, rangeEnd) = remember(selectedPeriod, today) { selectedPeriod.dateRange(today) }
+    val (prevStart, prevEnd) = remember(selectedPeriod, today) { selectedPeriod.previousDateRange(today) }
+    val exportMonthIso = remember(rangeEnd) { YearMonth.from(rangeEnd).toString() }
 
-    val todayTotal = remember(filtered, todayIso) {
-        filtered.filter { it.localDateIso == todayIso }.sumOf { it.amountMinorUnits }
+    val filtered = remember(expenses, selectedCurrency, rangeStart, rangeEnd) {
+        expenses.filter {
+            val d = runCatching { LocalDate.parse(it.localDateIso) }.getOrNull()
+            it.currencyCode.equals(selectedCurrency.code, ignoreCase = true) &&
+                d != null && !d.isBefore(rangeStart) && !d.isAfter(rangeEnd)
+        }
     }
-    val monthTotal = remember(filtered) {
+    val previousPeriodSpend = remember(expenses, selectedCurrency, prevStart, prevEnd) {
+        expenses.filter {
+            val d = runCatching { LocalDate.parse(it.localDateIso) }.getOrNull()
+            it.currencyCode.equals(selectedCurrency.code, ignoreCase = true) &&
+                d != null && !d.isBefore(prevStart) && !d.isAfter(prevEnd)
+        }.sumOf { it.amountMinorUnits }
+    }
+    val filteredIncomes = remember(incomes, selectedCurrency, rangeStart, rangeEnd) {
+        incomes.filter {
+            val d = runCatching { LocalDate.parse(it.localDateIso) }.getOrNull()
+            it.currencyCode.equals(selectedCurrency.code, ignoreCase = true) &&
+                d != null && !d.isBefore(rangeStart) && !d.isAfter(rangeEnd)
+        }
+    }
+    val todayIso = remember(today) { today.toString() }
+
+    val todayTotal = remember(expenses, selectedCurrency, todayIso) {
+        expenses.filter {
+            it.currencyCode.equals(selectedCurrency.code, ignoreCase = true) && it.localDateIso == todayIso
+        }.sumOf { it.amountMinorUnits }
+    }
+    val periodTotal = remember(filtered) {
         filtered.sumOf { it.amountMinorUnits }
     }
-    val monthIncomeTotal = remember(filteredIncomes) {
+    val periodIncomeTotal = remember(filteredIncomes) {
         filteredIncomes.sumOf { it.amountMinorUnits }
     }
     val monthBudgetCap = remember(budgets, selectedCurrency) {
@@ -144,17 +161,23 @@ fun ExpensesScreen(
             it.currencyCode.equals(selectedCurrency.code, true) && it.category == NerdPdfExporter.TOTAL_BUDGET_KEY
         }?.monthlyLimitMinorUnits
     }
-    val netBalance = monthIncomeTotal - monthTotal
+    val netBalance = periodIncomeTotal - periodTotal
     val currencyRecurring = remember(recurringExpenses, selectedCurrency) {
         recurringExpenses.filter { it.currencyCode.equals(selectedCurrency.code, true) }
     }
-    val categoryTotals = remember(filtered, monthPrefix) {
+    val categoryTotals = remember(filtered) {
         filtered
-            .filter { it.localDateIso.startsWith(monthPrefix) }
             .groupBy { it.category }
             .mapValues { (_, list) -> list.sumOf { it.amountMinorUnits } }
             .entries
             .sortedByDescending { it.value }
+    }
+    val trajectoryAnalysis = remember(filtered, rangeStart, rangeEnd, today) {
+        val dailyMap = filtered
+            .mapNotNull { exp -> runCatching { LocalDate.parse(exp.localDateIso) }.getOrNull()?.let { it to exp.amountMinorUnits } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, list) -> list.sum() }
+        ExpenseQuantitativeMath.computeTrajectory(rangeStart, rangeEnd, today, dailyMap)
     }
 
     LazyColumn(
@@ -165,18 +188,25 @@ fun ExpensesScreen(
         contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header + clean currency dropdown (lands on TZS automatically, no hardcoded "Default")
+        // Header + compact currency dropdown + Calendar period popup + Add pill
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Expenses",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = NerdPalette.TextPrimary
-                )
+                Column {
+                    Text(
+                        text = "Expenses",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = NerdPalette.TextPrimary
+                    )
+                    Text(
+                        text = "${selectedPeriod.label} · ${selectedPeriod.shortSubtitle(today)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NerdPalette.TextSecondary
+                    )
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -207,6 +237,30 @@ fun ExpensesScreen(
                         )
                     }
 
+                    Box {
+                        LiquidGlassIconButton(
+                            size = 42.dp,
+                            onClick = { periodMenuExpanded = !periodMenuExpanded }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = "Select period",
+                                modifier = Modifier.size(19.dp),
+                                tint = NerdPalette.LimeAccent
+                            )
+                        }
+
+                        LiquidGlassMenuPopup(
+                            expanded = periodMenuExpanded,
+                            onDismiss = { periodMenuExpanded = false },
+                            items = ExpensePeriod.entries,
+                            selectedItem = selectedPeriod,
+                            itemLabel = { it.label },
+                            itemSublabel = { it.shortSubtitle(today) },
+                            onSelect = { selectedPeriod = it }
+                        )
+                    }
+
                     GlassPillButton(
                         text = "Add",
                         onClick = { showAddDialog = true },
@@ -215,46 +269,6 @@ fun ExpensesScreen(
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                         }
                     )
-                }
-            }
-        }
-
-        // Month Switcher: < December 2026 >
-        item {
-            LiquidGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 18.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LiquidGlassIconButton(
-                        size = 34.dp,
-                        onClick = { selectedMonth = selectedMonth.minusMonths(1) }
-                    ) {
-                        Icon(Icons.Default.ChevronLeft, contentDescription = "Previous month", modifier = Modifier.size(18.dp))
-                    }
-                    Text(
-                        text = selectedMonth.format(monthFormatter),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = NerdPalette.TextPrimary
-                    )
-                    LiquidGlassIconButton(
-                        size = 34.dp,
-                        enabled = selectedMonth.isBefore(currentMonth),
-                        onClick = { selectedMonth = selectedMonth.plusMonths(1) }
-                    ) {
-                        Icon(
-                            Icons.Default.ChevronRight,
-                            contentDescription = "Next month",
-                            modifier = Modifier.size(18.dp),
-                            tint = if (selectedMonth.isBefore(currentMonth)) NerdPalette.TextPrimary else NerdPalette.TextMuted
-                        )
-                    }
                 }
             }
         }
@@ -270,7 +284,7 @@ fun ExpensesScreen(
                 GlassOutlinedPillButton(text = "Budget", onClick = { showBudgetDialog = true })
                 GlassOutlinedPillButton(text = "Income", onClick = { showIncomeDialog = true })
                 GlassOutlinedPillButton(text = "Recurring", onClick = { showRecurringDialog = true })
-                GlassOutlinedPillButton(text = "Export PDF", onClick = { onExportPdf(monthPrefix) })
+                GlassOutlinedPillButton(text = "Export PDF", onClick = { onExportPdf(exportMonthIso) })
                 GlassOutlinedPillButton(text = "Verify PDF", onClick = onVerifyPdf)
             }
         }
@@ -314,10 +328,10 @@ fun ExpensesScreen(
                         tintStrength = 0.35f
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("This month", style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
+                            Text(selectedPeriod.label, style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
                             Spacer(Modifier.height(6.dp))
-                            Text(selectedCurrency.formatMinorUnits(monthTotal), style = MaterialTheme.typography.titleLarge)
-                            if (monthIncomeTotal > 0L) {
+                            Text(selectedCurrency.formatMinorUnits(periodTotal), style = MaterialTheme.typography.titleLarge)
+                            if (periodIncomeTotal > 0L) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = "Net: ${if (netBalance < 0) "-" else ""}${selectedCurrency.formatMinorUnits(abs(netBalance))}",
@@ -337,10 +351,10 @@ fun ExpensesScreen(
                             Text("Today", style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
                             Spacer(Modifier.height(6.dp))
                             Text(selectedCurrency.formatMinorUnits(todayTotal), style = MaterialTheme.typography.titleLarge, color = NerdPalette.LimeAccent)
-                            if (monthIncomeTotal > 0L) {
+                            if (periodIncomeTotal > 0L) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "Income: ${selectedCurrency.formatMinorUnits(monthIncomeTotal)}",
+                                    text = "Income: ${selectedCurrency.formatMinorUnits(periodIncomeTotal)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = NerdPalette.TextSecondary
                                 )
@@ -350,8 +364,8 @@ fun ExpensesScreen(
                 }
 
                 if (monthBudgetCap != null && monthBudgetCap > 0L) {
-                    val ratio = (monthTotal.toFloat() / monthBudgetCap.toFloat()).coerceIn(0f, 1f)
-                    val overBudget = monthTotal > monthBudgetCap
+                    val ratio = (periodTotal.toFloat() / monthBudgetCap.toFloat()).coerceIn(0f, 1f)
+                    val overBudget = periodTotal > monthBudgetCap
                     LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(
@@ -360,7 +374,7 @@ fun ExpensesScreen(
                             ) {
                                 Text("Monthly budget", style = MaterialTheme.typography.labelLarge)
                                 Text(
-                                    text = "${selectedCurrency.formatMinorUnits(monthTotal)} / ${selectedCurrency.formatMinorUnits(monthBudgetCap)}",
+                                    text = "${selectedCurrency.formatMinorUnits(periodTotal)} / ${selectedCurrency.formatMinorUnits(monthBudgetCap)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (overBudget) NerdPalette.Danger else NerdPalette.LimeAccent
                                 )
@@ -378,6 +392,28 @@ fun ExpensesScreen(
                     }
                 }
             }
+        }
+
+        // Quantitative Financial Charts: Cubic Spline + OLS Projection + ±1σ Volatility Band
+        item {
+            SpendTrajectoryGlassChart(
+                analysis = trajectoryAnalysis,
+                currency = selectedCurrency,
+                budgetCapMinor = if (selectedPeriod == ExpensePeriod.THIS_MONTH || selectedPeriod == ExpensePeriod.LAST_MONTH) monthBudgetCap else null,
+                periodLabel = selectedPeriod.label
+            )
+        }
+
+        // Dual-series Income vs. Spend Comparison Chart
+        item {
+            CashflowComparisonGlassChart(
+                expenses = filtered,
+                incomes = filteredIncomes,
+                rangeStart = rangeStart,
+                rangeEnd = rangeEnd,
+                previousPeriodSpend = previousPeriodSpend,
+                currency = selectedCurrency
+            )
         }
 
         if (currencyRecurring.isNotEmpty()) {
@@ -451,9 +487,12 @@ fun ExpensesScreen(
             }
         }
 
-        // Category breakdown
-        if (categoryTotals.isNotEmpty() && monthTotal > 0L) {
+        // Category breakdown with proportional stacked bar & Shannon concentration index
+        if (categoryTotals.isNotEmpty() && periodTotal > 0L) {
             item {
+                val concentration = remember(categoryTotals) {
+                    ExpenseQuantitativeMath.categoryConcentrationIndex(categoryTotals.map { it.value })
+                }
                 LiquidGlassSurface(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 20.dp
@@ -462,9 +501,21 @@ fun ExpensesScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("By category", style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Spend by category", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "Concentration ${String.format(Locale.US, "%.2f", concentration)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NerdPalette.TextSecondary
+                            )
+                        }
                         categoryTotals.forEachIndexed { idx, (cat, total) ->
-                            val ratio = (total.toFloat() / monthTotal.toFloat()).coerceIn(0f, 1f)
+                            val ratio = (total.toFloat() / periodTotal.toFloat()).coerceIn(0f, 1f)
+                            val pct = String.format(Locale.US, "%.1f%%", ratio * 100f)
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -472,7 +523,7 @@ fun ExpensesScreen(
                                 ) {
                                     Text(cat, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        text = selectedCurrency.formatMinorUnits(total),
+                                        text = "$pct · ${selectedCurrency.formatMinorUnits(total)}",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = NerdPalette.TextSecondary
                                     )
@@ -557,8 +608,8 @@ fun ExpensesScreen(
         AddExpenseDialog(
             initialCurrency = selectedCurrency,
             onDismiss = { showAddDialog = false },
-            onConfirm = { title, amount, currency, category, note ->
-                onAddExpense(title, amount, currency, category, note)
+            onConfirm = { title, amount, currency, category, note, dateIso ->
+                onAddExpense(title, amount, currency, category, note, dateIso)
                 showAddDialog = false
             }
         )
@@ -573,6 +624,7 @@ fun ExpensesScreen(
             val frac = abs(exp.amountMinorUnits % 100)
             "$whole.${frac.toString().padStart(2, '0')}"
         }
+        val initialDate = runCatching { LocalDate.parse(exp.localDateIso) }.getOrDefault(LocalDate.now())
         AddExpenseDialog(
             initialCurrency = expCurrency,
             dialogTitle = "Edit expense",
@@ -580,9 +632,10 @@ fun ExpensesScreen(
             initialAmount = initialAmt,
             initialCategory = exp.category,
             initialNote = exp.note,
+            initialDate = initialDate,
             onDismiss = { editingExpense = null },
-            onConfirm = { title, amount, currency, category, note ->
-                onUpdateExpense(exp, title, amount, currency, category, note)
+            onConfirm = { title, amount, currency, category, note, dateIso ->
+                onUpdateExpense(exp, title, amount, currency, category, note, dateIso)
                 editingExpense = null
             }
         )
@@ -753,8 +806,9 @@ private fun AddExpenseDialog(
     initialAmount: String = "",
     initialCategory: String = ExpenseCategories.ALL.first(),
     initialNote: String = "",
+    initialDate: LocalDate = LocalDate.now(),
     onDismiss: () -> Unit,
-    onConfirm: (String, String, SupportedCurrency, String, String) -> Unit
+    onConfirm: (String, String, SupportedCurrency, String, String, String) -> Unit
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var amount by remember { mutableStateOf(initialAmount) }
@@ -762,13 +816,14 @@ private fun AddExpenseDialog(
     var currencyDropdown by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf(initialCategory) }
     var note by remember { mutableStateOf(initialNote) }
+    var selectedDate by remember { mutableStateOf(initialDate) }
 
     LiquidGlassModal(
         title = dialogTitle,
         onDismiss = onDismiss,
         confirmText = "Save",
         confirmEnabled = title.trim().isNotEmpty() && currency.parseToMinorUnits(amount) != null,
-        onConfirm = { onConfirm(title, amount, currency, category, note) }
+        onConfirm = { onConfirm(title, amount, currency, category, note, selectedDate.toString()) }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             GlisseGlassTextField(
@@ -826,6 +881,10 @@ private fun AddExpenseDialog(
                 value = note,
                 onValueChange = { note = it },
                 placeholder = "Note (optional)"
+            )
+            InlineLiquidGlassDatePicker(
+                selectedDate = selectedDate,
+                onSelectDate = { selectedDate = it }
             )
         }
     }

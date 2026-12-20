@@ -572,10 +572,18 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) { preferences.setDefaultCurrencyCode(currency.code) }
     }
 
-    fun addExpense(title: String, rawAmount: String, currency: SupportedCurrency, category: String, note: String) {
+    fun addExpense(
+        title: String,
+        rawAmount: String,
+        currency: SupportedCurrency,
+        category: String,
+        note: String,
+        localDateIso: String = LocalDate.now().toString()
+    ) {
         val cleanedTitle = title.trim()
         val minorUnits = currency.parseToMinorUnits(rawAmount) ?: return
         if (cleanedTitle.isEmpty()) return
+        val safeDate = runCatching { LocalDate.parse(localDateIso).toString() }.getOrDefault(LocalDate.now().toString())
         viewModelScope.launch(Dispatchers.IO) {
             expenseDao.insertExpense(
                 ExpenseEntity(
@@ -585,7 +593,7 @@ class MainViewModel @Inject constructor(
                     category = category,
                     note = note.trim(),
                     timestampEpochMs = System.currentTimeMillis(),
-                    localDateIso = LocalDate.now().toString()
+                    localDateIso = safeDate
                 )
             )
         }
@@ -597,11 +605,13 @@ class MainViewModel @Inject constructor(
         rawAmount: String,
         currency: SupportedCurrency,
         category: String,
-        note: String
+        note: String,
+        localDateIso: String = existing.localDateIso
     ) {
         val cleanedTitle = title.trim()
         val minorUnits = currency.parseToMinorUnits(rawAmount) ?: return
         if (cleanedTitle.isEmpty()) return
+        val safeDate = runCatching { LocalDate.parse(localDateIso).toString() }.getOrDefault(existing.localDateIso)
         viewModelScope.launch(Dispatchers.IO) {
             expenseDao.insertExpense(
                 existing.copy(
@@ -609,7 +619,8 @@ class MainViewModel @Inject constructor(
                     amountMinorUnits = minorUnits,
                     currencyCode = currency.code,
                     category = category,
-                    note = note.trim()
+                    note = note.trim(),
+                    localDateIso = safeDate
                 )
             )
         }

@@ -3,6 +3,8 @@ package org.commitmentblocker.usage
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import dagger.hilt.android.AndroidEntryPoint
@@ -25,7 +27,8 @@ import javax.inject.Inject
 
 /**
  * AccessibilityService providing real no-ADB enforcement on standard Android installs:
- * 1. Immediately blocks tracked apps that reached their daily limit or are inside an active Lockdown Window
+ * 1. Immediately blocks tracked apps that reached their daily limit, are inside an active Lockdown Window,
+ *    or during active Focus Mode — both on app launch AND mid-session when ForegroundMonitorService detects limit hit.
  * 2. Launches the 10-second Mindful Friction pause screen when enabled (with a 5-minute cooldown)
  * 3. Blocks configured websites across Chrome, Brave, Edge, Firefox, Samsung Internet, and Opera
  */
@@ -41,8 +44,14 @@ class CommitmentAccessibilityService : AccessibilityService() {
     @Inject lateinit var dailyResetEvaluator: DailyResetEvaluator
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val frictionCooldownMs = ConcurrentHashMap<String, Long>()
     private val blockCooldownMs = ConcurrentHashMap<String, Long>()
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        activeInstance = this
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
@@ -53,6 +62,24 @@ class CommitmentAccessibilityService : AccessibilityService() {
 
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName || pkg in SAFE_SYSTEM_PACKAGES) return
+
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            currentForegroundPackage = pkg
+        }
+
+        // Fast-path: if ForegroundMonitorService already flagged this app as blocked/limit-reached,
+        // kick the user out immediately even on content/scroll events while still inside the app.
+        val cachedBlock = blockedPackagesReason[pkg]
+        if (cachedBlock != null) {
+            val appName = resolveAppName(pkg)
+            enforceBlock(
+                key = "app:$pkg",
+                title = cachedBlock.first,
+                target = appName,
+                subtitle = cachedBlock.second
+            )
+            return
+        }
 
         val isBrowser = pkg in BROWSER_URL_BAR_IDS.keys
         if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && !isBrowser) return
@@ -117,6 +144,7 @@ class CommitmentAccessibilityService : AccessibilityService() {
                     inLockdown -> "Lockdown active" to "$appName is locked during your scheduled lockdown window."
                     else -> "Daily limit reached" to "You reached your ${todayUsage?.limitMinutes ?: 30}m daily limit for $appName."
                 }
+                blockedPackagesReason[pkg] = blockTitle to blockSubtitle
                 enforceBlock(
                     key = "app:$pkg",
                     title = blockTitle,
@@ -152,17 +180,19 @@ class CommitmentAccessibilityService : AccessibilityService() {
         if (now - last < 1_500L) return
         blockCooldownMs[key] = now
 
-        performGlobalAction(GLOBAL_ACTION_HOME)
-        val intent = Intent().apply {
-            component = ComponentName(packageName, APP_BLOCK_OVERLAY_ACTIVITY)
-            putExtra("extra_title", title)
-            putExtra("extra_target", target)
-            putExtra("extra_subtitle", subtitle)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-        try {
-            startActivity(intent)
-        } catch (_: Exception) {
+        mainHandler.post {
+            try {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                val intent = Intent().apply {
+                    component = ComponentName(packageName, APP_BLOCK_OVERLAY_ACTIVITY)
+                    putExtra("extra_title", title)
+                    putExtra("extra_target", target)
+                    putExtra("extra_subtitle", subtitle)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                startActivity(intent)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -189,11 +219,57 @@ class CommitmentAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         scope.cancel()
         super.onDestroy()
     }
 
     companion object {
+        @Volatile
+        var activeInstance: CommitmentAccessibilityService? = null
+            private set
+
+        @Volatile
+        var currentForegroundPackage: String? = null
+            private set
+
+        private val blockedPackagesReason = ConcurrentHashMap<String, Pair<String, String>>()
+
+        /**
+         * Called by ForegroundMonitorService / UsageStatsTracker every 5 seconds when a tracked app
+         * crosses its daily limit, enters a lockdown window, or Focus Mode locks it.
+         * Immediately closes the app if it is currently open in the foreground.
+         */
+        fun kickOutIfInForeground(targetPackage: String, title: String, subtitle: String) {
+            blockedPackagesReason[targetPackage] = title to subtitle
+            val service = activeInstance ?: return
+            val liveForeground = try {
+                service.rootInActiveWindow?.packageName?.toString()
+            } catch (_: Exception) {
+                null
+            } ?: currentForegroundPackage
+
+            if (liveForeground == targetPackage) {
+                val appName = service.resolveAppName(targetPackage)
+                service.enforceBlock(
+                    key = "app:$targetPackage",
+                    title = title,
+                    target = appName,
+                    subtitle = subtitle
+                )
+            }
+        }
+
+        fun clearBlockedPackage(packageName: String) {
+            blockedPackagesReason.remove(packageName)
+        }
+
+        fun clearAllBlockedPackages() {
+            blockedPackagesReason.clear()
+        }
+
         private const val MINDFUL_FRICTION_ACTIVITY = "org.commitmentblocker.focus.MindfulFrictionActivity"
         private const val APP_BLOCK_OVERLAY_ACTIVITY = "org.commitmentblocker.focus.AppBlockOverlayActivity"
         private const val FRICTION_COOLDOWN_MS = 5 * 60_000L

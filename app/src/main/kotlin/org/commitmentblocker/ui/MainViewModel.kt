@@ -324,6 +324,12 @@ class MainViewModel @Inject constructor(
                     )
                 }
                 if (commitment != null) {
+                    if (commitment.status == CommitmentStatus.ACTIVE) {
+                        try {
+                            ForegroundMonitorService.start(appContext)
+                        } catch (_: Exception) {
+                        }
+                    }
                     observeCommitmentDetails(commitment, trustedNow)
                     viewModelScope.launch(Dispatchers.IO) {
                         val domains = focusAndTodoDao.getBlockedDomains(commitment.id).map { it.domain }

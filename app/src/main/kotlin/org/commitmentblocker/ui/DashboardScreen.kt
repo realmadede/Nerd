@@ -1,5 +1,7 @@
 package org.commitmentblocker.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,12 +31,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.DailyAppUsage
 import org.commitmentblocker.commitment.ShieldTimeWindow
 import org.commitmentblocker.security.DeviceProtectionStatus
 import org.commitmentblocker.ui.components.DotMatrixText
+import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.theme.NerdPalette
 import java.time.Instant
@@ -55,6 +59,7 @@ fun ActiveCommitmentDashboard(
     trustedNowEpochMs: Long,
     resolveLabel: (String) -> String
 ) {
+    val context = LocalContext.current
     val usageByPkg = remember(todayUsage) { todayUsage.associateBy { it.packageName } }
     val remainingMs = commitment.remainingMillisAt(trustedNowEpochMs)
     val remainingDays = remainingMs / 86_400_000L
@@ -88,6 +93,53 @@ fun ActiveCommitmentDashboard(
                         style = MaterialTheme.typography.labelMedium,
                         color = NerdPalette.TextSecondary
                     )
+                }
+            }
+        }
+
+        // Prominent warning if standard-mode Accessibility blocker is OFF
+        if (protectionStatus != null && !protectionStatus.isDeviceOwner && !protectionStatus.isAccessibilityEnabled) {
+            item {
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp,
+                    tintColor = Color(0xFF471A1A),
+                    tintStrength = 0.55f
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = NerdPalette.Danger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "App-blocking service is off",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = NerdPalette.TextPrimary
+                            )
+                        }
+                        Text(
+                            text = "Turn on Nerd in Accessibility so Android lets Nerd automatically close apps the moment they hit their daily limit.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary
+                        )
+                        GlassPillButton(
+                            text = "Enable Accessibility",
+                            accent = true,
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }

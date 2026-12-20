@@ -1,6 +1,5 @@
 package org.commitmentblocker.ui
 
-import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -26,16 +25,13 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +55,10 @@ import org.commitmentblocker.security.DeviceProtectionStatus
 import org.commitmentblocker.ui.components.DotMatrixText
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
+import org.commitmentblocker.ui.components.GlisseGlassTextField
+import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.components.SingleAccentBarChart
 import org.commitmentblocker.ui.theme.NerdPalette
 import org.commitmentblocker.update.UpdateCheckResult
@@ -188,14 +187,11 @@ fun UsageReportsScreen(
 
         if (commitment == null) {
             item {
-                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    Text(
-                        text = "No commitment usage data recorded yet.",
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NerdPalette.TextSecondary
-                    )
-                }
+                NerdEmptyStateCard(
+                    icon = Icons.Default.Insights,
+                    title = "No commitment data yet",
+                    subtitle = "Activate a commitment on Shield to track daily app usage"
+                )
             }
             return@LazyColumn
         }
@@ -363,7 +359,6 @@ fun ProtectionStatusScreen(
     focusSuspendTrackedApps: Boolean,
     mindfulFrictionEnabled: Boolean,
     biometricLockEnabled: Boolean,
-    smsParserEnabled: Boolean,
     lastBackupResult: BackupResult?,
     isCheckingUpdates: Boolean,
     updateCheckResult: UpdateCheckResult?,
@@ -371,7 +366,6 @@ fun ProtectionStatusScreen(
     onToggleFocusSuspendApps: (Boolean) -> Unit,
     onToggleMindfulFriction: (Boolean) -> Unit,
     onToggleBiometricLock: (Boolean) -> Unit,
-    onToggleSmsParser: (Boolean) -> Unit,
     onExportBackup: (String) -> Unit,
     onImportBackup: (String, String) -> Unit,
     onOpenDndSettings: () -> Unit,
@@ -380,10 +374,6 @@ fun ProtectionStatusScreen(
     val context = LocalContext.current
     var showBackupExportDialog by remember { mutableStateOf(false) }
     var pendingRestoreContent by remember { mutableStateOf<String?>(null) }
-
-    val smsPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) onToggleSmsParser(true)
-    }
 
     val openBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -465,14 +455,6 @@ fun ProtectionStatusScreen(
                     ToggleRow("Lock tracked apps during Focus", focusSuspendTrackedApps, onToggleFocusSuspendApps)
                     ToggleRow("10s Mindful Friction pause", mindfulFrictionEnabled, onToggleMindfulFriction)
                     ToggleRow("Device PIN / Biometric lock (Expenses)", biometricLockEnabled, onToggleBiometricLock)
-                    ToggleRow(
-                        label = "Offline Mobile Money SMS parser",
-                        checked = smsParserEnabled,
-                        onCheckedChange = { enable ->
-                            if (enable) smsPermLauncher.launch(Manifest.permission.RECEIVE_SMS)
-                            else onToggleSmsParser(false)
-                        }
-                    )
                 }
             }
         }
@@ -617,60 +599,44 @@ fun ProtectionStatusScreen(
 
     if (showBackupExportDialog) {
         var pass by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showBackupExportDialog = false },
-            title = { Text("Encrypt backup") },
-            text = {
-                OutlinedTextField(
-                    value = pass,
-                    onValueChange = { pass = it },
-                    label = { Text("Passphrase (min 6 chars)") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                GlassPillButton(
-                    text = "Export",
-                    enabled = pass.length >= 6,
-                    onClick = {
-                        onExportBackup(pass)
-                        showBackupExportDialog = false
-                    }
-                )
-            },
-            dismissButton = { TextButton(onClick = { showBackupExportDialog = false }) { Text("Cancel") } }
-        )
+        LiquidGlassModal(
+            title = "Encrypt backup",
+            onDismiss = { showBackupExportDialog = false },
+            confirmText = "Export",
+            confirmEnabled = pass.length >= 6,
+            onConfirm = {
+                onExportBackup(pass)
+                showBackupExportDialog = false
+            }
+        ) {
+            GlisseGlassTextField(
+                value = pass,
+                onValueChange = { pass = it },
+                placeholder = "Passphrase (min 6 chars)",
+                visualTransformation = PasswordVisualTransformation()
+            )
+        }
     }
 
     if (pendingRestoreContent != null) {
         var pass by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { pendingRestoreContent = null },
-            title = { Text("Decrypt & restore backup") },
-            text = {
-                OutlinedTextField(
-                    value = pass,
-                    onValueChange = { pass = it },
-                    label = { Text("Backup passphrase") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                GlassPillButton(
-                    text = "Restore",
-                    enabled = pass.length >= 6,
-                    onClick = {
-                        onImportBackup(pendingRestoreContent!!, pass)
-                        pendingRestoreContent = null
-                    }
-                )
-            },
-            dismissButton = { TextButton(onClick = { pendingRestoreContent = null }) { Text("Cancel") } }
-        )
+        LiquidGlassModal(
+            title = "Restore backup",
+            onDismiss = { pendingRestoreContent = null },
+            confirmText = "Restore",
+            confirmEnabled = pass.length >= 6,
+            onConfirm = {
+                onImportBackup(pendingRestoreContent!!, pass)
+                pendingRestoreContent = null
+            }
+        ) {
+            GlisseGlassTextField(
+                value = pass,
+                onValueChange = { pass = it },
+                placeholder = "Backup passphrase",
+                visualTransformation = PasswordVisualTransformation()
+            )
+        }
     }
 }
 

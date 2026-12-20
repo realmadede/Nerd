@@ -22,9 +22,6 @@
     <!-- Opt-in, strictly user-triggered GitHub Releases update check (zero telemetry, zero background calls) -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Optional, strictly on-device East Africa Mobile Money SMS expense parser (disabled by default) -->
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
-
     <!--
         Package visibility: request ONLY launcher-visible applications and default
         home/dialer resolution needed for dynamic app selection and safety exclusions.
@@ -150,19 +147,6 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop" />
-
-        <!-- Opt-in 100% Offline Mobile Money SMS Parser & 1-tap Log Action -->
-        <receiver
-            android:name="org.commitmentblocker.expenses.MobileMoneySmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
-        <receiver
-            android:name="org.commitmentblocker.expenses.LogParsedExpenseReceiver"
-            android:exported="false" />
 
         <!-- Home Screen Widget -->
         <receiver

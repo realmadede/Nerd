@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Edit
@@ -28,14 +29,11 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,7 +51,10 @@ import org.commitmentblocker.ui.components.DotMatrixText
 import org.commitmentblocker.ui.components.FocusRulerScrubber
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
+import org.commitmentblocker.ui.components.GlisseGlassTextField
+import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.components.RadialFocusDial
 import org.commitmentblocker.ui.theme.NerdPalette
 import java.time.LocalDate
@@ -397,17 +398,11 @@ fun FocusAndTodoScreen(
 
         if (tasks.isEmpty()) {
             item {
-                LiquidGlassSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp
-                ) {
-                    Text(
-                        text = "Add a task and tap it to attach it to your next Do Not Disturb focus session.",
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NerdPalette.TextSecondary
-                    )
-                }
+                NerdEmptyStateCard(
+                    icon = Icons.Default.Checklist,
+                    title = "No tasks yet",
+                    subtitle = "Tap Add task to link one to your next focus session"
+                )
             }
         } else {
             items(tasks, key = { it.id }) { task ->
@@ -487,14 +482,11 @@ fun FocusAndTodoScreen(
 
         if (habits.isEmpty()) {
             item {
-                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    Text(
-                        text = "Add recurring daily habits to track streaks alongside your focus score.",
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NerdPalette.TextSecondary
-                    )
-                }
+                NerdEmptyStateCard(
+                    icon = Icons.Default.Repeat,
+                    title = "No daily habits yet",
+                    subtitle = "Add a daily non-negotiable to build your streak"
+                )
             }
         } else {
             items(habits, key = { it.id }) { habit ->
@@ -544,91 +536,61 @@ fun FocusAndTodoScreen(
 
     if (showStopNoteDialog) {
         var note by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showStopNoteDialog = false },
-            title = { Text("End focus session") },
-            text = {
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("What did you finish? (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                GlassPillButton(
-                    text = "Finish",
-                    accent = true,
-                    onClick = {
-                        onStopFocus(note)
-                        showStopNoteDialog = false
-                    }
-                )
-            },
-            dismissButton = {
-                TextButton(onClick = { showStopNoteDialog = false }) { Text("Keep going") }
+        LiquidGlassModal(
+            title = "End focus session",
+            onDismiss = { showStopNoteDialog = false },
+            confirmText = "Finish",
+            cancelText = "Keep going",
+            onConfirm = {
+                onStopFocus(note)
+                showStopNoteDialog = false
             }
-        )
+        ) {
+            GlisseGlassTextField(
+                value = note,
+                onValueChange = { note = it },
+                placeholder = "What did you finish? (optional)"
+            )
+        }
     }
 
     if (showAddHabitDialog) {
         var habitTitle by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showAddHabitDialog = false },
-            title = { Text("New daily habit") },
-            text = {
-                OutlinedTextField(
-                    value = habitTitle,
-                    onValueChange = { habitTitle = it },
-                    label = { Text("Habit (e.g. Read 30m, Workout)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                GlassPillButton(
-                    text = "Save",
-                    enabled = habitTitle.trim().isNotEmpty(),
-                    onClick = {
-                        onAddHabit(habitTitle)
-                        showAddHabitDialog = false
-                    }
-                )
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddHabitDialog = false }) { Text("Cancel") }
+        LiquidGlassModal(
+            title = "New daily habit",
+            onDismiss = { showAddHabitDialog = false },
+            confirmText = "Save",
+            confirmEnabled = habitTitle.trim().isNotEmpty(),
+            onConfirm = {
+                onAddHabit(habitTitle)
+                showAddHabitDialog = false
             }
-        )
+        ) {
+            GlisseGlassTextField(
+                value = habitTitle,
+                onValueChange = { habitTitle = it },
+                placeholder = "Habit (e.g. Read 30m, Workout)"
+            )
+        }
     }
 
     if (showEditTitleDialog) {
         var titleDraft by remember { mutableStateOf(focusState.linkedTaskTitle) }
-        AlertDialog(
-            onDismissRequest = { showEditTitleDialog = false },
-            title = { Text("Focus label") },
-            text = {
-                OutlinedTextField(
-                    value = titleDraft,
-                    onValueChange = { titleDraft = it },
-                    label = { Text("What are you working on") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                GlassPillButton(
-                    text = "Save",
-                    onClick = {
-                        onEditTitle(titleDraft)
-                        showEditTitleDialog = false
-                    }
-                )
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditTitleDialog = false }) { Text("Cancel") }
+        LiquidGlassModal(
+            title = "Focus label",
+            onDismiss = { showEditTitleDialog = false },
+            confirmText = "Save",
+            onConfirm = {
+                onEditTitle(titleDraft)
+                showEditTitleDialog = false
             }
-        )
+        ) {
+            GlisseGlassTextField(
+                value = titleDraft,
+                onValueChange = { titleDraft = it },
+                placeholder = "What are you working on"
+            )
+        }
     }
 
     if (showAddTaskDialog) {
@@ -651,59 +613,47 @@ private fun AddTodoDialog(
     var customTag by remember { mutableStateOf("") }
     var minutes by remember { mutableIntStateOf(25) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("New task") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Task title") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = customTag,
-                    onValueChange = { customTag = it },
-                    label = { Text("Tag (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(15, 25, 45, 60).forEach { mins ->
-                        val selected = minutes == mins
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(34.dp)
-                                .clip(CircleShape)
-                                .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
-                                .clickable { minutes = mins },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "${mins}m",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
-                            )
-                        }
+    LiquidGlassModal(
+        title = "New task",
+        onDismiss = onDismiss,
+        confirmText = "Create",
+        confirmEnabled = title.trim().isNotEmpty(),
+        onConfirm = { onConfirm(title, customTag.trim(), minutes) }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GlisseGlassTextField(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = "Task title"
+            )
+            GlisseGlassTextField(
+                value = customTag,
+                onValueChange = { customTag = it },
+                placeholder = "Tag (optional)"
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(15, 25, 45, 60).forEach { mins ->
+                    val selected = minutes == mins
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
+                            .clickable { minutes = mins },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${mins}m",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            GlassPillButton(
-                text = "Save",
-                onClick = { onConfirm(title, customTag.trim(), minutes) },
-                enabled = title.trim().isNotEmpty()
-            )
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+    }
 }

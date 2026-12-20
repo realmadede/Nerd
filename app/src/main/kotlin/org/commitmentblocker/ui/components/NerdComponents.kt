@@ -1,5 +1,7 @@
 package org.commitmentblocker.ui.components
 
+import android.view.HapticFeedbackConstants
+import android.view.SoundEffectConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -33,9 +35,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -55,12 +60,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,9 +75,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.kyant.backdrop.Backdrop
@@ -183,7 +195,7 @@ fun LiquidGlassSurface(
                 )
             },
             onDrawSurface = {
-                drawRect(tintColor.copy(alpha = tintStrength.coerceIn(0.05f, 0.45f)))
+                drawRect(tintColor.copy(alpha = tintStrength.coerceIn(0.05f, 0.85f)))
             }
         )
     } else {
@@ -233,7 +245,7 @@ fun GlassPillButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .height(42.dp)
+            .height(44.dp)
             .clip(CircleShape)
             .background(bgColor)
             .clickable(
@@ -295,12 +307,11 @@ fun GlassOutlinedPillButton(
 
     LiquidGlassSurface(
         modifier = modifier
-            .wrapContentWidth()
             .graphicsLayer {
                 this.scaleX = scaleX
                 this.scaleY = scaleY
             }
-            .height(38.dp)
+            .height(44.dp)
             .clip(CircleShape)
             .clickable(
                 enabled = enabled,
@@ -310,29 +321,33 @@ fun GlassOutlinedPillButton(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
-        cornerRadius = 19.dp,
+        cornerRadius = 22.dp,
         tintColor = if (pressed) Color(0xFFFFFFFF) else Color(0xFFDDE2FF),
         tintStrength = if (pressed) 0.24f else 0.11f,
         blurRadius = 8.dp,
         refractionHeight = if (pressed) 14.dp else 10.dp,
         refractionAmount = if (pressed) 26.dp else 18.dp
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+                .padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (enabled) NerdPalette.TextPrimary else NerdPalette.TextMuted,
-                maxLines = 1
-            )
-            if (trailing != null) {
-                Spacer(Modifier.width(4.dp))
-                trailing()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (enabled) NerdPalette.TextPrimary else NerdPalette.TextMuted,
+                    maxLines = 1
+                )
+                if (trailing != null) {
+                    Spacer(Modifier.width(4.dp))
+                    trailing()
+                }
             }
         }
     }
@@ -563,13 +578,13 @@ fun <T> LiquidGlassMenuPopup(
                 ) + shrinkVertically(shrinkTowards = Alignment.Top)
             ) {
                 LiquidGlassSurface(
-                    modifier = Modifier.width(220.dp),
+                    modifier = Modifier.width(232.dp),
                     cornerRadius = 22.dp,
-                    tintColor = Color(0xFF181A24),
-                    tintStrength = 0.34f,
-                    blurRadius = 14.dp,
-                    refractionHeight = 16.dp,
-                    refractionAmount = 28.dp,
+                    tintColor = Color(0xFF10121A),
+                    tintStrength = 0.76f,
+                    blurRadius = 24.dp,
+                    refractionHeight = 14.dp,
+                    refractionAmount = 24.dp,
                     backdropOverride = contentBackdrop
                 ) {
                     Column(
@@ -647,7 +662,239 @@ fun NerdBrandMark(modifier: Modifier = Modifier, size: Dp = 22.dp) {
 }
 
 /**
- * Interactive horizontal ruler scrubber matching the Focus timer reference screen.
+ * Glisse-style Liquid Glass Modal:
+ * Centered translucent glass panel with title bar + circular glass close button,
+ * scrollable body, and right-aligned pill footer actions (replaces legacy Material AlertDialog).
+ */
+@Composable
+fun LiquidGlassModal(
+    title: String,
+    onDismiss: () -> Unit,
+    confirmText: String,
+    confirmEnabled: Boolean = true,
+    confirmAccent: Boolean = true,
+    onConfirm: () -> Unit,
+    cancelText: String = "Cancel",
+    content: @Composable () -> Unit
+) {
+    val contentBackdrop = LocalScrollingContentBackdrop.current ?: LocalNerdBackdrop.current
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        var visible by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { visible = true }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x70000000))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn() + scaleIn(
+                    initialScale = 0.88f,
+                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)
+                )
+            ) {
+                LiquidGlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        ),
+                    cornerRadius = 26.dp,
+                    tintColor = Color(0xFF14161F),
+                    tintStrength = 0.74f,
+                    blurRadius = 26.dp,
+                    refractionHeight = 16.dp,
+                    refractionAmount = 26.dp,
+                    backdropOverride = contentBackdrop
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, Color(0x36FFFFFF), RoundedCornerShape(26.dp))
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // Title bar with circular glass close button
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = NerdPalette.TextPrimary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x22FFFFFF))
+                                    .border(1.dp, Color(0x30FFFFFF), CircleShape)
+                                    .clickable(onClick = onDismiss),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Close",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = NerdPalette.TextPrimary
+                                )
+                            }
+                        }
+
+                        content()
+
+                        Spacer(Modifier.height(2.dp))
+
+                        // Right-aligned pill footer matching Glisse Modal
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            GlassOutlinedPillButton(
+                                text = cancelText,
+                                onClick = onDismiss
+                            )
+                            GlassPillButton(
+                                text = confirmText,
+                                enabled = confirmEnabled,
+                                accent = confirmAccent,
+                                onClick = onConfirm
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Glisse-style sleek pill glass text input field with focus ring.
+ */
+@Composable
+fun GlisseGlassTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .clip(CircleShape)
+            .background(if (focused) Color(0x24FFFFFF) else Color(0x16FFFFFF))
+            .border(
+                width = if (focused) 1.4.dp else 1.dp,
+                color = if (focused) Color(0x88FFFFFF) else Color(0x28FFFFFF),
+                shape = CircleShape
+            )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+                color = NerdPalette.TextMuted
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = NerdPalette.TextPrimary),
+            cursorBrush = SolidColor(NerdPalette.LimeAccent),
+            keyboardOptions = keyboardOptions,
+            visualTransformation = visualTransformation,
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { focused = it.isFocused }
+        )
+    }
+}
+
+/**
+ * Clean, crafted Liquid Glass empty state card used across all tabs.
+ */
+@Composable
+fun NerdEmptyStateCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier
+) {
+    LiquidGlassSurface(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 22.dp,
+        tintColor = Color(0xFF1A1C26),
+        tintStrength = 0.28f
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x1EFFFFFF))
+                    .border(1.dp, Color(0x2EFFFFFF), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = NerdPalette.LimeAccent
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = NerdPalette.TextPrimary,
+                textAlign = TextAlign.Center
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NerdPalette.TextSecondary,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Dynamic camera-style scrolling ruler scrubber:
+ * - Tick marks physically glide left/right under the fixed center lime indicator as you drag
+ * - Plays crisp wheel-detent haptic vibration (CLOCK_TICK) + subtle mechanical click sound on every minute tick!
  */
 @Composable
 fun FocusRulerScrubber(
@@ -658,26 +905,32 @@ fun FocusRulerScrubber(
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val accent = NerdPalette.LimeAccent
     val tickColor = Color(0x55FFFFFF)
-    val majorTickColor = Color(0x99FFFFFF)
+    val majorTickColor = Color(0xAAFFFFFF)
+    var subTickPx by remember { mutableFloatStateOf(0f) }
+    val tickSpacingDp = 12.dp
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .pointerInput(enabled, valueMinutes) {
                 if (!enabled) return@pointerInput
-                var dragAccum = 0f
-                detectHorizontalDragGestures { _, dragAmount ->
-                    dragAccum -= dragAmount
-                    val stepPx = 14f
-                    if (abs(dragAccum) >= stepPx) {
-                        val delta = (dragAccum / stepPx).roundToInt()
-                        dragAccum -= delta * stepPx
-                        val next = (valueMinutes + delta).coerceIn(minMinutes, maxMinutes)
+                val stepPx = tickSpacingDp.toPx()
+                detectHorizontalDragGestures(
+                    onDragEnd = { subTickPx = 0f },
+                    onDragCancel = { subTickPx = 0f }
+                ) { change, dragAmount ->
+                    change.consume()
+                    subTickPx -= dragAmount
+                    val deltaMinutes = (subTickPx / stepPx).toInt()
+                    if (deltaMinutes != 0) {
+                        subTickPx -= deltaMinutes * stepPx
+                        val next = (valueMinutes + deltaMinutes).coerceIn(minMinutes, maxMinutes)
                         if (next != valueMinutes) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            view.playSoundEffect(SoundEffectConstants.CLICK)
                             onValueChange(next)
                         }
                     }
@@ -687,34 +940,41 @@ fun FocusRulerScrubber(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp)
+                .height(38.dp)
         ) {
-            val totalTicks = 31
-            val centerIdx = totalTicks / 2
-            val spacing = size.width / (totalTicks - 1)
+            val stepPx = tickSpacingDp.toPx()
+            val centerX = size.width / 2f
             val centerY = size.height / 2f
+            val visibleHalfTicks = (centerX / stepPx).toInt() + 2
 
-            for (i in 0 until totalTicks) {
-                val x = i * spacing
-                val isCenter = i == centerIdx
-                val isMajor = (i - centerIdx) % 5 == 0
-                val halfH = when {
-                    isCenter -> 15.dp.toPx()
-                    isMajor -> 10.dp.toPx()
-                    else -> 6.dp.toPx()
-                }
+            for (offsetTick in -visibleHalfTicks..visibleHalfTicks) {
+                val minuteAtTick = valueMinutes + offsetTick
+                if (minuteAtTick !in minMinutes..maxMinutes) continue
+                val x = centerX + offsetTick * stepPx - subTickPx
+                if (x < 0f || x > size.width) continue
+
+                val distFromCenter = abs(x - centerX) / centerX
+                val alphaFade = (1f - distFromCenter * 0.72f).coerceIn(0.15f, 1f)
+                val isMajor = minuteAtTick % 5 == 0
+                val halfH = if (isMajor) 11.dp.toPx() else 6.dp.toPx()
+
                 drawLine(
-                    color = when {
-                        isCenter -> accent
-                        isMajor -> majorTickColor
-                        else -> tickColor
-                    },
+                    color = (if (isMajor) majorTickColor else tickColor).copy(alpha = alphaFade),
                     start = Offset(x, centerY - halfH),
                     end = Offset(x, centerY + halfH),
-                    strokeWidth = if (isCenter) 2.5.dp.toPx() else 1.3.dp.toPx(),
+                    strokeWidth = if (isMajor) 1.7.dp.toPx() else 1.2.dp.toPx(),
                     cap = StrokeCap.Round
                 )
             }
+
+            // Fixed center lime camera-dial needle
+            drawLine(
+                color = accent,
+                start = Offset(centerX, centerY - 17.dp.toPx()),
+                end = Offset(centerX, centerY + 17.dp.toPx()),
+                strokeWidth = 2.8.dp.toPx(),
+                cap = StrokeCap.Round
+            )
         }
         Spacer(Modifier.height(4.dp))
         Row(

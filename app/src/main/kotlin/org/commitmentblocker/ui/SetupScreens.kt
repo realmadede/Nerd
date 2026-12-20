@@ -65,6 +65,7 @@ import org.commitmentblocker.commitment.ValidationReport
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.theme.NerdPalette
 import org.commitmentblocker.usage.InstalledAppInfo
 import java.time.Instant
@@ -147,42 +148,51 @@ fun AppSelectionScreen(
 
         Spacer(Modifier.height(14.dp))
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 12.dp)
-        ) {
-            items(filtered, key = { it.packageName }) { app ->
-                val isSelected = app.packageName in selectedPackages
-                LiquidGlassSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onToggleApp(app.packageName) },
-                    cornerRadius = 18.dp,
-                    tintColor = if (isSelected) NerdPalette.IndigoGlassTint else Color(0xFF1D1E26),
-                    tintStrength = if (isSelected) 0.50f else 0.24f
-                ) {
-                    Row(
+        if (filtered.isEmpty()) {
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                NerdEmptyStateCard(
+                    icon = Icons.Default.Search,
+                    title = if (searchQuery.isBlank()) "No eligible apps found" else "No matching apps",
+                    subtitle = if (searchQuery.isBlank()) null else "Try a different app name"
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                items(filtered, key = { it.packageName }) { app ->
+                    val isSelected = app.packageName in selectedPackages
+                    LiquidGlassSurface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .clickable { onToggleApp(app.packageName) },
+                        cornerRadius = 18.dp,
+                        tintColor = if (isSelected) NerdPalette.IndigoGlassTint else Color(0xFF1D1E26),
+                        tintStrength = if (isSelected) 0.50f else 0.24f
                     ) {
-                        AppIconImage(drawable = app.icon, contentDescription = app.displayName)
-                        Spacer(Modifier.width(12.dp))
-                        // ONLY display app name — never expose raw package IDs on the Shield tab
-                        Text(
-                            text = app.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = NerdPalette.TextPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = if (isSelected) NerdPalette.LimeAccent else NerdPalette.TextMuted
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppIconImage(drawable = app.icon, contentDescription = app.displayName)
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = app.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = NerdPalette.TextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = if (isSelected) NerdPalette.LimeAccent else NerdPalette.TextMuted
+                            )
+                        }
                     }
                 }
             }

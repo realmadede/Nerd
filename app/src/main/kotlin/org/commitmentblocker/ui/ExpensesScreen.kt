@@ -22,19 +22,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,8 +52,11 @@ import org.commitmentblocker.persistence.IncomeEntity
 import org.commitmentblocker.persistence.RecurringExpenseEntity
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
+import org.commitmentblocker.ui.components.GlisseGlassTextField
 import org.commitmentblocker.ui.components.LiquidGlassMenuPopup
+import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.theme.NerdPalette
 import java.time.LocalDate
 import kotlin.math.abs
@@ -378,17 +377,10 @@ fun ExpensesScreen(
 
         if (filtered.isEmpty()) {
             item {
-                LiquidGlassSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp
-                ) {
-                    Text(
-                        text = "No ${selectedCurrency.code} expenses logged yet. All records stay on this device.",
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NerdPalette.TextSecondary
-                    )
-                }
+                NerdEmptyStateCard(
+                    icon = Icons.Default.AccountBalanceWallet,
+                    title = "No ${selectedCurrency.code} expenses logged yet"
+                )
             }
         } else {
             items(filtered, key = { it.id }) { expense ->
@@ -444,106 +436,80 @@ fun ExpensesScreen(
 
     if (showBudgetDialog) {
         var limit by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showBudgetDialog = false },
-            title = { Text("Monthly budget (${selectedCurrency.code})") },
-            text = {
-                OutlinedTextField(
-                    value = limit,
-                    onValueChange = { limit = it },
-                    label = { Text("Monthly cap (${selectedCurrency.code})") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                GlassPillButton(
-                    text = "Save",
-                    enabled = selectedCurrency.parseToMinorUnits(limit) != null,
-                    onClick = {
-                        onSetMonthlyBudget(limit, selectedCurrency)
-                        showBudgetDialog = false
-                    }
-                )
-            },
-            dismissButton = { TextButton(onClick = { showBudgetDialog = false }) { Text("Cancel") } }
-        )
+        LiquidGlassModal(
+            title = "Monthly budget (${selectedCurrency.code})",
+            onDismiss = { showBudgetDialog = false },
+            confirmText = "Save",
+            confirmEnabled = selectedCurrency.parseToMinorUnits(limit) != null,
+            onConfirm = {
+                onSetMonthlyBudget(limit, selectedCurrency)
+                showBudgetDialog = false
+            }
+        ) {
+            GlisseGlassTextField(
+                value = limit,
+                onValueChange = { limit = it },
+                placeholder = "Monthly cap (${selectedCurrency.code})",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+        }
     }
 
     if (showIncomeDialog) {
         var title by remember { mutableStateOf("") }
         var amount by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showIncomeDialog = false },
-            title = { Text("Log income (${selectedCurrency.code})") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Source") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(
-                        value = amount,
-                        onValueChange = { amount = it },
-                        label = { Text("Amount (${selectedCurrency.code})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                GlassPillButton(
-                    text = "Save",
-                    enabled = title.trim().isNotEmpty() && selectedCurrency.parseToMinorUnits(amount) != null,
-                    onClick = {
-                        onAddIncome(title, amount, selectedCurrency)
-                        showIncomeDialog = false
-                    }
+        LiquidGlassModal(
+            title = "Log income (${selectedCurrency.code})",
+            onDismiss = { showIncomeDialog = false },
+            confirmText = "Save",
+            confirmEnabled = title.trim().isNotEmpty() && selectedCurrency.parseToMinorUnits(amount) != null,
+            onConfirm = {
+                onAddIncome(title, amount, selectedCurrency)
+                showIncomeDialog = false
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlisseGlassTextField(value = title, onValueChange = { title = it }, placeholder = "Source")
+                GlisseGlassTextField(
+                    value = amount,
+                    onValueChange = { amount = it },
+                    placeholder = "Amount (${selectedCurrency.code})",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
-            },
-            dismissButton = { TextButton(onClick = { showIncomeDialog = false }) { Text("Cancel") } }
-        )
+            }
+        }
     }
 
     if (showRecurringDialog) {
         var title by remember { mutableStateOf("") }
         var amount by remember { mutableStateOf("") }
         var day by remember { mutableStateOf("1") }
-        AlertDialog(
-            onDismissRequest = { showRecurringDialog = false },
-            title = { Text("Add recurring bill (${selectedCurrency.code})") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Bill name (e.g. Internet)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(
-                        value = amount,
-                        onValueChange = { amount = it },
-                        label = { Text("Amount (${selectedCurrency.code})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = day,
-                        onValueChange = { day = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Day of month (1-28)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                GlassPillButton(
-                    text = "Save",
-                    enabled = title.trim().isNotEmpty() && selectedCurrency.parseToMinorUnits(amount) != null,
-                    onClick = {
-                        onAddRecurringExpense(title, amount, selectedCurrency, "Bills", day.toIntOrNull() ?: 1)
-                        showRecurringDialog = false
-                    }
+        LiquidGlassModal(
+            title = "Recurring bill (${selectedCurrency.code})",
+            onDismiss = { showRecurringDialog = false },
+            confirmText = "Save",
+            confirmEnabled = title.trim().isNotEmpty() && selectedCurrency.parseToMinorUnits(amount) != null,
+            onConfirm = {
+                onAddRecurringExpense(title, amount, selectedCurrency, "Bills", day.toIntOrNull() ?: 1)
+                showRecurringDialog = false
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlisseGlassTextField(value = title, onValueChange = { title = it }, placeholder = "Bill name (e.g. Internet)")
+                GlisseGlassTextField(
+                    value = amount,
+                    onValueChange = { amount = it },
+                    placeholder = "Amount (${selectedCurrency.code})",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
-            },
-            dismissButton = { TextButton(onClick = { showRecurringDialog = false }) { Text("Cancel") } }
-        )
+                GlisseGlassTextField(
+                    value = day,
+                    onValueChange = { day = it.filter { ch -> ch.isDigit() } },
+                    placeholder = "Day of month (1-28)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+            }
+        }
     }
 }
 
@@ -560,103 +526,78 @@ private fun AddExpenseDialog(
     var category by remember { mutableStateOf(ExpenseCategories.ALL.first()) }
     var note by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Log expense") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Description") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = amount,
-                        onValueChange = { amount = it },
-                        label = { Text("Amount") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Box {
-                        LiquidGlassSurface(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clickable { currencyDropdown = true },
-                            cornerRadius = 14.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(currency.code, style = MaterialTheme.typography.labelLarge)
-                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = currencyDropdown,
-                            onDismissRequest = { currencyDropdown = false }
-                        ) {
-                            SupportedCurrency.entries.forEach { c ->
-                                DropdownMenuItem(
-                                    text = { Text("${c.code} · ${c.displayName}") },
-                                    onClick = {
-                                        currency = c
-                                        currencyDropdown = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ExpenseCategories.ALL.forEach { cat ->
-                        val selected = cat == category
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
-                                .clickable { category = cat }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = cat,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
-                            )
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Note (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            GlassPillButton(
-                text = "Save",
-                onClick = { onConfirm(title, amount, currency, category, note) },
-                enabled = title.trim().isNotEmpty() && currency.parseToMinorUnits(amount) != null
+    LiquidGlassModal(
+        title = "Log expense",
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        confirmEnabled = title.trim().isNotEmpty() && currency.parseToMinorUnits(amount) != null,
+        onConfirm = { onConfirm(title, amount, currency, category, note) }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GlisseGlassTextField(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = "Description"
             )
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GlisseGlassTextField(
+                    value = amount,
+                    onValueChange = { amount = it },
+                    placeholder = "Amount",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+                Box {
+                    GlassOutlinedPillButton(
+                        text = currency.code,
+                        onClick = { currencyDropdown = !currencyDropdown },
+                        trailing = {
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    )
+                    LiquidGlassMenuPopup(
+                        expanded = currencyDropdown,
+                        onDismiss = { currencyDropdown = false },
+                        items = SupportedCurrency.entries,
+                        selectedItem = currency,
+                        itemLabel = { it.code },
+                        itemSublabel = { it.displayName },
+                        onSelect = { currency = it }
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ExpenseCategories.ALL.forEach { cat ->
+                    val selected = cat == category
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
+                            .clickable { category = cat }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = cat,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
+                        )
+                    }
+                }
+            }
+            GlisseGlassTextField(
+                value = note,
+                onValueChange = { note = it },
+                placeholder = "Note (optional)"
+            )
         }
-    )
+    }
 }

@@ -133,7 +133,6 @@ data class CommitmentUiState(
     val focusSuspendTrackedApps: Boolean = true,
     val mindfulFrictionEnabled: Boolean = false,
     val biometricLockEnabled: Boolean = false,
-    val smsParserEnabled: Boolean = false,
     val lastBackupResult: BackupResult? = null,
     // Opt-in Update Handler
     val isCheckingUpdates: Boolean = false,
@@ -196,7 +195,6 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { preferences.focusSuspendTrackedApps.collectLatest { v -> _uiState.update { it.copy(focusSuspendTrackedApps = v) } } }
         viewModelScope.launch { preferences.mindfulFrictionEnabled.collectLatest { v -> _uiState.update { it.copy(mindfulFrictionEnabled = v) } } }
         viewModelScope.launch { preferences.biometricLockEnabled.collectLatest { v -> _uiState.update { it.copy(biometricLockEnabled = v) } } }
-        viewModelScope.launch { preferences.smsParserEnabled.collectLatest { v -> _uiState.update { it.copy(smsParserEnabled = v) } } }
     }
 
     private fun observeExpensesAndFocus() {
@@ -551,7 +549,6 @@ class MainViewModel @Inject constructor(
     fun toggleFocusSuspendTrackedApps(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setFocusSuspendTrackedApps(enabled) } }
     fun toggleMindfulFriction(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setMindfulFrictionEnabled(enabled) } }
     fun toggleBiometricLock(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setBiometricLockEnabled(enabled) } }
-    fun toggleSmsParser(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setSmsParserEnabled(enabled) } }
 
     fun exportEncryptedBackup(passphrase: String) {
         viewModelScope.launch {

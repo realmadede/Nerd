@@ -3,5 +3,5 @@ Nerd is a 100% open-source, local-first Android discipline instrument with zero 
 Features:
 - Immutable App Commitments via Android Device Owner (30-120 min independent daily limits, minimum 14 days, managed Chrome URL blocking, lockdown schedules, automatic grayscale).
 - Persistent DND Focus Mode + To-Do + Daily Habits with Quick Settings Tile and Home Screen Widget.
-- Private 6-currency Expenses Tracker (TZS default + USD, EUR, GBP, KES, UGX) with monthly budgets, income net balance, recurring bills, opt-in offline East Africa Mobile Money SMS parser, and native PDF report export.
+- Private 6-currency Expenses Tracker (TZS default + USD, EUR, GBP, KES, UGX) with monthly budgets, income net balance, recurring bills, and native PDF report export.
 - Unified Daily Discipline Score and AES-256-GCM password-encrypted local backup/restore.

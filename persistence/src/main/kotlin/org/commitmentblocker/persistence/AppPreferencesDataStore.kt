@@ -58,10 +58,6 @@ class AppPreferencesDataStore @Inject constructor(
         prefs[KEY_BIOMETRIC_LOCK] ?: false
     }
 
-    val smsParserEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[KEY_SMS_PARSER_ENABLED] ?: false
-    }
-
     val lastProtectedPackages: Flow<Set<String>> = dataStore.data.map { prefs ->
         prefs[KEY_FAIL_CLOSED_PACKAGES] ?: emptySet()
     }
@@ -109,13 +105,6 @@ class AppPreferencesDataStore @Inject constructor(
         dataStore.edit { prefs -> prefs[KEY_BIOMETRIC_LOCK] = enabled }
     }
 
-    suspend fun setSmsParserEnabled(enabled: Boolean) {
-        dataStore.edit { prefs -> prefs[KEY_SMS_PARSER_ENABLED] = enabled }
-    }
-
-    suspend fun isSmsParserEnabledNow(): Boolean =
-        dataStore.data.first()[KEY_SMS_PARSER_ENABLED] ?: false
-
     suspend fun isMindfulFrictionEnabledNow(): Boolean =
         dataStore.data.first()[KEY_MINDFUL_FRICTION] ?: false
 
@@ -155,6 +144,5 @@ class AppPreferencesDataStore @Inject constructor(
         private val KEY_FOCUS_SUSPEND_APPS = booleanPreferencesKey("focus_suspend_apps")
         private val KEY_MINDFUL_FRICTION = booleanPreferencesKey("mindful_friction")
         private val KEY_BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
-        private val KEY_SMS_PARSER_ENABLED = booleanPreferencesKey("sms_parser_enabled")
     }
 }

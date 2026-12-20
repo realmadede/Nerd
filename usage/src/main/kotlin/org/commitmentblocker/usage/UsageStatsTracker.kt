@@ -6,6 +6,8 @@ import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.commitmentblocker.commitment.DailyResetEvaluator
 import org.commitmentblocker.commitment.ScheduleEvaluator
 import org.commitmentblocker.commitment.ShieldTimeWindow
@@ -15,13 +17,19 @@ import org.commitmentblocker.persistence.CommitmentLoadResult
 import org.commitmentblocker.persistence.CommitmentRepository
 import org.commitmentblocker.persistence.FocusAndTodoDao
 import org.commitmentblocker.persistence.UsageSessionEntity
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Reconciles active foreground usage from Android's UsageStatsManager into
- * persistent Room daily counters, then triggers immediate enforcement checks —
- * including mid-session Accessibility kick-out on standard Android phones without ADB.
+ * Reconciles active foreground usage into persistent Room daily counters, then triggers
+ * immediate enforcement checks — including mid-session Accessibility kick-out on standard
+ * Android phones without ADB.
+ *
+ * Uses live monotonic Accessibility foreground ticking whenever CommitmentAccessibilityService
+ * is active (immune to Samsung/OEM UsageEvents buffering delays), with UsageStatsManager.queryEvents
+ * as fallback when Accessibility is off.
  */
 @Singleton
 class UsageStatsTracker @Inject constructor(
@@ -33,17 +41,26 @@ class UsageStatsTracker @Inject constructor(
     private val dailyResetEvaluator: DailyResetEvaluator
 ) {
     private val accumulator = UsageSessionAccumulator()
+    private val reconcileMutex = Mutex()
 
     @Volatile
     private var lastObservedForegroundPackage: String? = null
 
-    suspend fun reconcileUsageAndEnforce() {
+    @Volatile
+    private var lastLiveTickElapsedMs: Long = 0L
+
+    @Volatile
+    private var lastLiveTickPackage: String? = null
+
+    suspend fun reconcileUsageAndEnforce() = reconcileMutex.withLock {
         val (trustedNow, _) = enforcementCoordinator.evaluateTrustedClock()
         val loadResult = repository.loadVerifiedActiveCommitment()
         if (loadResult !is CommitmentLoadResult.Valid) {
             CommitmentAccessibilityService.clearAllBlockedPackages()
+            lastLiveTickElapsedMs = 0L
+            lastLiveTickPackage = null
             enforcementCoordinator.reconcile()
-            return
+            return@withLock
         }
 
         val commitment = loadResult.commitment
@@ -51,92 +68,161 @@ class UsageStatsTracker @Inject constructor(
         val outcome = enforcementCoordinator.reconcile()
         if (outcome.expiredNow) {
             CommitmentAccessibilityService.clearAllBlockedPackages()
-            return
+            lastLiveTickElapsedMs = 0L
+            lastLiveTickPackage = null
+            return@withLock
         }
         if (outcome.failClosedTriggered) {
-            return
+            return@withLock
         }
 
         val trackedPackages = commitment.apps.map { it.packageName }.toSet()
         val nowWall = System.currentTimeMillis()
-        val lastQueryWall = preferences.getLastUsageQueryEpochMs()
-        val windowStart = when {
-            lastQueryWall <= 0L -> maxOf(commitment.startEpochMs, nowWall - INITIAL_LOOKBACK_MS)
-            lastQueryWall > nowWall -> nowWall - 5_000L // Wall clock jumped backward; avoid negative window
-            else -> lastQueryWall
-        }
-
-        // Seed foreground package from live AccessibilityService if our in-memory state was reset
-        // (e.g. after service restart while user is already scrolling inside Instagram).
-        if (lastObservedForegroundPackage == null) {
-            val liveFg = CommitmentAccessibilityService.currentForegroundPackage
-            if (liveFg != null && liveFg in trackedPackages) {
-                lastObservedForegroundPackage = liveFg
-            }
-        }
-
+        val nowElapsed = SystemClock.elapsedRealtime()
         val todayIso = dailyResetEvaluator.currentLocalDate(trustedNow, commitment.timezoneId).toString()
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val isScreenInteractive = powerManager.isInteractive
 
-        if (nowWall > windowStart) {
-            val events = queryUsageEvents(windowStart, nowWall)
-            val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-            val isScreenInteractive = powerManager.isInteractive
+        val activeAccessibility = CommitmentAccessibilityService.activeInstance
+        var anyReachedLimit = false
 
-            val result = accumulator.computeUsage(
-                events = events,
-                trackedPackages = trackedPackages,
-                commitmentTimezoneId = commitment.timezoneId,
-                windowStartEpochMs = windowStart,
-                windowEndEpochMs = nowWall,
-                initialForegroundPackage = lastObservedForegroundPackage,
-                screenInteractiveAtEnd = isScreenInteractive
-            )
+        if (activeAccessibility != null) {
+            // Primary path: direct monotonic foreground tick via live AccessibilityService.
+            // Completely immune to Samsung/OEM UsageStatsManager.queryEvents() flush delays.
+            val liveFg = try {
+                activeAccessibility.rootInActiveWindow?.packageName?.toString()
+            } catch (_: Exception) {
+                null
+            } ?: CommitmentAccessibilityService.currentForegroundPackage
 
-            lastObservedForegroundPackage = result.activeForegroundPackageAtEnd
-            preferences.setLastUsageQueryEpochMs(nowWall)
+            val prevPkg = lastLiveTickPackage
+            val prevElapsed = lastLiveTickElapsedMs
 
-            val nowElapsed = SystemClock.elapsedRealtime()
-            result.sessions.forEach { session ->
-                repository.insertUsageSession(
-                    UsageSessionEntity(
-                        commitmentId = commitment.id,
-                        packageName = session.packageName,
-                        localDateIso = todayIso,
-                        startEpochMs = session.startEpochMs,
-                        endEpochMs = session.endEpochMs,
-                        durationMillis = session.durationMillis,
-                        startElapsedMs = (nowElapsed - session.durationMillis).coerceAtLeast(0L),
-                        endElapsedMs = nowElapsed,
-                        hourOfDay = session.hourOfDay
+            if (isScreenInteractive && prevPkg != null && prevPkg in trackedPackages && prevElapsed > 0L) {
+                val deltaMs = (nowElapsed - prevElapsed).coerceIn(0L, MAX_SINGLE_TICK_MS)
+                if (deltaMs > 0L) {
+                    val zone = ZoneId.of(commitment.timezoneId)
+                    val hour = Instant.ofEpochMilli(trustedNow).atZone(zone).hour
+                    repository.insertUsageSession(
+                        UsageSessionEntity(
+                            commitmentId = commitment.id,
+                            packageName = prevPkg,
+                            localDateIso = todayIso,
+                            startEpochMs = (trustedNow - deltaMs).coerceAtLeast(commitment.startEpochMs),
+                            endEpochMs = trustedNow,
+                            durationMillis = deltaMs,
+                            startElapsedMs = prevElapsed,
+                            endElapsedMs = nowElapsed,
+                            hourOfDay = hour
+                        )
                     )
-                )
-            }
-
-            var anyReachedLimit = false
-            val packagesToUpdate = result.perPackageDurationMillis.keys + result.perPackageOpenCount.keys
-            packagesToUpdate.forEach { pkg ->
-                val deltaMs = result.perPackageDurationMillis[pkg] ?: 0L
-                val opens = result.perPackageOpenCount[pkg] ?: 0
-                if (deltaMs > 0L || opens > 0) {
+                    val isNewOpen = liveFg != prevPkg && liveFg in trackedPackages
                     val updated = repository.recordUsageDelta(
                         commitment = commitment,
-                        packageName = pkg,
+                        packageName = prevPkg,
                         localDateIso = todayIso,
                         deltaMillis = deltaMs,
-                        incrementOpens = opens,
+                        incrementOpens = if (isNewOpen) 1 else 0,
                         trustedNowEpochMs = trustedNow
                     )
                     if (updated.isLimitReached) {
                         anyReachedLimit = true
                     }
                 }
+            } else if (isScreenInteractive && liveFg != null && liveFg in trackedPackages && liveFg != prevPkg) {
+                // Record app open immediately when entering a tracked app
+                repository.recordUsageDelta(
+                    commitment = commitment,
+                    packageName = liveFg,
+                    localDateIso = todayIso,
+                    deltaMillis = 0L,
+                    incrementOpens = 1,
+                    trustedNowEpochMs = trustedNow
+                )
             }
 
-            if (anyReachedLimit) {
-                enforcementCoordinator.reconcile()
-            }
-        } else {
+            lastLiveTickPackage = if (isScreenInteractive) liveFg else null
+            lastLiveTickElapsedMs = nowElapsed
+            lastObservedForegroundPackage = if (isScreenInteractive) liveFg else null
             preferences.setLastUsageQueryEpochMs(nowWall)
+        } else {
+            // Fallback path when AccessibilityService is off: UsageStatsManager.queryEvents
+            // Advance cursor only to the latest observed event timestamp (or keep a small overlap)
+            // so delayed OEM event flushes are never skipped.
+            lastLiveTickPackage = null
+            lastLiveTickElapsedMs = 0L
+
+            val lastQueryWall = preferences.getLastUsageQueryEpochMs()
+            val windowStart = when {
+                lastQueryWall <= 0L -> maxOf(commitment.startEpochMs, nowWall - INITIAL_LOOKBACK_MS)
+                lastQueryWall > nowWall -> nowWall - 5_000L
+                else -> lastQueryWall
+            }
+
+            if (nowWall > windowStart) {
+                val events = queryUsageEvents(windowStart, nowWall)
+                val result = accumulator.computeUsage(
+                    events = events,
+                    trackedPackages = trackedPackages,
+                    commitmentTimezoneId = commitment.timezoneId,
+                    windowStartEpochMs = windowStart,
+                    windowEndEpochMs = nowWall,
+                    initialForegroundPackage = lastObservedForegroundPackage,
+                    screenInteractiveAtEnd = isScreenInteractive
+                )
+
+                lastObservedForegroundPackage = result.activeForegroundPackageAtEnd
+                val latestEventTs = events.maxOfOrNull { it.timestampEpochMs }
+                val nextCursor = if (latestEventTs != null) {
+                    maxOf(latestEventTs + 1L, nowWall - EVENT_FLUSH_GRACE_MS)
+                } else if (result.activeForegroundPackageAtEnd != null) {
+                    nowWall
+                } else {
+                    maxOf(windowStart, nowWall - EVENT_FLUSH_GRACE_MS)
+                }
+                preferences.setLastUsageQueryEpochMs(nextCursor.coerceAtMost(nowWall))
+
+                result.sessions.forEach { session ->
+                    repository.insertUsageSession(
+                        UsageSessionEntity(
+                            commitmentId = commitment.id,
+                            packageName = session.packageName,
+                            localDateIso = todayIso,
+                            startEpochMs = session.startEpochMs,
+                            endEpochMs = session.endEpochMs,
+                            durationMillis = session.durationMillis,
+                            startElapsedMs = (nowElapsed - session.durationMillis).coerceAtLeast(0L),
+                            endElapsedMs = nowElapsed,
+                            hourOfDay = session.hourOfDay
+                        )
+                    )
+                }
+
+                val packagesToUpdate = result.perPackageDurationMillis.keys + result.perPackageOpenCount.keys
+                packagesToUpdate.forEach { pkg ->
+                    val deltaMs = result.perPackageDurationMillis[pkg] ?: 0L
+                    val opens = result.perPackageOpenCount[pkg] ?: 0
+                    if (deltaMs > 0L || opens > 0) {
+                        val updated = repository.recordUsageDelta(
+                            commitment = commitment,
+                            packageName = pkg,
+                            localDateIso = todayIso,
+                            deltaMillis = deltaMs,
+                            incrementOpens = opens,
+                            trustedNowEpochMs = trustedNow
+                        )
+                        if (updated.isLimitReached) {
+                            anyReachedLimit = true
+                        }
+                    }
+                }
+            } else {
+                preferences.setLastUsageQueryEpochMs(nowWall)
+            }
+        }
+
+        if (anyReachedLimit) {
+            enforcementCoordinator.reconcile()
         }
 
         // Enforce live mid-session blocking via AccessibilityService on standard Android installs
@@ -213,5 +299,7 @@ class UsageStatsTracker @Inject constructor(
 
     companion object {
         private const val INITIAL_LOOKBACK_MS = 60_000L
+        private const val EVENT_FLUSH_GRACE_MS = 15_000L
+        private const val MAX_SINGLE_TICK_MS = 60_000L
     }
 }

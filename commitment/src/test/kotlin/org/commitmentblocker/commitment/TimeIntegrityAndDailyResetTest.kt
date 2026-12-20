@@ -123,4 +123,47 @@ class TimeIntegrityAndDailyResetTest {
         assertEquals(0L, freshDay2.usedMillis)
         assertEquals(45, freshDay2.limitMinutes) // Never accumulates unused minutes from day 1
     }
+
+    @Test
+    fun `normal reboot with long uptime does not inflate trusted time into the future`() {
+        val zone = ZoneId.of("UTC")
+        val startWall = ZonedDateTime.of(2026, 12, 20, 19, 49, 0, 0, zone).toInstant().toEpochMilli()
+        val anchor = timeEngine.initializeAnchor(bootId = 0L, nowElapsedRealtimeMs = 100_000L, nowWallClockMs = startWall)
+
+        // Boot ID changes while device has 3 days 20 hours of uptime, but real wall clock only moved 5 minutes
+        val threeDaysTwentyHoursMs = (3L * 24L + 20L) * 3_600_000L
+        val eval = timeEngine.evaluate(
+            previousAnchor = anchor,
+            currentBootId = 12L,
+            nowElapsedRealtimeMs = threeDaysTwentyHoursMs,
+            nowWallClockMs = startWall + 5L * 60_000L
+        )
+
+        assertEquals(ClockTamperType.NONE, eval.tamperType)
+        assertEquals(startWall + 5L * 60_000L, eval.trustedNowEpochMs)
+    }
+
+    @Test
+    fun `previously inflated trusted anchor self-heals when real wall clock ticks normally`() {
+        val zone = ZoneId.of("UTC")
+        val realWall = ZonedDateTime.of(2026, 12, 20, 19, 55, 0, 0, zone).toInstant().toEpochMilli()
+        val inflatedTrusted = realWall + (3L * 24L + 20L) * 3_600_000L
+        val inflatedAnchor = TimeAnchor(
+            bootId = 12L,
+            lastElapsedRealtimeMs = 1_000_000L,
+            lastTrustedWallClockMs = inflatedTrusted,
+            lastObservedWallClockMs = realWall,
+            cumulativeTamperEvents = 0
+        )
+
+        val eval = timeEngine.evaluate(
+            previousAnchor = inflatedAnchor,
+            currentBootId = 12L,
+            nowElapsedRealtimeMs = 1_005_000L,
+            nowWallClockMs = realWall + 5_000L
+        )
+
+        assertEquals(ClockTamperType.NONE, eval.tamperType)
+        assertEquals(realWall + 5_000L, eval.trustedNowEpochMs)
+    }
 }

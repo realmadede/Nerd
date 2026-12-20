@@ -506,30 +506,56 @@ fun LiquidGlassBottomDock(
     val animatedIndex = remember { Animatable(selectedIndex.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
     var dragVelocityStretch by remember { mutableFloatStateOf(0f) }
+    var overscrollPull by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(selectedIndex) {
         if (!isDragging) {
             animatedIndex.animateTo(
                 targetValue = selectedIndex.toFloat(),
                 animationSpec = spring(
-                    dampingRatio = 0.62f,
-                    stiffness = 340f
+                    dampingRatio = 0.56f,
+                    stiffness = 320f
                 )
             )
         }
     }
 
-    // Compute dynamic liquid stretch from motion distance + drag state
+    // Dynamic elastic stretch for both the outer glass dock and the sliding liquid lens pill
     val distanceToTarget = abs(animatedIndex.value - selectedIndex.toFloat())
-    val stretchFactor = (distanceToTarget * 0.34f + if (isDragging) 0.14f else 0f + dragVelocityStretch)
-        .coerceIn(0f, 0.32f)
-    val lensScaleX = 1f + stretchFactor
-    val lensScaleY = (1f - stretchFactor * 0.24f).coerceAtLeast(0.88f)
+    val targetStretch = (distanceToTarget * 0.38f + if (isDragging) 0.16f else 0f + dragVelocityStretch)
+        .coerceIn(0f, 0.38f)
+    val smoothStretch by animateFloatAsState(
+        targetValue = targetStretch,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 340f),
+        label = "dockLensStretch"
+    )
+    val smoothDockScaleX by animateFloatAsState(
+        targetValue = if (isDragging) 1.032f + abs(overscrollPull) * 0.03f else 1f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = 320f),
+        label = "dockOuterScaleX"
+    )
+    val smoothDockScaleY by animateFloatAsState(
+        targetValue = if (isDragging) 0.955f - abs(overscrollPull) * 0.02f else 1f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = 320f),
+        label = "dockOuterScaleY"
+    )
+    val smoothOverscrollPx by animateFloatAsState(
+        targetValue = overscrollPull * 18f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 300f),
+        label = "dockOverscrollPx"
+    )
+    val lensScaleX = 1f + smoothStretch
+    val lensScaleY = (1f - smoothStretch * 0.28f).coerceAtLeast(0.84f)
 
     LiquidGlassSurface(
         modifier = modifier
             .fillMaxWidth()
-            .height(66.dp),
+            .height(66.dp)
+            .graphicsLayer {
+                scaleX = smoothDockScaleX
+                scaleY = smoothDockScaleY
+                translationX = smoothOverscrollPx
+            },
         cornerRadius = 33.dp,
         tintColor = Color(0xFF14161F),
         tintStrength = 0.22f,
@@ -546,23 +572,26 @@ fun LiquidGlassBottomDock(
                     detectHorizontalDragGestures(
                         onDragStart = {
                             isDragging = true
+                            overscrollPull = 0f
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         },
                         onDragEnd = {
                             isDragging = false
                             dragVelocityStretch = 0f
+                            overscrollPull = 0f
                             val snapped = animatedIndex.value.roundToInt().coerceIn(0, tabs.lastIndex)
                             onSelectTab(snapped)
                             scope.launch {
                                 animatedIndex.animateTo(
                                     snapped.toFloat(),
-                                    spring(dampingRatio = 0.58f, stiffness = 380f)
+                                    spring(dampingRatio = 0.52f, stiffness = 360f)
                                 )
                             }
                         },
                         onDragCancel = {
                             isDragging = false
                             dragVelocityStretch = 0f
+                            overscrollPull = 0f
                             scope.launch {
                                 animatedIndex.animateTo(selectedIndex.toFloat())
                             }
@@ -571,11 +600,16 @@ fun LiquidGlassBottomDock(
                             change.consume()
                             val tabWidthPx = size.width.toFloat() / tabs.size
                             if (tabWidthPx > 0f) {
-                                dragVelocityStretch = (abs(dragAmount) / 35f).coerceIn(0f, 0.22f)
-                                val nextVal = (animatedIndex.value + dragAmount / tabWidthPx)
-                                    .coerceIn(0f, tabs.lastIndex.toFloat())
-                                scope.launch { animatedIndex.snapTo(nextVal) }
-                                val nearest = nextVal.roundToInt().coerceIn(0, tabs.lastIndex)
+                                dragVelocityStretch = (abs(dragAmount) / 28f).coerceIn(0f, 0.28f)
+                                val rawNext = animatedIndex.value + dragAmount / tabWidthPx
+                                val clamped = rawNext.coerceIn(0f, tabs.lastIndex.toFloat())
+                                overscrollPull = when {
+                                    rawNext < 0f -> (overscrollPull + dragAmount / (tabWidthPx * 2f)).coerceIn(-1f, 0f)
+                                    rawNext > tabs.lastIndex.toFloat() -> (overscrollPull + dragAmount / (tabWidthPx * 2f)).coerceIn(0f, 1f)
+                                    else -> 0f
+                                }
+                                scope.launch { animatedIndex.snapTo(clamped) }
+                                val nearest = clamped.roundToInt().coerceIn(0, tabs.lastIndex)
                                 if (nearest != selectedIndex) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelectTab(nearest)

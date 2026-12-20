@@ -81,9 +81,17 @@ class EnforcementCoordinator @Inject constructor(
     }
 
     /**
-     * Applies initial Device Owner protections immediately after commitment activation.
+     * Applies initial Device Owner protections immediately after commitment activation
+     * and re-anchors trusted time cleanly for the newly activated commitment.
      */
     suspend fun applyActivationProtections(commitment: Commitment, nowEpochMs: Long): Boolean {
+        val freshAnchor = timeIntegrityEngine.initializeAnchor(
+            bootId = currentBootCount(),
+            nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            nowWallClockMs = nowEpochMs
+        )
+        repository.saveTimeAnchor(freshAnchor, nowEpochMs)
+
         val selfBlock = policyController.setSelfUninstallBlocked(true)
         repository.recordAuditEvent(
             commitmentId = commitment.id,

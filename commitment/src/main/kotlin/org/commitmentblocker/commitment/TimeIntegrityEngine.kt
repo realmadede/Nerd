@@ -72,6 +72,30 @@ class TimeIntegrityEngine(
         if (!rebootDetected) {
             val elapsedDelta = (nowElapsedRealtimeMs - previousAnchor.lastElapsedRealtimeMs).coerceAtLeast(0L)
             val monotonicTrustedNow = previousAnchor.lastTrustedWallClockMs + elapsedDelta
+
+            // Self-heal if a previous anchor had lastTrustedWallClockMs inflated ahead of real wall clock
+            // while the device's real wall clock continued moving forward normally (no backward tampering).
+            val inflatedAnchorSelfHeal =
+                previousAnchor.lastTrustedWallClockMs > previousAnchor.lastObservedWallClockMs + driftToleranceMs &&
+                    nowWallClockMs >= previousAnchor.lastObservedWallClockMs &&
+                    nowWallClockMs <= previousAnchor.lastObservedWallClockMs + elapsedDelta + driftToleranceMs
+
+            if (inflatedAnchorSelfHeal) {
+                val healedAnchor = TimeAnchor(
+                    bootId = currentBootId,
+                    lastElapsedRealtimeMs = nowElapsedRealtimeMs,
+                    lastTrustedWallClockMs = nowWallClockMs,
+                    lastObservedWallClockMs = nowWallClockMs,
+                    cumulativeTamperEvents = previousAnchor.cumulativeTamperEvents
+                )
+                return ClockEvaluation(
+                    trustedNowEpochMs = nowWallClockMs,
+                    updatedAnchor = healedAnchor,
+                    tamperType = ClockTamperType.NONE,
+                    rebootDetected = false
+                )
+            }
+
             val wallDiffFromTrusted = nowWallClockMs - monotonicTrustedNow
 
             val tamperType = when {
@@ -125,7 +149,7 @@ class TimeIntegrityEngine(
             val trustedNow = when (tamperType) {
                 ClockTamperType.BACKWARD_JUMP_DETECTED -> minPossibleNow
                 ClockTamperType.FORWARD_JUMP_DETECTED -> minPossibleNow
-                ClockTamperType.NONE -> maxOf(minPossibleNow, nowWallClockMs)
+                ClockTamperType.NONE -> maxOf(previousAnchor.lastTrustedWallClockMs, nowWallClockMs)
             }
 
             val updatedAnchor = TimeAnchor(

@@ -65,7 +65,7 @@ fun ActiveCommitmentDashboard(
     val remainingDays = remainingMs / 86_400_000L
     val remainingHours = (remainingMs % 86_400_000L) / 3_600_000L
     val elapsedDays = commitment.elapsedDaysAt(trustedNowEpochMs)
-    val formatter = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z") }
+    val formatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy") }
     val expiresFormatted = remember(commitment) {
         Instant.ofEpochMilli(commitment.expiresAtEpochMs)
             .atZone(commitment.zoneId())
@@ -183,12 +183,12 @@ fun ActiveCommitmentDashboard(
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "$remainingDays days, $remainingHours hours remaining",
+                        text = "$remainingDays days, ${remainingHours}h left",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Locked until $expiresFormatted · Resets at midnight (${commitment.timezoneId})",
+                        text = "Ends $expiresFormatted · Resets at midnight",
                         style = MaterialTheme.typography.bodySmall,
                         color = NerdPalette.TextSecondary
                     )

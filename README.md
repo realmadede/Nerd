@@ -1,8 +1,7 @@
 # Nerd — Personal Commitment Blocker
 
 [![CI](https://github.com/realmadede/Nerd/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/realmadede/Nerd/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/actions/workflow/status/realmadede/Nerd/release.yml?label=Release)](https://github.com/realmadede/Nerd/actions/workflows/release.yml)
-[![Latest Release](https://img.shields.io/github/v/release/realmadede/Nerd?label=Download%20APK&color=2D6A3E)](https://github.com/realmadede/Nerd/releases/latest/download/Nerd-latest.apk)
+[![Download APK](https://img.shields.io/github/v/release/realmadede/Nerd?label=Download%20APK&color=2D6A3E)](https://github.com/realmadede/Nerd/releases/latest/download/Nerd-latest.apk)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3--or--later-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84.svg?logo=android&logoColor=white)](https://developer.android.com)
 

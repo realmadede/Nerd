@@ -704,6 +704,12 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun deleteMonthlyBudget(currency: SupportedCurrency, category: String = NerdPdfExporter.TOTAL_BUDGET_KEY) {
+        viewModelScope.launch(Dispatchers.IO) {
+            expenseDao.deleteBudget(currency.code, category)
+        }
+    }
+
     fun upsertSubscription(
         existingId: Long,
         title: String,

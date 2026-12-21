@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,6 +96,7 @@ fun ExpensesScreen(
     onAddIncome: (title: String, rawAmount: String, currency: SupportedCurrency) -> Unit,
     onDeleteIncome: (Long) -> Unit,
     onSetMonthlyBudget: (rawLimit: String, currency: SupportedCurrency) -> Unit,
+    onDeleteMonthlyBudget: (currency: SupportedCurrency) -> Unit,
     onSaveSubscription: (
         existingId: Long,
         title: String,
@@ -116,6 +118,7 @@ fun ExpensesScreen(
     var editingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
     var showIncomeDialog by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
+    var pendingDeleteBudget by remember { mutableStateOf(false) }
     var showSubscriptionDialog by remember { mutableStateOf(false) }
     var editingSubscription by remember { mutableStateOf<RecurringExpenseEntity?>(null) }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
@@ -385,14 +388,42 @@ fun ExpensesScreen(
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("Monthly budget", style = MaterialTheme.typography.labelLarge)
-                                Text(
-                                    text = "${selectedCurrency.formatMinorUnits(periodTotal)} / ${selectedCurrency.formatMinorUnits(monthBudgetCap)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (overBudget) NerdPalette.Danger else NerdPalette.LimeAccent
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "${selectedCurrency.formatMinorUnits(periodTotal)} / ${selectedCurrency.formatMinorUnits(monthBudgetCap)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (overBudget) NerdPalette.Danger else NerdPalette.LimeAccent
+                                    )
+                                    IconButton(
+                                        onClick = { showBudgetDialog = true },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = "Edit monthly budget",
+                                            modifier = Modifier.size(15.dp),
+                                            tint = NerdPalette.TextSecondary
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { pendingDeleteBudget = true },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = "Delete monthly budget",
+                                            modifier = Modifier.size(16.dp),
+                                            tint = NerdPalette.TextMuted
+                                        )
+                                    }
+                                }
                             }
                             Spacer(Modifier.height(8.dp))
                             LinearProgressIndicator(
@@ -737,10 +768,40 @@ fun ExpensesScreen(
         )
     }
 
+    if (pendingDeleteBudget) {
+        LiquidGlassDestructiveDialog(
+            title = "Delete monthly budget (${selectedCurrency.code})?",
+            description = "This removes your ${selectedCurrency.code} monthly spending cap. Your logged expenses will stay.",
+            onDismiss = { pendingDeleteBudget = false },
+            onConfirm = {
+                onDeleteMonthlyBudget(selectedCurrency)
+                pendingDeleteBudget = false
+            }
+        )
+    }
+
     if (showBudgetDialog) {
-        var limit by remember { mutableStateOf("") }
+        val hasExistingBudget = monthBudgetCap != null && monthBudgetCap > 0L
+        val initialLimit = remember(selectedCurrency, monthBudgetCap) {
+            if (monthBudgetCap != null && monthBudgetCap > 0L) {
+                if (selectedCurrency.decimals == 0) {
+                    monthBudgetCap.toString()
+                } else {
+                    val whole = monthBudgetCap / 100
+                    val frac = abs(monthBudgetCap % 100)
+                    "$whole.${frac.toString().padStart(2, '0')}"
+                }
+            } else {
+                ""
+            }
+        }
+        var limit by remember(selectedCurrency, monthBudgetCap) { mutableStateOf(initialLimit) }
         LiquidGlassModal(
-            title = "Monthly budget (${selectedCurrency.code})",
+            title = if (hasExistingBudget) {
+                "Edit monthly budget (${selectedCurrency.code})"
+            } else {
+                "Monthly budget (${selectedCurrency.code})"
+            },
             onDismiss = { showBudgetDialog = false },
             confirmText = "Save",
             confirmEnabled = selectedCurrency.parseToMinorUnits(limit) != null,
@@ -749,12 +810,25 @@ fun ExpensesScreen(
                 showBudgetDialog = false
             }
         ) {
-            GlisseGlassTextField(
-                value = limit,
-                onValueChange = { limit = it },
-                placeholder = "Monthly cap (${selectedCurrency.code})",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlisseGlassTextField(
+                    value = limit,
+                    onValueChange = { limit = it },
+                    placeholder = "Monthly cap (${selectedCurrency.code})",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+                if (hasExistingBudget) {
+                    GlassPillButton(
+                        text = "Delete budget",
+                        destructive = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            showBudgetDialog = false
+                            pendingDeleteBudget = true
+                        }
+                    )
+                }
+            }
         }
     }
 

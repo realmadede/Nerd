@@ -33,6 +33,9 @@ interface ExpenseDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBudget(budget: ExpenseBudgetEntity)
 
+    @Query("DELETE FROM expense_budgets WHERE currencyCode = :currencyCode AND category = :category")
+    suspend fun deleteBudget(currencyCode: String, category: String)
+
     // Income
     @Query("SELECT * FROM income_entries ORDER BY timestampEpochMs DESC")
     fun observeAllIncome(): Flow<List<IncomeEntity>>

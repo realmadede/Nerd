@@ -343,6 +343,7 @@ private fun NerdAppRoot(
                         onAddIncome = viewModel::addIncome,
                         onDeleteIncome = viewModel::deleteIncome,
                         onSetMonthlyBudget = viewModel::setMonthlyBudget,
+                        onDeleteMonthlyBudget = viewModel::deleteMonthlyBudget,
                         onSaveSubscription = viewModel::upsertSubscription,
                         onDeleteRecurringExpense = viewModel::deleteRecurringExpense,
                         onExportPdf = viewModel::exportMonthPdf,

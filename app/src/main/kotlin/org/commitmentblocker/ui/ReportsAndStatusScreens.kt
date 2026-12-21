@@ -795,7 +795,7 @@ fun ProtectionStatusScreen(
                     }
 
                     if (cloudSyncUri.isNotBlank()) {
-                        HorizontalDivider(color = Color(0x14FFFFFF))
+                        HorizontalDivider(color = Color(0xFF2F3336))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -984,7 +984,7 @@ fun ProtectionStatusScreen(
                         Text(
                             text = "Email the developer",
                             style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.Underline),
-                            color = NerdPalette.TextSecondary,
+                            color = NerdPalette.LimeAccent,
                             modifier = Modifier
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .clickable {
@@ -1348,7 +1348,7 @@ private fun AboutInfoRow(label: String, value: String) {
         Text(text = label, style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
         Text(text = value, style = MaterialTheme.typography.labelMedium, color = NerdPalette.TextPrimary)
     }
-    HorizontalDivider(color = Color(0x14FFFFFF))
+    HorizontalDivider(color = Color(0xFF2F3336))
 }
 
 @Composable
@@ -1371,9 +1371,9 @@ private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = NerdPalette.LimeAccent,
-                checkedTrackColor = Color(0xFF202327),
-                checkedBorderColor = Color(0xFF2F3336),
+                checkedThumbColor = Color.White,
+                checkedTrackColor = NerdPalette.LimeAccent,
+                checkedBorderColor = NerdPalette.LimeAccent,
                 uncheckedThumbColor = Color(0xFF71767B),
                 uncheckedTrackColor = Color(0xFF16181C),
                 uncheckedBorderColor = Color(0xFF2F3336)
@@ -1399,5 +1399,5 @@ private fun StatusRow(label: String, passed: Boolean) {
         Spacer(Modifier.width(10.dp))
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
     }
-    HorizontalDivider(color = Color(0x14FFFFFF))
+    HorizontalDivider(color = Color(0xFF2F3336))
 }

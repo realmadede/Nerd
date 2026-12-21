@@ -586,7 +586,7 @@ fun ExpensesScreen(
                                 Text(
                                     text = if (showAllIncomes) "Show less" else "Show all (${filteredIncomes.size})",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = NerdPalette.TextPrimary,
+                                    color = NerdPalette.LimeAccent,
                                     modifier = Modifier.clickable { showAllIncomes = !showAllIncomes }
                                 )
                             }
@@ -627,7 +627,7 @@ fun ExpensesScreen(
                                 }
                             }
                             if (idx < visibleIncomes.lastIndex) {
-                                HorizontalDivider(color = Color(0x14FFFFFF))
+                                HorizontalDivider(color = Color(0xFF2F3336))
                             }
                         }
                     }
@@ -712,7 +712,7 @@ fun ExpensesScreen(
                             "Search (${filtered.size})"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = NerdPalette.TextPrimary,
+                        color = NerdPalette.LimeAccent,
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable { showAllEntriesDialog = true }
@@ -748,7 +748,7 @@ fun ExpensesScreen(
                             if (idx < recentExpenses.lastIndex) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = Color(0x14FFFFFF)
+                                    color = Color(0xFF2F3336)
                                 )
                             }
                         }

@@ -268,15 +268,21 @@ fun GlassPillButton(
     )
 
     val bgColor = when {
-        !enabled -> Color(0x22FFFFFF)
-        destructive -> NerdPalette.Danger
+        !enabled -> Color(0xFF16181C)
+        destructive -> Color(0x1FF4212E)
         accent -> NerdPalette.PrimaryCtaBg
         else -> NerdPalette.PrimaryCtaBg
     }
     val fgColor = when {
         !enabled -> NerdPalette.TextMuted
-        destructive -> Color.White
+        destructive -> NerdPalette.Danger
         else -> NerdPalette.PrimaryCtaFg
+    }
+    val borderColor = when {
+        !enabled -> Color(0xFF2F3336)
+        destructive -> NerdPalette.Danger
+        stretched -> Color(0xFFFFFFFF)
+        else -> Color(0xFFEFF3F4)
     }
 
     Box(
@@ -288,18 +294,9 @@ fun GlassPillButton(
             .height(44.dp)
             .clip(CircleShape)
             .background(bgColor)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(if (stretched) 0x66FFFFFF else 0x34FFFFFF),
-                        Color.Transparent,
-                        Color(0x18000000)
-                    )
-                )
-            )
             .border(
-                width = if (stretched) 1.5.dp else 1.dp,
-                color = if (stretched) Color(0xAAFFFFFF) else Color(0x45FFFFFF),
+                width = if (stretched) 1.4.dp else 1.dp,
+                color = borderColor,
                 shape = CircleShape
             )
             .clickable(
@@ -378,8 +375,8 @@ fun GlassOutlinedPillButton(
             .height(44.dp)
             .clip(CircleShape)
             .border(
-                width = if (stretched) 1.3.dp else 0.8.dp,
-                color = if (stretched) Color(0x78FFFFFF) else Color(0x28FFFFFF),
+                width = if (stretched) 1.4.dp else 1.dp,
+                color = if (stretched) Color(0xFFE7E9EA) else Color(0xFF536471),
                 shape = CircleShape
             )
             .clickable(
@@ -397,8 +394,8 @@ fun GlassOutlinedPillButton(
                 }
             },
         cornerRadius = 22.dp,
-        tintColor = if (stretched) Color(0xFFFFFFFF) else Color(0xFFDDE2FF),
-        tintStrength = if (stretched) 0.36f else 0.12f,
+        tintColor = if (stretched) Color(0xFF202327) else Color(0xFF0A0C0F),
+        tintStrength = if (stretched) 0.72f else 0.56f,
         blurRadius = 10.dp,
         refractionHeight = if (stretched) 22.dp else 11.dp,
         refractionAmount = if (stretched) 42.dp else 20.dp
@@ -701,15 +698,24 @@ fun LiquidGlassBottomDock(
                                     scaleX = iconScale
                                     scaleY = iconScale
                                 },
-                            tint = if (proximity > 0.5f) NerdPalette.TextPrimary else NerdPalette.TextSecondary
+                            tint = if (proximity > 0.5f) Color.White else NerdPalette.TextSecondary
                         )
-                        Spacer(Modifier.height(3.dp))
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (proximity > 0.5f) NerdPalette.TextPrimary else NerdPalette.TextSecondary,
+                            color = if (proximity > 0.5f) Color.White else NerdPalette.TextSecondary,
                             maxLines = 1
                         )
+                        if (proximity > 0.5f) {
+                            Spacer(Modifier.height(2.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(NerdPalette.LimeAccent)
+                            )
+                        }
                     }
                 }
             }
@@ -1042,7 +1048,7 @@ fun LiquidGlassModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x70000000))
+                .background(Color(0x8A000000))
                 .imePadding()
                 .navigationBarsPadding()
                 .clickable(
@@ -1176,21 +1182,13 @@ fun GlassStretchChip(
             }
             .height(height)
             .clip(CircleShape)
-            .background(if (selected) Color(0x36FFFFFF) else Color(0x14FFFFFF))
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(if (selected || stretched) 0x36FFFFFF else 0x16FFFFFF),
-                        Color.Transparent
-                    )
-                )
-            )
+            .background(if (selected) Color(0xFF122638) else Color(0xFF16181C))
             .border(
-                width = if (selected || stretched) 1.1.dp else 0.8.dp,
+                width = if (selected || stretched) 1.2.dp else 1.dp,
                 color = when {
-                    stretched -> Color(0x88FFFFFF)
-                    selected -> Color(0x60FFFFFF)
-                    else -> Color(0x22FFFFFF)
+                    stretched -> Color(0xFF38AEFF)
+                    selected -> NerdPalette.LimeAccent
+                    else -> Color(0xFF2F3336)
                 },
                 shape = CircleShape
             )
@@ -1212,7 +1210,7 @@ fun GlassStretchChip(
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) NerdPalette.TextPrimary else NerdPalette.TextSecondary,
+            color = if (selected) NerdPalette.LimeAccent else NerdPalette.TextSecondary,
             maxLines = 1
         )
     }
@@ -1448,13 +1446,13 @@ fun GlisseGlassTextField(
             .graphicsLayer { translationX = shakeOffset.value }
             .height(46.dp)
             .clip(CircleShape)
-            .background(if (focused) Color(0x24FFFFFF) else Color(0x16FFFFFF))
+            .background(if (focused) Color(0xFF000000) else Color(0xFF202327))
             .border(
-                width = if (isError || focused) 1.4.dp else 1.dp,
+                width = if (isError || focused) 1.5.dp else 1.dp,
                 color = when {
                     isError -> NerdPalette.Danger
-                    focused -> Color(0x88FFFFFF)
-                    else -> Color(0x28FFFFFF)
+                    focused -> NerdPalette.LimeAccent
+                    else -> Color(0xFF2F3336)
                 },
                 shape = CircleShape
             )

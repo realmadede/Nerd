@@ -6,9 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
@@ -133,19 +131,21 @@ class NerdPdfExporter @Inject constructor(
             val dataSha256 = sha256Hex(canonicalData.toByteArray(Charsets.UTF_8))
             val statementId = "NRD-${monthIso.replace("-", "")}-${dataSha256.take(8).uppercase(Locale.US)}"
 
-            // Color palette matching Nerd's Liquid Glass dark aesthetic
-            val bgColor = Color.parseColor("#000000")
-            val cardFillColor = Color.parseColor("#16181C")
-            val cardAltFillColor = Color.parseColor("#202327")
-            val cardStrokeColor = Color.parseColor("#2F3336")
-            val limeAccent = Color.parseColor("#1D9BF0")
+            // Crisp X-inspired light-paper palette with Nerd's new brand colors (print-ready white page)
+            val bgColor = Color.parseColor("#FFFFFF")
+            val cardFillColor = Color.parseColor("#F7F9F9")
+            val cardAltFillColor = Color.parseColor("#EFF3F4")
+            val rowAltFillColor = Color.parseColor("#F7F9F9")
+            val cardStrokeColor = Color.parseColor("#E1E8ED")
+            val brandBlue = Color.parseColor("#1D9BF0")
             val emeraldAccent = Color.parseColor("#00BA7C")
-            val amberAccent = Color.parseColor("#FBBF24")
+            val amberAccent = Color.parseColor("#D97706")
             val dangerAccent = Color.parseColor("#F4212E")
-            val textPrimary = Color.parseColor("#E7E9EA")
-            val textSecondary = Color.parseColor("#71767B")
-            val textMuted = Color.parseColor("#53585E")
-            val pillBgColor = Color.parseColor("#122638")
+            val textPrimary = Color.parseColor("#0F1419")
+            val textSecondary = Color.parseColor("#536471")
+            val textMuted = Color.parseColor("#657786")
+            val pillBgColor = Color.parseColor("#E8F5FD")
+            val barTrackColor = Color.parseColor("#E6ECF0")
 
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = textPrimary
@@ -153,7 +153,7 @@ class NerdPdfExporter @Inject constructor(
                 typeface = fontBold
             }
             val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = limeAccent
+                color = brandBlue
                 textSize = 8.5f
                 typeface = fontBold
                 letterSpacing = 0.08f
@@ -201,7 +201,7 @@ class NerdPdfExporter @Inject constructor(
                 textAlign = Paint.Align.RIGHT
             }
             val monoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = textSecondary
+                color = textPrimary
                 textSize = 8.2f
                 typeface = fontMono
             }
@@ -212,40 +212,21 @@ class NerdPdfExporter @Inject constructor(
             val cardStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = cardStrokeColor
                 style = Paint.Style.STROKE
-                strokeWidth = 0.9f
+                strokeWidth = 0.85f
             }
             val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = cardStrokeColor
-                strokeWidth = 0.7f
+                strokeWidth = 0.8f
             }
 
             fun drawPageBackdrop(canvas: Canvas, pageNumber: Int) {
                 canvas.drawColor(bgColor)
-                // Subtle top-left plum/indigo ambient glow
-                val topGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = RadialGradient(
-                        pageWidth * 0.16f, 60f, 340f,
-                        intArrayOf(Color.argb(65, 92, 68, 178), Color.TRANSPARENT),
-                        null, Shader.TileMode.CLAMP
-                    )
-                }
-                canvas.drawRect(0f, 0f, pageWidth.toFloat(), 420f, topGlow)
 
-                // Subtle bottom-right warm glow
-                val bottomGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = RadialGradient(
-                        pageWidth * 0.85f, pageHeight - 70f, 300f,
-                        intArrayOf(Color.argb(45, 196, 118, 60), Color.TRANSPARENT),
-                        null, Shader.TileMode.CLAMP
-                    )
-                }
-                canvas.drawRect(0f, pageHeight - 360f, pageWidth.toFloat(), pageHeight.toFloat(), bottomGlow)
+                // Crisp top X Electric Blue accent bar
+                val accentLine = Paint().apply { color = brandBlue; strokeWidth = 3f }
+                canvas.drawLine(0f, 1.5f, pageWidth.toFloat(), 1.5f, accentLine)
 
-                // Top accent hairline
-                val accentLine = Paint().apply { color = limeAccent; strokeWidth = 2.2f }
-                canvas.drawLine(0f, 1.1f, pageWidth.toFloat(), 1.1f, accentLine)
-
-                // Footer
+                // Clean footer on white paper
                 canvas.drawLine(margin, pageHeight - 38f, pageWidth - margin, pageHeight - 38f, dividerPaint)
                 canvas.drawText(
                     "Nerd Official Statement  ·  100% Local & Offline  ·  Built by Bagomwa Raphael",
@@ -261,25 +242,49 @@ class NerdPdfExporter @Inject constructor(
                 )
             }
 
-            fun drawHourglassLogo(canvas: Canvas, left: Float, top: Float, size: Float) {
-                val midX = left + size / 2f
-                val midY = top + size / 2f
-                val topTri = Path().apply {
-                    moveTo(left, top)
-                    lineTo(left + size, top)
-                    lineTo(midX, midY)
+            fun drawNerdMonogram(canvas: Canvas, left: Float, top: Float, size: Float) {
+                // Black rounded-square tile with generous safe-zone margin + white double-struck ℕ (matches Nerd v4.3 app icon)
+                val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#000000")
+                    style = Paint.Style.FILL
+                }
+                canvas.drawRoundRect(
+                    RectF(left, top, left + size, top + size),
+                    size * 0.24f,
+                    size * 0.24f,
+                    tilePaint
+                )
+                val pad = size * 0.23f
+                val x0 = left + pad
+                val y0 = top + pad
+                val w = size - pad * 2f
+                val h = size - pad * 2f
+                val stemW = w * 0.14f
+
+                val whiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    style = Paint.Style.FILL
+                }
+                val diagStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    style = Paint.Style.STROKE
+                    strokeWidth = w * 0.105f
+                    strokeCap = Paint.Cap.SQUARE
+                    strokeJoin = Paint.Join.MITER
+                }
+                // Left vertical stem
+                canvas.drawRect(x0, y0, x0 + stemW, y0 + h, whiteFill)
+                // Right vertical stem
+                canvas.drawRect(x0 + w - stemW, y0, x0 + w, y0 + h, whiteFill)
+                // Hollow double-struck diagonal ribbon
+                val ribbon = Path().apply {
+                    moveTo(x0 + stemW * 0.6f, y0 + h * 0.04f)
+                    lineTo(x0 + w * 0.34f, y0 + h * 0.04f)
+                    lineTo(x0 + w - stemW * 0.6f, y0 + h * 0.96f)
+                    lineTo(x0 + w * 0.66f, y0 + h * 0.96f)
                     close()
                 }
-                val bottomTri = Path().apply {
-                    moveTo(midX, midY)
-                    lineTo(left + size, top + size)
-                    lineTo(left, top + size)
-                    close()
-                }
-                val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textPrimary }
-                val limePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = limeAccent }
-                canvas.drawPath(topTri, whitePaint)
-                canvas.drawPath(bottomTri, limePaint)
+                canvas.drawPath(ribbon, diagStroke)
             }
 
             fun drawCard(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, radius: Float = 12f, fill: Int = cardFillColor) {
@@ -303,9 +308,9 @@ class NerdPdfExporter @Inject constructor(
                 drawPageBackdrop(canvas, pageNum)
 
                 // Compact continuation header
-                drawHourglassLogo(canvas, margin, 26f, 16f)
-                canvas.drawText("Nerd", margin + 23f, 39f, sectionPaint)
-                canvas.drawText("Monthly Financial Statement ($prettyMonth · ${currency.code})", margin + 62f, 39f, subPaint)
+                drawNerdMonogram(canvas, margin, 25f, 18f)
+                canvas.drawText("Nerd", margin + 25f, 39f, sectionPaint)
+                canvas.drawText("Monthly Financial Statement ($prettyMonth · ${currency.code})", margin + 64f, 39f, subPaint)
                 canvas.drawLine(margin, 52f, pageWidth - margin, 52f, dividerPaint)
                 y = 70f
 
@@ -326,23 +331,17 @@ class NerdPdfExporter @Inject constructor(
             }
 
             // === 1. OFFICIAL BRAND HEADER ===
-            drawHourglassLogo(canvas, margin, y, 26f)
-            canvas.drawText("Nerd", margin + 36f, y + 20f, brandPaint)
+            drawNerdMonogram(canvas, margin, y, 28f)
+            canvas.drawText("Nerd", margin + 38f, y + 21f, brandPaint)
 
             // "OFFICIAL STATEMENT" pill badge
             val badgeText = "OFFICIAL STATEMENT"
             val badgeWidth = badgePaint.measureText(badgeText) + 18f
-            val badgeLeft = margin + 96f
-            val badgeRect = RectF(badgeLeft, y + 5f, badgeLeft + badgeWidth, y + 22f)
+            val badgeLeft = margin + 98f
+            val badgeRect = RectF(badgeLeft, y + 5.5f, badgeLeft + badgeWidth, y + 22.5f)
             val pillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pillBgColor }
-            val pillStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = limeAccent
-                style = Paint.Style.STROKE
-                strokeWidth = 0.8f
-            }
             canvas.drawRoundRect(badgeRect, 9f, 9f, pillFill)
-            canvas.drawRoundRect(badgeRect, 9f, 9f, pillStroke)
-            canvas.drawText(badgeText, badgeLeft + 9f, y + 16.5f, badgePaint)
+            canvas.drawText(badgeText, badgeLeft + 9f, y + 17f, badgePaint)
 
             // Right-aligned Statement ID & Date
             val rightHeaderTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -379,7 +378,7 @@ class NerdPdfExporter @Inject constructor(
             val netSign = if (netBalance < 0) "-" else ""
             val kpis = listOf(
                 Triple("TOTAL INCOME", currency.formatMinorUnits(totalIncome), emeraldAccent),
-                Triple("TOTAL EXPENSES", currency.formatMinorUnits(totalSpent), limeAccent),
+                Triple("TOTAL EXPENSES", currency.formatMinorUnits(totalSpent), brandBlue),
                 Triple(
                     "NET BALANCE",
                     "$netSign${currency.formatMinorUnits(abs(netBalance))}",
@@ -402,7 +401,7 @@ class NerdPdfExporter @Inject constructor(
                 val barColor = when {
                     pct >= 100 -> dangerAccent
                     pct >= 80 -> amberAccent
-                    else -> limeAccent
+                    else -> brandBlue
                 }
                 drawCard(canvas, margin, y, pageWidth - margin, y + 54f, radius = 12f)
                 canvas.drawText("Monthly Budget Cap", margin + 12f, y + 20f, bodyMediumPaint)
@@ -417,7 +416,7 @@ class NerdPdfExporter @Inject constructor(
                 val barRight = pageWidth - margin - 12f
                 val barTop = y + 32f
                 val barBottom = y + 40f
-                val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2C2E34") }
+                val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = barTrackColor }
                 val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = barColor }
                 canvas.drawRoundRect(RectF(barLeft, barTop, barRight, barBottom), 4f, 4f, trackPaint)
                 if (clampedRatio > 0f) {
@@ -441,8 +440,8 @@ class NerdPdfExporter @Inject constructor(
                 y += 22f
 
                 val maxCatAmount = byCategory.first().value.coerceAtLeast(1L)
-                val barTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2A2C32") }
-                val barFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = limeAccent }
+                val barTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = barTrackColor }
+                val barFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = brandBlue }
 
                 byCategory.forEach { (cat, sum) ->
                     ensureSpace(28f)
@@ -489,7 +488,7 @@ class NerdPdfExporter @Inject constructor(
             } else {
                 monthExpenses.forEachIndexed { idx, item ->
                     ensureSpace(24f, repeatTableHeader = true)
-                    val rowFill = if (idx % 2 == 0) cardFillColor else Color.parseColor("#191B1F")
+                    val rowFill = if (idx % 2 == 0) bgColor else rowAltFillColor
                     val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = rowFill }
                     canvas.drawRoundRect(RectF(margin, y - 4f, pageWidth - margin, y + 18f), 4f, 4f, rowPaint)
 
@@ -504,9 +503,9 @@ class NerdPdfExporter @Inject constructor(
 
             // === 7. OFFICIAL CRYPTOGRAPHIC VERIFICATION SEAL CARD ===
             ensureSpace(96f)
-            drawCard(canvas, margin, y, pageWidth - margin, y + 84f, radius = 12f, fill = Color.parseColor("#141914"))
+            drawCard(canvas, margin, y, pageWidth - margin, y + 84f, radius = 12f, fill = Color.parseColor("#F4FAFE"))
             val sealBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(120, 221, 242, 71)
+                color = Color.argb(120, 29, 155, 240)
                 style = Paint.Style.STROKE
                 strokeWidth = 1f
             }

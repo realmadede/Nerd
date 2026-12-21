@@ -522,8 +522,8 @@ fun ProtectionStatusScreen(
                         .widthIn(max = 232.dp)
                         .clickable { showEditProfileDialog = true },
                     cornerRadius = 22.dp,
-                    tintColor = Color(0xFF24262B),
-                    tintStrength = 0.44f
+                    tintColor = Color(0xFF16181C),
+                    tintStrength = 0.72f
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 8.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
@@ -534,7 +534,7 @@ fun ProtectionStatusScreen(
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
-                                .background(Color(0x26FFFFFF)),
+                                .background(Color(0xFF202327)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(

@@ -181,6 +181,7 @@ fun LiquidGlassSurface(
     blurRadius: Dp = 12.dp,
     refractionHeight: Dp = 14.dp,
     refractionAmount: Dp = 24.dp,
+    showBorder: Boolean = true,
     backdropOverride: Backdrop? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -206,27 +207,34 @@ fun LiquidGlassSurface(
                     )
                 },
                 onDrawSurface = {
-                    val baseAlpha = tintStrength.coerceIn(0.18f, 0.90f)
+                    val baseAlpha = tintStrength.coerceIn(0.18f, 0.94f)
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                tintColor.copy(alpha = (baseAlpha + 0.18f).coerceAtMost(0.94f)),
-                                Color(0xFF0E1013).copy(alpha = (baseAlpha + 0.28f).coerceAtMost(0.96f))
+                                tintColor.copy(alpha = (baseAlpha + 0.14f).coerceAtMost(0.96f)),
+                                if (showBorder) {
+                                    Color(0xFF0E1013).copy(alpha = (baseAlpha + 0.24f).coerceAtMost(0.96f))
+                                } else {
+                                    tintColor.copy(alpha = (baseAlpha + 0.20f).coerceAtMost(0.96f))
+                                }
                             )
                         )
                     )
                 }
             )
-            .border(0.9.dp, topRimBrush, shape)
+            .let { if (showBorder) it.border(0.9.dp, topRimBrush, shape) else it }
     } else {
         Modifier
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(tintColor.copy(alpha = 0.92f), Color(0xF00E1013))
+                    colors = listOf(
+                        tintColor.copy(alpha = 0.92f),
+                        if (showBorder) Color(0xF00E1013) else tintColor.copy(alpha = 0.96f)
+                    )
                 )
             )
-            .border(0.9.dp, topRimBrush, shape)
+            .let { if (showBorder) it.border(0.9.dp, topRimBrush, shape) else it }
     }
 
     Box(
@@ -268,8 +276,8 @@ fun GlassPillButton(
     )
 
     val bgColor = when {
-        !enabled -> Color(0xFF16181C)
-        destructive -> Color(0x1FF4212E)
+        !enabled -> Color(0xFF202327)
+        destructive -> Color(0x28F4212E)
         accent -> NerdPalette.PrimaryCtaBg
         else -> NerdPalette.PrimaryCtaBg
     }
@@ -277,12 +285,6 @@ fun GlassPillButton(
         !enabled -> NerdPalette.TextMuted
         destructive -> NerdPalette.Danger
         else -> NerdPalette.PrimaryCtaFg
-    }
-    val borderColor = when {
-        !enabled -> Color(0xFF2F3336)
-        destructive -> NerdPalette.Danger
-        stretched -> Color(0xFFFFFFFF)
-        else -> Color(0xFFEFF3F4)
     }
 
     Box(
@@ -294,11 +296,6 @@ fun GlassPillButton(
             .height(44.dp)
             .clip(CircleShape)
             .background(bgColor)
-            .border(
-                width = if (stretched) 1.4.dp else 1.dp,
-                color = borderColor,
-                shape = CircleShape
-            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -374,11 +371,6 @@ fun GlassOutlinedPillButton(
             }
             .height(44.dp)
             .clip(CircleShape)
-            .border(
-                width = if (stretched) 1.4.dp else 1.dp,
-                color = if (stretched) Color(0xFFE7E9EA) else Color(0xFF536471),
-                shape = CircleShape
-            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -394,11 +386,12 @@ fun GlassOutlinedPillButton(
                 }
             },
         cornerRadius = 22.dp,
-        tintColor = if (stretched) Color(0xFF202327) else Color(0xFF0A0C0F),
-        tintStrength = if (stretched) 0.72f else 0.56f,
+        tintColor = if (stretched) Color(0xFF2B2F36) else Color(0xFF202327),
+        tintStrength = if (stretched) 0.86f else 0.78f,
         blurRadius = 10.dp,
         refractionHeight = if (stretched) 22.dp else 11.dp,
-        refractionAmount = if (stretched) 42.dp else 20.dp
+        refractionAmount = if (stretched) 42.dp else 20.dp,
+        showBorder = false
     ) {
         Box(
             modifier = Modifier
@@ -464,11 +457,6 @@ fun LiquidGlassIconButton(
                 this.scaleY = scaleY
             }
             .clip(CircleShape)
-            .border(
-                width = if (stretched) 1.2.dp else 0.8.dp,
-                color = if (stretched) Color(0x78FFFFFF) else Color(0x30FFFFFF),
-                shape = CircleShape
-            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -484,11 +472,12 @@ fun LiquidGlassIconButton(
                 }
             },
         cornerRadius = size / 2f,
-        tintColor = if (stretched) Color(0xFFFFFFFF) else Color(0xFFDDE2FF),
-        tintStrength = if (stretched) 0.34f else 0.14f,
+        tintColor = if (stretched) Color(0xFF2B2F36) else Color(0xFF202327),
+        tintStrength = if (stretched) 0.86f else 0.78f,
         blurRadius = 8.dp,
         refractionHeight = if (stretched) 18.dp else 10.dp,
-        refractionAmount = if (stretched) 34.dp else 18.dp
+        refractionAmount = if (stretched) 34.dp else 18.dp,
+        showBorder = false
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -574,8 +563,8 @@ fun LiquidGlassBottomDock(
                 translationX = smoothOverscrollPx
             },
         cornerRadius = 33.dp,
-        tintColor = Color(0xFF16181C),
-        tintStrength = 0.56f,
+        tintColor = Color(0xFF101215),
+        tintStrength = 0.72f,
         blurRadius = 10.dp,
         refractionHeight = 20.dp,
         refractionAmount = 36.dp,
@@ -650,19 +639,14 @@ fun LiquidGlassBottomDock(
                         scaleY = lensScaleY
                     },
                 cornerRadius = 28.dp,
-                tintColor = Color(0xFFFFFFFF),
-                tintStrength = if (isDragging || distanceToTarget > 0.05f) 0.22f else 0.14f,
+                tintColor = Color(0xFF23272D),
+                tintStrength = if (isDragging || distanceToTarget > 0.05f) 0.88f else 0.80f,
                 blurRadius = 4.dp,
                 refractionHeight = if (isDragging || distanceToTarget > 0.05f) 24.dp else 14.dp,
                 refractionAmount = if (isDragging || distanceToTarget > 0.05f) 44.dp else 26.dp,
+                showBorder = false,
                 backdropOverride = scrollingContentBackdrop
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .border(1.dp, Color(0x40FFFFFF), CircleShape)
-                )
-            }
+            ) {}
 
             // Tab icons & labels sitting over the sliding liquid pill
             Row(
@@ -768,11 +752,12 @@ fun LiquidGlassSegmentedControl(
             .fillMaxWidth()
             .height(46.dp),
         cornerRadius = 23.dp,
-        tintColor = Color(0xFF16181C),
-        tintStrength = 0.54f,
+        tintColor = Color(0xFF0E1013),
+        tintStrength = 0.78f,
         blurRadius = 10.dp,
         refractionHeight = 16.dp,
-        refractionAmount = 32.dp
+        refractionAmount = 32.dp,
+        showBorder = false
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -836,18 +821,13 @@ fun LiquidGlassSegmentedControl(
                         scaleY = lensScaleY
                     },
                 cornerRadius = 19.dp,
-                tintColor = Color(0xFFFFFFFF),
-                tintStrength = if (inMotion) 0.26f else 0.16f,
+                tintColor = Color(0xFF262A30),
+                tintStrength = if (inMotion) 0.90f else 0.82f,
                 blurRadius = 4.dp,
                 refractionHeight = if (inMotion) 22.dp else 12.dp,
-                refractionAmount = if (inMotion) 42.dp else 24.dp
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .border(1.dp, Color(0x45FFFFFF), CircleShape)
-                )
-            }
+                refractionAmount = if (inMotion) 42.dp else 24.dp,
+                showBorder = false
+            ) {}
 
             Row(
                 modifier = Modifier.fillMaxSize(),
@@ -946,7 +926,6 @@ fun <T> LiquidGlassMenuPopup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color(0xEB16181C), RoundedCornerShape(22.dp))
-                            .border(1.dp, Color(0x3EFFFFFF), RoundedCornerShape(22.dp))
                             .padding(6.dp)
                     ) {
                         items.forEachIndexed { idx, item ->
@@ -955,7 +934,7 @@ fun <T> LiquidGlassMenuPopup(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(if (isSelected) Color(0x28FFFFFF) else Color.Transparent)
+                                    .background(if (isSelected) Color(0xFF202327) else Color.Transparent)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onSelect(item)
@@ -981,7 +960,7 @@ fun <T> LiquidGlassMenuPopup(
                             if (idx < items.lastIndex) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(horizontal = 10.dp),
-                                    color = Color(0x14FFFFFF)
+                                    color = Color(0xFF2F3336)
                                 )
                             }
                         }
@@ -1085,7 +1064,6 @@ fun LiquidGlassModal(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, Color(0x36FFFFFF), RoundedCornerShape(26.dp))
                             .verticalScroll(rememberScrollState())
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1182,15 +1160,12 @@ fun GlassStretchChip(
             }
             .height(height)
             .clip(CircleShape)
-            .background(if (selected) Color(0xFF122638) else Color(0xFF16181C))
-            .border(
-                width = if (selected || stretched) 1.2.dp else 1.dp,
-                color = when {
-                    stretched -> Color(0xFF38AEFF)
-                    selected -> NerdPalette.LimeAccent
-                    else -> Color(0xFF2F3336)
-                },
-                shape = CircleShape
+            .background(
+                when {
+                    selected -> Color(0x241D9BF0)
+                    stretched -> Color(0xFF2B2F36)
+                    else -> Color(0xFF202327)
+                }
             )
             .clickable(
                 interactionSource = interactionSource,
@@ -1280,7 +1255,6 @@ fun LiquidGlassDestructiveDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(26.dp))
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {

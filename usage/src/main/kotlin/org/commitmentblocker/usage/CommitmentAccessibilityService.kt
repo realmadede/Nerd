@@ -496,9 +496,8 @@ class CommitmentAccessibilityService : AccessibilityService() {
             // Secondary positive redirect: "Start 25m Focus" (only when not already in Focus)
             if (!isFocusBlock) {
                 val secondaryShape = GradientDrawable().apply {
-                    setColor(0xFF0A0C0F.toInt())
+                    setColor(0xFF202327.toInt())
                     cornerRadius = dp(999).toFloat()
-                    setStroke(dp(1), 0xFF536471.toInt())
                 }
                 val focusBtn = TextView(this).apply {
                     text = "Start 25m Focus"

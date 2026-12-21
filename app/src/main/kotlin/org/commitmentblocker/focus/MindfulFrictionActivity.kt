@@ -82,14 +82,14 @@ class MindfulFrictionActivity : ComponentActivity() {
                                     color = NerdPalette.TextSecondary,
                                     textAlign = TextAlign.Center
                                 )
-                                Spacer(Modifier.height(24.dp))
+                                Spacer(Modifier.height(18.dp))
                                 DotMatrixText(
                                     text = "%02d".format(secondsLeft),
                                     dotSize = 6.dp,
                                     dotGap = 3.dp,
                                     charGap = 8.dp
                                 )
-                                Spacer(Modifier.height(24.dp))
+                                Spacer(Modifier.height(18.dp))
                                 GlassPillButton(
                                     text = "Close and stay focused",
                                     onClick = {

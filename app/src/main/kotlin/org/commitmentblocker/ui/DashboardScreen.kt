@@ -186,7 +186,7 @@ fun ActiveCommitmentDashboard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(22.dp)
+                        .padding(18.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -205,14 +205,14 @@ fun ActiveCommitmentDashboard(
                             tint = NerdPalette.LimeAccent
                         )
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(10.dp))
                     DotMatrixText(
                         text = "${remainingDays}D",
-                        dotSize = 5.5.dp,
+                        dotSize = 6.5.dp,
                         dotGap = 2.5.dp,
                         charGap = 8.dp
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = "$remainingDays days, ${remainingHours}h left",
                         style = MaterialTheme.typography.titleMedium

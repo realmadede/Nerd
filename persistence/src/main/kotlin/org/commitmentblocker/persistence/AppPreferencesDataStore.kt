@@ -226,6 +226,16 @@ class AppPreferencesDataStore @Inject constructor(
         dataStore.edit { prefs -> prefs[KEY_FOCUS_SESSION_ACTIVE] = active }
     }
 
+    suspend fun setFocusSessionEndEpochMs(endEpochMs: Long) {
+        dataStore.edit { prefs -> prefs[KEY_FOCUS_SESSION_END_EPOCH_MS] = endEpochMs }
+    }
+
+    suspend fun getFocusSessionEndEpochMs(): Long =
+        dataStore.data.first()[KEY_FOCUS_SESSION_END_EPOCH_MS] ?: 0L
+
+    suspend fun isFocusSessionRunningNow(): Boolean =
+        dataStore.data.first()[KEY_FOCUS_SESSION_ACTIVE] ?: false
+
     suspend fun isFocusLockActiveNow(): Boolean {
         val prefs = dataStore.data.first()
         val running = prefs[KEY_FOCUS_SESSION_ACTIVE] ?: false
@@ -304,6 +314,7 @@ class AppPreferencesDataStore @Inject constructor(
         private val KEY_AUTO_SYNC_INTERVAL = stringPreferencesKey("auto_sync_interval")
         private val KEY_AUTO_SYNC_PASSPHRASE_BLOB = stringPreferencesKey("auto_sync_passphrase_blob")
         private val KEY_FOCUS_SESSION_ACTIVE = booleanPreferencesKey("focus_session_active")
+        private val KEY_FOCUS_SESSION_END_EPOCH_MS = longPreferencesKey("focus_session_end_epoch_ms")
         private val KEY_LAST_DISCIPLINE_SCORE = androidx.datastore.preferences.core.intPreferencesKey("last_discipline_score")
     }
 }

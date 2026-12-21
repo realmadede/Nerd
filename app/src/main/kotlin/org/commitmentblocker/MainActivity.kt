@@ -86,8 +86,14 @@ import org.commitmentblocker.ui.theme.NerdPalette
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private var quickExpenseLaunchTrigger by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_QUICK_EXPENSE, false) == true) {
+            quickExpenseLaunchTrigger++
+            intent.removeExtra(EXTRA_OPEN_QUICK_EXPENSE)
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -95,10 +101,25 @@ class MainActivity : ComponentActivity() {
         setContent {
             CommitmentBlockerTheme {
                 NerdGlassBackdrop {
-                    NerdAppRoot()
+                    NerdAppRoot(
+                        quickExpenseTrigger = quickExpenseLaunchTrigger
+                    )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_QUICK_EXPENSE, false)) {
+            quickExpenseLaunchTrigger++
+            intent.removeExtra(EXTRA_OPEN_QUICK_EXPENSE)
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_QUICK_EXPENSE = "extra_open_quick_expense"
     }
 }
 
@@ -112,6 +133,7 @@ private enum class NerdTab(val label: String, val icon: ImageVector) {
 
 @Composable
 private fun NerdAppRoot(
+    quickExpenseTrigger: Int = 0,
     viewModel: MainViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -120,6 +142,16 @@ private fun NerdAppRoot(
     val tabBackStack = remember { mutableStateListOf(0) }
     var setupStep by remember { mutableIntStateOf(0) }
     var expensesUnlocked by remember { mutableStateOf(false) }
+    var pendingQuickExpenseDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(quickExpenseTrigger) {
+        if (quickExpenseTrigger > 0) {
+            tabBackStack.remove(2)
+            tabBackStack.add(2)
+            selectedTab = 2
+            pendingQuickExpenseDialog = true
+        }
+    }
 
     fun navigateToTab(tab: Int) {
         if (tab == selectedTab) return
@@ -336,6 +368,8 @@ private fun NerdAppRoot(
                         recurringExpenses = state.recurringExpenses,
                         lastPdfExportResult = state.lastPdfExportResult,
                         lastPdfVerificationResult = state.lastPdfVerificationResult,
+                        openQuickAddOnLaunch = pendingQuickExpenseDialog,
+                        onQuickAddConsumed = { pendingQuickExpenseDialog = false },
                         onSelectCurrency = viewModel::selectCurrency,
                         onAddExpense = viewModel::addExpense,
                         onUpdateExpense = viewModel::updateExpense,

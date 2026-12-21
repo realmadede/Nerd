@@ -159,17 +159,53 @@
             android:launchMode="singleTask"
             android:taskAffinity="" />
 
-        <!-- Home Screen Widget -->
+        <!-- Home Screen Widgets (Command 4x2, Focus 2x2, Weekly Spend 4x2) -->
         <receiver
             android:name="org.commitmentblocker.widget.NerdWidgetProvider"
             android:exported="true"
-            android:label="Nerd Focus Widget">
+            android:label="Nerd Command">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/nerd_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="org.commitmentblocker.widget.NerdFocusSquareWidgetProvider"
+            android:exported="true"
+            android:label="Nerd Focus">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nerd_focus_square_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="org.commitmentblocker.widget.NerdWeeklySpendWidgetProvider"
+            android:exported="true"
+            android:label="Nerd Weekly Spend">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nerd_weekly_spend_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="org.commitmentblocker.widget.NerdCalendarWidgetProvider"
+            android:exported="true"
+            android:label="Nerd Daily Activity">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nerd_calendar_widget_info" />
         </receiver>
 
         <!-- FileProvider for in-app APK self-updater -->

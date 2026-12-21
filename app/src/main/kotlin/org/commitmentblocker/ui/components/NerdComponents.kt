@@ -1756,8 +1756,9 @@ fun DotMatrixText(
     inactiveColor: Color = Color(0x16FFFFFF)
 ) {
     val heightScale = dotSize.value * 7f + dotGap.value * 6f
-    val displaySp = (heightScale * 1.24f).sp
-    val trackingSp = (charGap.value * 0.12f).sp
+    val displaySp = (heightScale * 1.68f).sp
+    val lineHeightSp = (heightScale * 1.50f).sp
+    val trackingSp = (charGap.value * 0.14f).sp
 
     Text(
         text = text.uppercase(),
@@ -1769,7 +1770,7 @@ fun DotMatrixText(
             fontFamily = BarlowCondensed,
             fontWeight = FontWeight.Bold,
             fontSize = displaySp,
-            lineHeight = displaySp,
+            lineHeight = lineHeightSp,
             letterSpacing = trackingSp,
             fontFeatureSettings = "tnum",
             platformStyle = PlatformTextStyle(includeFontPadding = false)

@@ -94,6 +94,8 @@ fun ExpensesScreen(
     recurringExpenses: List<RecurringExpenseEntity>,
     lastPdfExportResult: PdfExportResult?,
     lastPdfVerificationResult: PdfVerificationResult?,
+    openQuickAddOnLaunch: Boolean = false,
+    onQuickAddConsumed: () -> Unit = {},
     onSelectCurrency: (SupportedCurrency) -> Unit,
     onAddExpense: (title: String, rawAmount: String, currency: SupportedCurrency, category: String, note: String, localDateIso: String) -> Unit,
     onUpdateExpense: (existing: ExpenseEntity, title: String, rawAmount: String, currency: SupportedCurrency, category: String, note: String, localDateIso: String) -> Unit,
@@ -135,6 +137,13 @@ fun ExpensesScreen(
     var pendingDeleteRecurring by remember { mutableStateOf<RecurringExpenseEntity?>(null) }
     val today = remember { LocalDate.now() }
     var selectedPeriod by remember { mutableStateOf(ExpensePeriod.THIS_MONTH) }
+
+    LaunchedEffect(openQuickAddOnLaunch) {
+        if (openQuickAddOnLaunch) {
+            showAddDialog = true
+            onQuickAddConsumed()
+        }
+    }
 
     LaunchedEffect(lastPdfExportResult) {
         if (lastPdfExportResult != null) {

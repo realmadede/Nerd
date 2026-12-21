@@ -140,7 +140,12 @@ class FocusTimerService : Service() {
                 pomodoroLongBreakMinutes = longBreakMinutes.coerceIn(5, 45)
             )
         }
-        NerdWidgetProvider.refreshAll(applicationContext)
+        val focusEndMs = if (mode == "Stopwatch") 0L else nowMs + (plannedMinutes * 60_000L)
+        scope.launch {
+            preferences.setFocusSessionActive(true)
+            preferences.setFocusSessionEndEpochMs(focusEndMs)
+            NerdWidgetProvider.refreshAll(applicationContext)
+        }
 
         val initialNotif = buildNotification(controller.state.value)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -231,6 +236,8 @@ class FocusTimerService : Service() {
         }
         scope.launch {
             preferences.setFocusSessionActive(false)
+            preferences.setFocusSessionEndEpochMs(0L)
+            NerdWidgetProvider.refreshAll(applicationContext)
             if (focusSuspendedPackages.isNotEmpty()) {
                 focusSuspendedPackages.forEach { pkg ->
                     policyController.unsuspendPackage(pkg)
@@ -303,6 +310,8 @@ class FocusTimerService : Service() {
 
         scope.launch {
             preferences.setFocusSessionActive(false)
+            preferences.setFocusSessionEndEpochMs(0L)
+            NerdWidgetProvider.refreshAll(applicationContext)
             if (focusSuspendedPackages.isNotEmpty()) {
                 focusSuspendedPackages.forEach { pkg ->
                     policyController.unsuspendPackage(pkg)
@@ -344,7 +353,6 @@ class FocusTimerService : Service() {
                 elapsedStopwatchSeconds = 0
             )
         }
-        NerdWidgetProvider.refreshAll(applicationContext)
 
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

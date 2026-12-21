@@ -169,14 +169,14 @@ fun UsageReportsScreen(
                             Text("Discipline score", style = MaterialTheme.typography.titleMedium)
                             Text("Today", style = MaterialTheme.typography.labelMedium, color = NerdPalette.LimeAccent)
                         }
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(10.dp))
                         DotMatrixText(
                             text = "%02d".format(disciplineScore.totalScore),
                             dotSize = 6.dp,
                             dotGap = 2.5.dp,
                             charGap = 10.dp
                         )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             text = disciplineScore.summaryInsight,
                             style = MaterialTheme.typography.bodySmall,

@@ -518,7 +518,8 @@ fun ActiveCommitmentDashboard(
             val limitMinutes = rule.dailyLimitMinutes
             val progress = (usedMinutes.toFloat() / limitMinutes.toFloat()).coerceIn(0f, 1f)
             val isRuleCompleted = rule.isExpiredAt(trustedNowEpochMs, commitment.expiresAtEpochMs)
-            val ruleRemainingDays = (rule.remainingMillisAt(trustedNowEpochMs, commitment.expiresAtEpochMs) / 86_400_000L)
+            val ruleRemainingMs = rule.remainingMillisAt(trustedNowEpochMs, commitment.expiresAtEpochMs)
+            val ruleRemainingDays = if (ruleRemainingMs <= 0L) 0L else (ruleRemainingMs + 86_399_999L) / 86_400_000L
             val isBlocked = !isRuleCompleted && (usage?.isSuspended == true || usage?.isLimitReached == true)
             val appName = resolveLabel(rule.packageName)
             val appInitial = appName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"

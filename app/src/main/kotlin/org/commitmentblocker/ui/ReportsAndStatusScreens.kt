@@ -86,6 +86,7 @@ import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSegmentedControl
 import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.components.liquidVerticalOverscrollStretch
 import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.components.SingleAccentBarChart
 import org.commitmentblocker.ui.components.TrackedAppUsageInsightsCard
@@ -134,6 +135,7 @@ fun UsageReportsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .liquidVerticalOverscrollStretch()
             .statusBarsPadding()
             .padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
@@ -343,6 +345,7 @@ fun ExpirationScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .liquidVerticalOverscrollStretch()
             .statusBarsPadding()
             .padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
@@ -520,6 +523,7 @@ fun ProtectionStatusScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .liquidVerticalOverscrollStretch()
             .statusBarsPadding()
             .padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),

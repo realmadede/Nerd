@@ -75,6 +75,7 @@ import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassMenuPopup
 import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.components.liquidVerticalOverscrollStretch
 import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.components.SpendTrajectoryGlassChart
 import org.commitmentblocker.ui.theme.NerdPalette
@@ -225,6 +226,7 @@ fun ExpensesScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .liquidVerticalOverscrollStretch()
             .statusBarsPadding()
             .padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),

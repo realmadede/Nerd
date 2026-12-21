@@ -541,10 +541,12 @@ private fun NerdAppRoot(
                             }
                         }
 
-                        if (state.updateDownloadProgress != null) {
+                        val downloadProgress = state.updateDownloadProgress
+                        val downloadStatus = state.updateDownloadStatus
+                        if (downloadProgress != null) {
                             androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
                             androidx.compose.material3.LinearProgressIndicator(
-                                progress = { state.updateDownloadProgress },
+                                progress = { downloadProgress },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(5.dp)
@@ -555,13 +557,13 @@ private fun NerdAppRoot(
                                 drawStopIndicator = {}
                             )
                             Text(
-                                text = "Downloading… ${(state.updateDownloadProgress * 100).toInt()}%",
+                                text = "Downloading… ${(downloadProgress * 100).toInt()}%",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = NerdPalette.TextSecondary
                             )
-                        } else if (!state.updateDownloadStatus.isNullOrBlank()) {
+                        } else if (!downloadStatus.isNullOrBlank()) {
                             Text(
-                                text = state.updateDownloadStatus,
+                                text = downloadStatus,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NerdPalette.TextSecondary
                             )

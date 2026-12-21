@@ -5,6 +5,8 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3--or--later-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84.svg?logo=android&logoColor=white)](https://developer.android.com)
 
+https://github.com/user-attachments/assets/84764634-1094-4fbb-b458-187743726802
+
 ## About This Repository
 
 **Nerd** is a 100% open-source (`GPL-3.0-or-later`), local-first, native Android discipline app built in Kotlin, Jetpack Compose, and optical Liquid Glass (`io.github.kyant0:backdrop`). It helps you lock in digital habits when thinking clearly and keeps all your data strictly on your phone—with **zero accounts, zero ads, and zero telemetry**, packaged into a **~2.3 MB** R8-optimized APK.

@@ -437,8 +437,8 @@ fun ProtectionStatusScreen(
     onExportBackup: (String) -> Unit,
     onImportBackup: (String, String, (BackupResult) -> Unit) -> Unit,
     onLinkCloudSyncUri: (Uri) -> Unit,
-    onSyncToDrive: (Uri, String) -> Unit,
-    onUpdateAutoSyncInterval: (AutoSyncInterval, String?) -> Unit,
+    onSyncToDrive: (Uri, String, (BackupResult) -> Unit) -> Unit,
+    onUpdateAutoSyncInterval: (AutoSyncInterval, String?, (BackupResult) -> Unit) -> Unit,
     onClearBackupResult: () -> Unit,
     onOpenDndSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -793,7 +793,7 @@ fun ProtectionStatusScreen(
                                 val chosen = autoSyncOptions[idx]
                                 if (chosen == autoSyncInterval) return@LiquidGlassSegmentedControl
                                 if (chosen == AutoSyncInterval.OFF || hasAutoSyncPassphrase) {
-                                    onUpdateAutoSyncInterval(chosen, null)
+                                    onUpdateAutoSyncInterval(chosen, null) {}
                                 } else {
                                     pendingAutoSyncInterval = chosen
                                 }
@@ -978,31 +978,31 @@ fun ProtectionStatusScreen(
 
     if (pendingDriveSyncUri != null) {
         var pass by remember { mutableStateOf("") }
-        var confirmPass by remember { mutableStateOf("") }
         var shakeTrigger by remember { mutableStateOf(0) }
         var inlineError by remember { mutableStateOf<String?>(null) }
+        var isVerifying by remember { mutableStateOf(false) }
         val driveLabel = cloudSyncProviderName.ifBlank { "Drive" }
-        val passwordsMatch = pass.length >= 6 && pass == confirmPass
-        val mismatchVisible = confirmPass.isNotEmpty() && pass != confirmPass
 
         LiquidGlassModal(
             title = "Sync to $driveLabel",
-            onDismiss = { pendingDriveSyncUri = null },
-            confirmText = "Sync",
-            confirmEnabled = pass.isNotEmpty() && confirmPass.isNotEmpty(),
+            onDismiss = { if (!isVerifying) pendingDriveSyncUri = null },
+            confirmText = if (isVerifying) "Syncing…" else "Sync",
+            confirmEnabled = pass.isNotEmpty() && !isVerifying,
             onConfirm = {
-                when {
-                    pass.length < 6 -> {
-                        inlineError = "Password must be at least 6 characters"
-                        shakeTrigger++
-                    }
-                    pass != confirmPass -> {
-                        inlineError = "Passwords don't match"
-                        shakeTrigger++
-                    }
-                    else -> {
-                        onSyncToDrive(pendingDriveSyncUri!!, pass)
+                if (pass.length < 6) {
+                    inlineError = "Passphrase must be at least 6 characters"
+                    shakeTrigger++
+                    return@LiquidGlassModal
+                }
+                isVerifying = true
+                inlineError = null
+                onSyncToDrive(pendingDriveSyncUri!!, pass) { result ->
+                    isVerifying = false
+                    if (result.succeeded) {
                         pendingDriveSyncUri = null
+                    } else {
+                        inlineError = result.message.ifBlank { "Incorrect passphrase" }
+                        shakeTrigger++
                     }
                 }
             }
@@ -1014,23 +1014,13 @@ fun ProtectionStatusScreen(
                         pass = it
                         inlineError = null
                     },
-                    placeholder = "Password (min 6 chars)",
-                    isError = inlineError != null && pass.length < 6,
-                    shakeTrigger = if (pass.length < 6) shakeTrigger else 0
+                    placeholder = "Passphrase (min 6 chars)",
+                    isError = inlineError != null,
+                    shakeTrigger = shakeTrigger
                 )
-                GlissePasswordTextField(
-                    value = confirmPass,
-                    onValueChange = {
-                        confirmPass = it
-                        inlineError = null
-                    },
-                    placeholder = "Confirm password",
-                    isError = mismatchVisible || (inlineError != null && pass != confirmPass),
-                    shakeTrigger = if (pass != confirmPass) shakeTrigger else 0
-                )
-                PasswordMatchFeedbackRow(
-                    matched = passwordsMatch,
-                    errorText = inlineError ?: if (mismatchVisible) "Passwords don't match" else null
+                PassphraseMatchFeedbackRow(
+                    matched = false,
+                    errorText = inlineError
                 )
             }
         }
@@ -1038,32 +1028,32 @@ fun ProtectionStatusScreen(
 
     if (pendingAutoSyncInterval != null) {
         var pass by remember { mutableStateOf("") }
-        var confirmPass by remember { mutableStateOf("") }
         var shakeTrigger by remember { mutableStateOf(0) }
         var inlineError by remember { mutableStateOf<String?>(null) }
+        var isVerifying by remember { mutableStateOf(false) }
         val chosen = pendingAutoSyncInterval!!
         val driveLabel = cloudSyncProviderName.ifBlank { "Drive" }
-        val passwordsMatch = pass.length >= 6 && pass == confirmPass
-        val mismatchVisible = confirmPass.isNotEmpty() && pass != confirmPass
 
         LiquidGlassModal(
             title = "Auto-sync (${chosen.shortLabel})",
-            onDismiss = { pendingAutoSyncInterval = null },
-            confirmText = "Enable",
-            confirmEnabled = pass.isNotEmpty() && confirmPass.isNotEmpty(),
+            onDismiss = { if (!isVerifying) pendingAutoSyncInterval = null },
+            confirmText = if (isVerifying) "Checking…" else "Enable",
+            confirmEnabled = pass.isNotEmpty() && !isVerifying,
             onConfirm = {
-                when {
-                    pass.length < 6 -> {
-                        inlineError = "Password must be at least 6 characters"
-                        shakeTrigger++
-                    }
-                    pass != confirmPass -> {
-                        inlineError = "Passwords don't match"
-                        shakeTrigger++
-                    }
-                    else -> {
-                        onUpdateAutoSyncInterval(chosen, pass)
+                if (pass.length < 6) {
+                    inlineError = "Passphrase must be at least 6 characters"
+                    shakeTrigger++
+                    return@LiquidGlassModal
+                }
+                isVerifying = true
+                inlineError = null
+                onUpdateAutoSyncInterval(chosen, pass) { result ->
+                    isVerifying = false
+                    if (result.succeeded) {
                         pendingAutoSyncInterval = null
+                    } else {
+                        inlineError = result.message.ifBlank { "Incorrect passphrase" }
+                        shakeTrigger++
                     }
                 }
             }
@@ -1080,23 +1070,13 @@ fun ProtectionStatusScreen(
                         pass = it
                         inlineError = null
                     },
-                    placeholder = "Password (min 6 chars)",
-                    isError = inlineError != null && pass.length < 6,
-                    shakeTrigger = if (pass.length < 6) shakeTrigger else 0
+                    placeholder = "Passphrase (min 6 chars)",
+                    isError = inlineError != null,
+                    shakeTrigger = shakeTrigger
                 )
-                GlissePasswordTextField(
-                    value = confirmPass,
-                    onValueChange = {
-                        confirmPass = it
-                        inlineError = null
-                    },
-                    placeholder = "Confirm password",
-                    isError = mismatchVisible || (inlineError != null && pass != confirmPass),
-                    shakeTrigger = if (pass != confirmPass) shakeTrigger else 0
-                )
-                PasswordMatchFeedbackRow(
-                    matched = passwordsMatch,
-                    errorText = inlineError ?: if (mismatchVisible) "Passwords don't match" else null
+                PassphraseMatchFeedbackRow(
+                    matched = false,
+                    errorText = inlineError
                 )
             }
         }
@@ -1107,7 +1087,7 @@ fun ProtectionStatusScreen(
         var confirmPass by remember { mutableStateOf("") }
         var shakeTrigger by remember { mutableStateOf(0) }
         var inlineError by remember { mutableStateOf<String?>(null) }
-        val passwordsMatch = pass.length >= 6 && pass == confirmPass
+        val passphrasesMatch = pass.length >= 6 && pass == confirmPass
         val mismatchVisible = confirmPass.isNotEmpty() && pass != confirmPass
 
         LiquidGlassModal(
@@ -1118,11 +1098,11 @@ fun ProtectionStatusScreen(
             onConfirm = {
                 when {
                     pass.length < 6 -> {
-                        inlineError = "Password must be at least 6 characters"
+                        inlineError = "Passphrase must be at least 6 characters"
                         shakeTrigger++
                     }
                     pass != confirmPass -> {
-                        inlineError = "Passwords don't match"
+                        inlineError = "Passphrases don't match"
                         shakeTrigger++
                     }
                     else -> {
@@ -1139,7 +1119,7 @@ fun ProtectionStatusScreen(
                         pass = it
                         inlineError = null
                     },
-                    placeholder = "Password (min 6 chars)",
+                    placeholder = "Passphrase (min 6 chars)",
                     isError = inlineError != null && pass.length < 6,
                     shakeTrigger = if (pass.length < 6) shakeTrigger else 0
                 )
@@ -1149,13 +1129,13 @@ fun ProtectionStatusScreen(
                         confirmPass = it
                         inlineError = null
                     },
-                    placeholder = "Confirm password",
+                    placeholder = "Confirm passphrase",
                     isError = mismatchVisible || (inlineError != null && pass != confirmPass),
                     shakeTrigger = if (pass != confirmPass) shakeTrigger else 0
                 )
-                PasswordMatchFeedbackRow(
-                    matched = passwordsMatch,
-                    errorText = inlineError ?: if (mismatchVisible) "Passwords don't match" else null
+                PassphraseMatchFeedbackRow(
+                    matched = passphrasesMatch,
+                    errorText = inlineError ?: if (mismatchVisible) "Passphrases don't match" else null
                 )
             }
         }
@@ -1174,7 +1154,7 @@ fun ProtectionStatusScreen(
             confirmEnabled = pass.isNotEmpty() && !isVerifying,
             onConfirm = {
                 if (pass.length < 6) {
-                    inlineError = "Incorrect password"
+                    inlineError = "Incorrect passphrase"
                     shakeTrigger++
                     return@LiquidGlassModal
                 }
@@ -1185,7 +1165,7 @@ fun ProtectionStatusScreen(
                     if (result.succeeded) {
                         pendingRestoreContent = null
                     } else {
-                        inlineError = "Incorrect password"
+                        inlineError = "Incorrect passphrase"
                         shakeTrigger++
                     }
                 }
@@ -1198,11 +1178,11 @@ fun ProtectionStatusScreen(
                         pass = it
                         inlineError = null
                     },
-                    placeholder = "Backup password",
+                    placeholder = "Backup passphrase",
                     isError = inlineError != null,
                     shakeTrigger = shakeTrigger
                 )
-                PasswordMatchFeedbackRow(
+                PassphraseMatchFeedbackRow(
                     matched = false,
                     errorText = inlineError
                 )
@@ -1270,7 +1250,7 @@ private const val TERMS_OF_SERVICE_SUMMARY =
         "3. No Warranty: Provided AS IS without warranty under GPL-3.0. Expenses tracking is a personal local ledger and not financial advice."
 
 @Composable
-private fun PasswordMatchFeedbackRow(
+private fun PassphraseMatchFeedbackRow(
     matched: Boolean,
     errorText: String?
 ) {
@@ -1305,7 +1285,7 @@ private fun PasswordMatchFeedbackRow(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "Passwords match",
+                    text = "Passphrases match",
                     style = MaterialTheme.typography.labelSmall,
                     color = NerdPalette.LimeAccent
                 )

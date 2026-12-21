@@ -169,7 +169,7 @@ class DriveAutoSyncWorker @AssistedInject constructor(
         val passphrase = passphraseVault.decrypt(encryptedBlob)
         if (passphrase.isNullOrBlank()) {
             val provider = preferences.getCloudSyncProviderNameNow().ifBlank { "Drive" }
-            val msg = "Turn Auto-sync off and on to set your password again."
+            val msg = "Turn Auto-sync off and on to set your passphrase again."
             preferences.recordCloudSyncError(msg)
             DriveAutoSyncScheduler.postSyncNotification(
                 context = appContext,

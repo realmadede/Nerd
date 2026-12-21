@@ -284,6 +284,27 @@ class EncryptedBackupManager @Inject constructor(
     fun resolveDriveTarget(uri: Uri): DriveTargetInfo = DriveProviderResolver.resolve(context, uri)
 
     /**
+     * Checks whether [passphrase] matches an already-encrypted backup stored at [uri].
+     * Returns `true` if the file is empty/brand-new (first sync) or decrypts cleanly,
+     * and `false` if an existing encrypted backup is present and decryption fails.
+     */
+    suspend fun verifyDrivePassphraseIfExisting(uri: Uri, passphrase: String): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                val existing = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
+                    it.readText()
+                }?.trim().orEmpty()
+                if (existing.isEmpty()) return@withContext true
+                val obj = runCatching { JSONObject(existing) }.getOrNull() ?: return@withContext true
+                if (obj.optString("format") != "nerdbackup-v1") return@withContext true
+                runCatching { BackupCrypto.decrypt(existing, passphrase) }.isSuccess
+            } catch (_: Exception) {
+                // Provider does not allow reading before first write; allow sync to proceed
+                true
+            }
+        }
+
+    /**
      * Syncs an end-to-end encrypted `.nerdbackup` file to any Android Storage Access Framework
      * Document Provider (Google Drive, OneDrive, Samsung, Nextcloud, Proton Drive, Dropbox, etc.).
      */

@@ -823,8 +823,18 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun syncEncryptedBackupToDrive(uri: Uri, passphrase: String) {
+    fun syncEncryptedBackupToDrive(
+        uri: Uri,
+        passphrase: String,
+        onResult: (BackupResult) -> Unit = {}
+    ) {
         viewModelScope.launch {
+            val matchesExisting = backupManager.verifyDrivePassphraseIfExisting(uri, passphrase)
+            if (!matchesExisting) {
+                val err = BackupResult(false, "Incorrect passphrase")
+                onResult(err)
+                return@launch
+            }
             val res = backupManager.exportEncryptedBackupToUri(uri, passphrase)
             if (res.succeeded) {
                 withContext(Dispatchers.IO) {
@@ -845,37 +855,57 @@ class MainViewModel @Inject constructor(
                 }
             }
             _uiState.update { it.copy(lastBackupResult = res) }
+            onResult(res)
         }
     }
 
-    fun updateAutoSyncInterval(interval: AutoSyncInterval, passphrase: String? = null) {
-        viewModelScope.launch(Dispatchers.IO) {
+    fun updateAutoSyncInterval(
+        interval: AutoSyncInterval,
+        passphrase: String? = null,
+        onResult: (BackupResult) -> Unit = {}
+    ) {
+        viewModelScope.launch {
             if (interval == AutoSyncInterval.OFF) {
-                preferences.setAutoSyncIntervalKey(AutoSyncInterval.OFF.key)
-                preferences.clearAutoSyncPassphraseBlob()
-                DriveAutoSyncScheduler.cancel(appContext)
+                withContext(Dispatchers.IO) {
+                    preferences.setAutoSyncIntervalKey(AutoSyncInterval.OFF.key)
+                    preferences.clearAutoSyncPassphraseBlob()
+                    DriveAutoSyncScheduler.cancel(appContext)
+                }
+                onResult(BackupResult(true, "Auto-sync turned off"))
                 return@launch
             }
             if (!passphrase.isNullOrBlank()) {
-                val blob = try {
-                    passphraseVault.encrypt(passphrase)
-                } catch (e: Exception) {
-                    _uiState.update {
-                        it.copy(lastBackupResult = BackupResult(false, "Could not save password. Try again."))
+                val uriStr = withContext(Dispatchers.IO) { preferences.getCloudSyncUriNow() }
+                if (uriStr.isNotBlank()) {
+                    val matchesExisting = backupManager.verifyDrivePassphraseIfExisting(Uri.parse(uriStr), passphrase)
+                    if (!matchesExisting) {
+                        onResult(BackupResult(false, "Incorrect passphrase"))
+                        return@launch
                     }
+                }
+                val blob = withContext(Dispatchers.IO) {
+                    runCatching { passphraseVault.encrypt(passphrase) }.getOrNull()
+                }
+                if (blob == null) {
+                    val err = BackupResult(false, "Could not save passphrase. Try again.")
+                    _uiState.update { it.copy(lastBackupResult = err) }
+                    onResult(err)
                     return@launch
                 }
-                preferences.setAutoSyncPassphraseBlob(blob)
-            } else if (preferences.getAutoSyncPassphraseBlobNow().isBlank()) {
+                withContext(Dispatchers.IO) { preferences.setAutoSyncPassphraseBlob(blob) }
+            } else if (withContext(Dispatchers.IO) { preferences.getAutoSyncPassphraseBlobNow().isBlank() }) {
+                onResult(BackupResult(false, "Enter your passphrase"))
                 return@launch
             }
-            preferences.setAutoSyncIntervalKey(interval.key)
-            preferences.recordCloudSyncError("")
-            DriveAutoSyncScheduler.schedule(appContext, interval)
-            val provider = _uiState.value.cloudSyncProviderName.ifBlank { "Drive" }
-            _uiState.update {
-                it.copy(lastBackupResult = BackupResult(true, "Auto-sync set (${interval.description}) to $provider"))
+            withContext(Dispatchers.IO) {
+                preferences.setAutoSyncIntervalKey(interval.key)
+                preferences.recordCloudSyncError("")
+                DriveAutoSyncScheduler.schedule(appContext, interval)
             }
+            val provider = _uiState.value.cloudSyncProviderName.ifBlank { "Drive" }
+            val ok = BackupResult(true, "Auto-sync set (${interval.description}) to $provider")
+            _uiState.update { it.copy(lastBackupResult = ok) }
+            onResult(ok)
         }
     }
 

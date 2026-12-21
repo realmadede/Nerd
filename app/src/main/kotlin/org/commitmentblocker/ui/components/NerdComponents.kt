@@ -1380,7 +1380,7 @@ fun GlisseCheckbox(
 }
 
 /**
- * Triggers a crisp, short double-pulse error vibration on the device.
+ * Triggers a rapid, high-frequency error vibration burst on the device when an incorrect passphrase is entered.
  */
 fun triggerErrorVibration(context: Context) {
     try {
@@ -1389,8 +1389,15 @@ fun triggerErrorVibration(context: Context) {
         } else {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        } ?: return
+        val timings = longArrayOf(0L, 35L, 25L, 35L, 25L, 35L, 25L, 40L, 25L, 55L)
+        val effect = if (vibrator.hasAmplitudeControl()) {
+            val amplitudes = intArrayOf(0, 255, 0, 255, 0, 255, 0, 255, 0, 255)
+            VibrationEffect.createWaveform(timings, amplitudes, -1)
+        } else {
+            VibrationEffect.createWaveform(timings, -1)
         }
-        vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0L, 45L, 50L, 65L), -1))
+        vibrator.vibrate(effect)
     } catch (_: Exception) {
     }
 }
@@ -1418,11 +1425,11 @@ fun GlisseGlassTextField(
     LaunchedEffect(shakeTrigger) {
         if (shakeTrigger > 0) {
             triggerErrorVibration(context)
-            val offsets = listOf(-14f, 14f, -10f, 10f, -6f, 6f, 0f)
+            val offsets = listOf(-18f, 18f, -15f, 15f, -11f, 11f, -6f, 6f, 0f)
             for (target in offsets) {
                 shakeOffset.animateTo(
                     targetValue = target,
-                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 2200f)
+                    animationSpec = spring(dampingRatio = 0.50f, stiffness = 2600f)
                 )
             }
         }
@@ -1523,7 +1530,7 @@ fun GlissePasswordTextField(
             ) {
                 Icon(
                     imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                    contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                    contentDescription = if (passwordVisible) "Hide passphrase" else "Show passphrase",
                     tint = if (passwordVisible) NerdPalette.LimeAccent else NerdPalette.TextSecondary,
                     modifier = Modifier.size(18.dp)
                 )

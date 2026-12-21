@@ -3,6 +3,7 @@ package org.commitmentblocker.ui
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -45,8 +46,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.DailyAppUsage
 import org.commitmentblocker.commitment.ShieldTimeWindow
@@ -418,6 +421,14 @@ fun ActiveCommitmentDashboard(
             val isBlocked = usage?.isSuspended == true || usage?.isLimitReached == true
             val appName = resolveLabel(rule.packageName)
             val appInitial = appName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
+            val appIconBitmap = remember(rule.packageName) {
+                try {
+                    val drawable = context.packageManager.getApplicationIcon(rule.packageName)
+                    drawable.toBitmap(width = 96, height = 96).asImageBitmap()
+                } catch (_: Exception) {
+                    null
+                }
+            }
 
             LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
@@ -436,17 +447,27 @@ fun ActiveCommitmentDashboard(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(36.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0x1EFFFFFF))
-                                    .border(0.8.dp, Color(0x28FFFFFF), RoundedCornerShape(10.dp)),
+                                    .background(Color(0xFF202327))
+                                    .border(0.8.dp, Color(0xFF2F3336), RoundedCornerShape(10.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = appInitial,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = NerdPalette.TextPrimary
-                                )
+                                if (appIconBitmap != null) {
+                                    Image(
+                                        bitmap = appIconBitmap,
+                                        contentDescription = appName,
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(7.dp))
+                                    )
+                                } else {
+                                    Text(
+                                        text = appInitial,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = NerdPalette.TextPrimary
+                                    )
+                                }
                             }
                             Text(
                                 text = appName,

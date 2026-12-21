@@ -5,9 +5,9 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <!--
-        X-style blackboard-bold inverted "И" monogram in pure monochrome white (#FFFFFF):
+        X-style blackboard-bold double-struck "ℕ" monogram in pure monochrome white (#FFFFFF):
         - Crisp left & right vertical stems (5u wide)
-        - Perfectly parallel hollow double-lined diagonal from top-right to bottom-left
+        - Perfectly parallel hollow double-lined diagonal bar (top-left to bottom-right)
     -->
     <path
         android:fillColor="#FFFFFFFF"
@@ -18,5 +18,5 @@
     <path
         android:fillColor="#FFFFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M64,28 L78,28 L44,80 L30,80 Z M64.6,32.2 L71.8,32.2 L43.4,75.8 L36.2,75.8 Z" />
+        android:pathData="M30,28 L44,28 L78,80 L64,80 Z M36.2,32.2 L43.4,32.2 L71.8,75.8 L64.6,75.8 Z" />
 </vector>

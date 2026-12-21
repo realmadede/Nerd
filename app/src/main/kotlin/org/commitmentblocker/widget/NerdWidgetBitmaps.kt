@@ -43,22 +43,22 @@ object NerdWidgetBitmaps {
         val pad = strokePx + dpToPx(context, 3f)
         val oval = RectF(pad, pad, sizePx - pad, sizePx - pad)
 
-        // Subtle dark smoked inner medallion
+        // Deep OLED dark medallion so the ring track pops crisply
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = 0x1AFFFFFF
+            color = 0xFF0A0C0F.toInt()
         }
         canvas.drawOval(oval, fillPaint)
 
-        // Thin monochrome track ring
+        // Crisp visible X hairline track ring
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = strokePx
-            color = COLOR_TRACK
+            color = 0xFF383C42.toInt()
         }
         canvas.drawOval(oval, trackPaint)
 
-        // Precision Signal Burnt Orange progress arc
+        // Precision X Electric Blue progress arc
         val clamped = score.coerceIn(0, 100)
         val sweep = (clamped / 100f) * 360f
         if (sweep > 0f) {
@@ -83,16 +83,24 @@ object NerdWidgetBitmaps {
             canvas.drawArc(oval, -90f, sweep, false, arcPaint)
         }
 
-        // Crisp bold Barlow Condensed score centered inside ring
+        // Crisp bold Barlow Condensed score + micro "SCORE" label centered inside ring
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_TEXT_PRIMARY
             textAlign = Paint.Align.CENTER
             typeface = barlowBold(context)
-            textSize = sizePx * 0.44f
+            textSize = sizePx * 0.36f
         }
         val fm = textPaint.fontMetrics
-        val baselineY = (sizePx / 2f) - ((fm.ascent + fm.descent) / 2f)
-        canvas.drawText(clamped.toString(), sizePx / 2f, baselineY, textPaint)
+        val scoreBaseline = (sizePx * 0.45f) - ((fm.ascent + fm.descent) / 2f)
+        canvas.drawText(clamped.toString(), sizePx / 2f, scoreBaseline, textPaint)
+
+        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF71767B.toInt()
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = sizePx * 0.13f
+        }
+        canvas.drawText("SCORE", sizePx / 2f, sizePx * 0.72f, subPaint)
 
         return bitmap
     }

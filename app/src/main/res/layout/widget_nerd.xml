@@ -7,13 +7,14 @@
     <LinearLayout
         android:id="@+id/widget_root"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
         android:background="@drawable/widget_glass_bg_ember"
         android:orientation="vertical"
-        android:paddingLeft="16dp"
-        android:paddingTop="14dp"
-        android:paddingRight="16dp"
-        android:paddingBottom="14dp">
+        android:paddingLeft="18dp"
+        android:paddingTop="16dp"
+        android:paddingRight="18dp"
+        android:paddingBottom="16dp">
 
         <!-- Top Row: Hero Status + Circular Discipline Score Ring -->
         <LinearLayout
@@ -39,18 +40,18 @@
                         android:layout_width="7dp"
                         android:layout_height="7dp"
                         android:contentDescription="Status"
-                        android:src="@drawable/widget_dot_idle" />
+                        android:src="@drawable/widget_dot_active" />
 
                     <TextView
                         android:id="@+id/widget_kicker"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginLeft="6dp"
+                        android:layout_marginLeft="7dp"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:text="NERD SHIELD"
+                        android:text="SHIELD · DAY 1 OF 30"
                         android:textColor="@color/nerd_text_secondary"
-                        android:textSize="10.5sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -58,22 +59,22 @@
                     android:id="@+id/widget_hero_value"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="4dp"
                     android:ellipsize="end"
-                    android:fontFamily="@font/barlow_condensed_bold"
+                    android:fontFamily="sans-serif-condensed"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="READY"
                     android:textColor="@color/nerd_text_primary"
-                    android:textSize="34sp"
+                    android:textSize="36sp"
                     android:textStyle="bold" />
 
                 <Chronometer
                     android:id="@+id/widget_hero_chronometer"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:fontFamily="@font/barlow_condensed_bold"
+                    android:layout_marginTop="4dp"
+                    android:fontFamily="sans-serif-condensed"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/nerd_text_primary"
@@ -85,20 +86,20 @@
                     android:id="@+id/widget_subtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="3dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Auto DND · Tap play to focus"
+                    android:text="Commitment locked · Auto DND ready"
                     android:textColor="@color/nerd_text_secondary"
-                    android:textSize="11sp" />
+                    android:textSize="11.5sp" />
             </LinearLayout>
 
-            <!-- High-DPI Circular Discipline Score Ring -->
+            <!-- Crisp Circular Discipline Score Ring -->
             <ImageView
                 android:id="@+id/widget_score_ring"
-                android:layout_width="58dp"
-                android:layout_height="58dp"
-                android:layout_marginLeft="10dp"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_marginLeft="12dp"
                 android:contentDescription="Discipline score"
                 android:scaleType="fitCenter" />
         </LinearLayout>
@@ -107,18 +108,25 @@
         <ImageView
             android:id="@+id/widget_progress_bar"
             android:layout_width="match_parent"
-            android:layout_height="20dp"
-            android:layout_marginTop="8dp"
+            android:layout_height="22dp"
+            android:layout_marginTop="12dp"
             android:contentDescription="Commitment progress"
             android:scaleType="fitXY" />
 
-        <!-- Bottom Row: 3 Metric Columns + 1-Tap Circular Focus Action -->
+        <!-- Crisp X Hairline Divider -->
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:background="@color/nerd_border"
+            android:contentDescription="@null" />
+
+        <!-- Bottom Row: 3 Crisp Metric Columns + 1-Tap High-Contrast White Focus Button -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="8dp"
-            android:layout_weight="1"
-            android:gravity="bottom|center_vertical"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <LinearLayout
@@ -132,24 +140,25 @@
                     android:layout_height="wrap_content"
                     android:text="Shield"
                     android:textColor="@color/nerd_text_secondary"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/widget_metric_shield"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="—"
                     android:textColor="@color/nerd_text_primary"
-                    android:textSize="12.5sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:layout_weight="0.9"
                 android:orientation="vertical">
 
                 <TextView
@@ -157,24 +166,25 @@
                     android:layout_height="wrap_content"
                     android:text="Focus"
                     android:textColor="@color/nerd_text_secondary"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/widget_metric_focus"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="0m"
                     android:textColor="@color/nerd_text_primary"
-                    android:textSize="12.5sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1.15"
+                android:layout_weight="1.2"
                 android:orientation="vertical">
 
                 <TextView
@@ -182,26 +192,27 @@
                     android:layout_height="wrap_content"
                     android:text="Today"
                     android:textColor="@color/nerd_text_secondary"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/widget_metric_spend"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="0"
                     android:textColor="@color/nerd_text_primary"
-                    android:textSize="12.5sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- 1-Tap Glossy Signal Orange Circular Focus Toggle -->
+            <!-- 1-Tap High-Contrast X White Circular Focus Toggle -->
             <FrameLayout
                 android:id="@+id/widget_focus_button"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:layout_marginLeft="8dp"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginLeft="10dp"
                 android:background="@drawable/widget_circle_accent">
 
                 <ImageView

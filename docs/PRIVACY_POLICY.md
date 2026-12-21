@@ -20,8 +20,8 @@ All information you enter or generate inside Nerd is stored exclusively on your 
 ## 3. GitHub Releases Update Check
 The `INTERNET` permission is used solely to query public release metadata and download signed APK updates from `https://github.com/realmadede/Nerd` (silently on app launch and when you tap **Check** in *System → Software updates*). No personal data, usage data, or device identifiers are ever sent. Downloaded APKs are verified against GitHub's SHA-256 asset digest before installation.
 
-## 4. Universal Cloud Drive Sync (User-Controlled)
-When you choose to link a Drive folder in *System → Encrypted backup & Drive sync*, Nerd uses Android's built-in Storage Access Framework (SAF) to write an **AES-256-GCM password-encrypted** `.nerdbackup` file to the provider you pick (Google Drive, OneDrive, Samsung, Nextcloud, Proton Drive, Dropbox, or local storage). Nerd never accesses your cloud credentials or reads other files.
+## 4. Universal Cloud Drive Sync & Scheduled Auto-Sync (User-Controlled)
+When you choose to link a Drive folder in *System → Encrypted backup & Drive sync*, Nerd uses Android's built-in Storage Access Framework (SAF) to write an **AES-256-GCM passphrase-encrypted** `.nerdbackup` file to the provider you pick (Google Drive, OneDrive, Samsung, Nextcloud, Proton Drive, Dropbox, or local storage). If you opt in to scheduled Auto-Sync (`24h`, `7d`, or `30d`), your backup passphrase is wrapped locally using hardware-backed `AndroidKeyStore` AES-256-GCM so background sync can run unattended and is wiped immediately if you turn Auto-Sync off. Nerd never accesses your cloud credentials or reads other files.
 
 ## 5. Permissions
 Every Android permission used by Nerd is documented in [docs/PERMISSIONS.md](PERMISSIONS.md) and used strictly for local functionality.

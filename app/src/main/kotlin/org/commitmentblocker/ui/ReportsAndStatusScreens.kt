@@ -53,7 +53,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +60,7 @@ import org.commitmentblocker.BuildConfig
 import org.commitmentblocker.analytics.AdaptiveAnalysisReport
 import org.commitmentblocker.analytics.DisciplineScoreBreakdown
 import org.commitmentblocker.analytics.UsageSessionSummary
+import org.commitmentblocker.backup.AutoSyncInterval
 import org.commitmentblocker.backup.BackupResult
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.DailyAppUsage
@@ -80,16 +80,21 @@ import org.commitmentblocker.ui.components.FinancialPulseInsightsCard
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.GlisseGlassTextField
+import org.commitmentblocker.ui.components.GlissePasswordTextField
 import org.commitmentblocker.ui.components.HabitStreaksInsightsCard
 import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassModal
+import org.commitmentblocker.ui.components.LiquidGlassSegmentedControl
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.components.SingleAccentBarChart
 import org.commitmentblocker.ui.components.TrackedAppUsageInsightsCard
 import org.commitmentblocker.ui.theme.NerdPalette
 import org.commitmentblocker.update.UpdateCheckResult
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -414,6 +419,12 @@ fun ProtectionStatusScreen(
     biometricLockEnabled: Boolean,
     lastBackupResult: BackupResult?,
     cloudSyncUri: String,
+    cloudSyncProviderName: String,
+    cloudSyncFileName: String,
+    lastCloudSyncEpochMs: Long,
+    lastCloudSyncError: String,
+    autoSyncInterval: AutoSyncInterval,
+    hasAutoSyncPassphrase: Boolean,
     isCheckingUpdates: Boolean,
     updateCheckResult: UpdateCheckResult?,
     updateDownloadProgress: Float?,
@@ -427,6 +438,7 @@ fun ProtectionStatusScreen(
     onImportBackup: (String, String) -> Unit,
     onLinkCloudSyncUri: (Uri) -> Unit,
     onSyncToDrive: (Uri, String) -> Unit,
+    onUpdateAutoSyncInterval: (AutoSyncInterval, String?) -> Unit,
     onClearBackupResult: () -> Unit,
     onOpenDndSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -437,6 +449,7 @@ fun ProtectionStatusScreen(
     var showBackupExportDialog by remember { mutableStateOf(false) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var pendingDriveSyncUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingAutoSyncInterval by remember { mutableStateOf<AutoSyncInterval?>(null) }
     var pendingRestoreContent by remember { mutableStateOf<String?>(null) }
     var activeLegalDoc by remember { mutableStateOf<String?>(null) }
 
@@ -664,18 +677,71 @@ fun ProtectionStatusScreen(
 
         // Password-Encrypted Local Backup & Universal Cloud Drive Sync (Google Drive, OneDrive, Samsung, Nextcloud, etc.)
         item {
+            val driveLabel = cloudSyncProviderName.ifBlank { "Drive" }
+            val autoSyncOptions = remember { AutoSyncInterval.entries }
+            val selectedAutoSyncIndex = autoSyncOptions.indexOf(autoSyncInterval).coerceAtLeast(0)
+
             LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Encrypted backup & Drive sync", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = if (cloudSyncUri.isNotBlank()) {
-                            "Drive linked — backups are encrypted on your phone before syncing."
-                        } else {
-                            "Back up locally or sync an encrypted file to Google Drive, OneDrive, Nextcloud, or any Drive on your phone."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NerdPalette.TextSecondary
-                    )
+
+                    if (cloudSyncUri.isNotBlank()) {
+                        val hasError = lastCloudSyncError.isNotBlank()
+                        val hasSynced = lastCloudSyncEpochMs > 0L
+                        val statusTitle = when {
+                            hasError -> "$driveLabel sync paused"
+                            hasSynced -> "Synced to $driveLabel · ${formatSyncTimestamp(lastCloudSyncEpochMs)}"
+                            else -> "Linked to $driveLabel · Ready to sync"
+                        }
+                        val statusSub = when {
+                            hasError -> lastCloudSyncError
+                            cloudSyncFileName.isNotBlank() -> cloudSyncFileName
+                            else -> "Encrypted on your phone before syncing"
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (hasError) Icons.Default.Error else Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = when {
+                                    hasError -> NerdPalette.Danger
+                                    hasSynced -> NerdPalette.LimeAccent
+                                    else -> NerdPalette.TextSecondary
+                                },
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = statusTitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = when {
+                                        hasError -> NerdPalette.Danger
+                                        hasSynced -> NerdPalette.LimeAccent
+                                        else -> NerdPalette.TextPrimary
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = statusSub,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Back up locally or sync an encrypted file to Google Drive, OneDrive, Nextcloud, or any Drive on your phone.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -702,13 +768,44 @@ fun ProtectionStatusScreen(
                             onClick = { openBackupLauncher.launch(arrayOf("*/*")) }
                         )
                     }
+
                     if (cloudSyncUri.isNotBlank()) {
+                        HorizontalDivider(color = Color(0x14FFFFFF))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Auto-sync", style = MaterialTheme.typography.labelLarge, color = NerdPalette.TextPrimary)
+                            Text(
+                                text = if (autoSyncInterval == AutoSyncInterval.OFF) "Off"
+                                else "${autoSyncInterval.description} · $driveLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (autoSyncInterval == AutoSyncInterval.OFF) NerdPalette.TextSecondary else NerdPalette.LimeAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        LiquidGlassSegmentedControl(
+                            options = autoSyncOptions.map { it.shortLabel },
+                            selectedIndex = selectedAutoSyncIndex,
+                            onSelect = { idx ->
+                                val chosen = autoSyncOptions[idx]
+                                if (chosen == autoSyncInterval) return@LiquidGlassSegmentedControl
+                                if (chosen == AutoSyncInterval.OFF || hasAutoSyncPassphrase) {
+                                    onUpdateAutoSyncInterval(chosen, null)
+                                } else {
+                                    pendingAutoSyncInterval = chosen
+                                }
+                            }
+                        )
                         GlassOutlinedPillButton(
                             text = "Change Drive",
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { createDriveBackupLauncher.launch("Nerd-Sync.nerdbackup") }
                         )
                     }
+
                     if (lastBackupResult != null) {
                         Text(
                             text = lastBackupResult.message,
@@ -881,8 +978,9 @@ fun ProtectionStatusScreen(
 
     if (pendingDriveSyncUri != null) {
         var pass by remember { mutableStateOf("") }
+        val driveLabel = cloudSyncProviderName.ifBlank { "Drive" }
         LiquidGlassModal(
-            title = "Encrypt & sync to Drive",
+            title = "Encrypt & sync to $driveLabel",
             onDismiss = { pendingDriveSyncUri = null },
             confirmText = "Sync",
             confirmEnabled = pass.length >= 6,
@@ -891,12 +989,40 @@ fun ProtectionStatusScreen(
                 pendingDriveSyncUri = null
             }
         ) {
-            GlisseGlassTextField(
+            GlissePasswordTextField(
                 value = pass,
                 onValueChange = { pass = it },
-                placeholder = "Passphrase (min 6 chars)",
-                visualTransformation = PasswordVisualTransformation()
+                placeholder = "Passphrase (min 6 chars)"
             )
+        }
+    }
+
+    if (pendingAutoSyncInterval != null) {
+        var pass by remember { mutableStateOf("") }
+        val chosen = pendingAutoSyncInterval!!
+        val driveLabel = cloudSyncProviderName.ifBlank { "Drive" }
+        LiquidGlassModal(
+            title = "Enable auto-sync (${chosen.shortLabel})",
+            onDismiss = { pendingAutoSyncInterval = null },
+            confirmText = "Enable",
+            confirmEnabled = pass.length >= 6,
+            onConfirm = {
+                onUpdateAutoSyncInterval(chosen, pass)
+                pendingAutoSyncInterval = null
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlissePasswordTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    placeholder = "Passphrase (min 6 chars)"
+                )
+                Text(
+                    text = "Encrypted locally with Android Keystore so Nerd can auto-sync to $driveLabel (${chosen.description.lowercase()}).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NerdPalette.TextSecondary
+                )
+            }
         }
     }
 
@@ -912,11 +1038,10 @@ fun ProtectionStatusScreen(
                 showBackupExportDialog = false
             }
         ) {
-            GlisseGlassTextField(
+            GlissePasswordTextField(
                 value = pass,
                 onValueChange = { pass = it },
-                placeholder = "Passphrase (min 6 chars)",
-                visualTransformation = PasswordVisualTransformation()
+                placeholder = "Passphrase (min 6 chars)"
             )
         }
     }
@@ -933,11 +1058,10 @@ fun ProtectionStatusScreen(
                 pendingRestoreContent = null
             }
         ) {
-            GlisseGlassTextField(
+            GlissePasswordTextField(
                 value = pass,
                 onValueChange = { pass = it },
-                placeholder = "Backup passphrase",
-                visualTransformation = PasswordVisualTransformation()
+                placeholder = "Backup passphrase"
             )
         }
     }
@@ -1000,6 +1124,20 @@ private const val TERMS_OF_SERVICE_SUMMARY =
         "1. Immutable Commitments: You choose the apps, daily limits (30–120 min), and commitment duration (minimum 14 days). Once activated, restrictions cannot be edited, paused, or cancelled until expiration.\n\n" +
         "2. Essential Safety: Emergency calling and Android Settings always remain accessible.\n\n" +
         "3. No Warranty: Provided AS IS without warranty under GPL-3.0. Expenses tracking is a personal local ledger and not financial advice."
+
+private fun formatSyncTimestamp(epochMs: Long): String {
+    if (epochMs <= 0L) return ""
+    val zone = ZoneId.systemDefault()
+    val zoned = Instant.ofEpochMilli(epochMs).atZone(zone)
+    val today = LocalDate.now(zone)
+    val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+    val dateFmt = DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.US)
+    return when (zoned.toLocalDate()) {
+        today -> "Today, ${zoned.format(timeFmt)}"
+        today.minusDays(1) -> "Yesterday, ${zoned.format(timeFmt)}"
+        else -> zoned.format(dateFmt)
+    }
+}
 
 @Composable
 private fun AboutInfoRow(label: String, value: String) {

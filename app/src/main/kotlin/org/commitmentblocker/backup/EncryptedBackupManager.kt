@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.util.Base64
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -35,8 +36,84 @@ import javax.inject.Singleton
 
 data class BackupResult(
     val succeeded: Boolean,
-    val message: String
+    val message: String,
+    val providerName: String = "",
+    val fileName: String = ""
 )
+
+data class DriveTargetInfo(
+    val providerName: String,
+    val fileName: String
+)
+
+/**
+ * Resolves a human-readable cloud/storage provider name (e.g., "Google Drive",
+ * "OneDrive", "Nextcloud", "Proton Drive", "Dropbox", "Device Storage") and
+ * display file name from an Android Storage Access Framework (SAF) [Uri].
+ */
+object DriveProviderResolver {
+
+    fun resolveProviderNameFromAuthority(authority: String?): String? {
+        val raw = authority?.trim()?.lowercase() ?: return null
+        if (raw.isEmpty()) return null
+        return when {
+            raw.contains("com.google.android.apps.docs") -> "Google Drive"
+            raw.contains("com.microsoft.skydrive") || raw.contains("onedrive") -> "OneDrive"
+            raw.contains("com.dropbox") -> "Dropbox"
+            raw.contains("proton") && raw.contains("drive") -> "Proton Drive"
+            raw.contains("nextcloud") -> "Nextcloud"
+            raw.contains("owncloud") -> "ownCloud"
+            raw.contains("com.box.android") -> "Box"
+            raw.contains("pcloud") -> "pCloud"
+            raw.contains("mega.privacy") -> "MEGA"
+            raw.contains("sec.android.app.myfiles") || raw.contains("samsung") -> "Samsung Drive"
+            raw == "com.android.externalstorage.documents" -> "Device Storage"
+            raw == "com.android.providers.downloads.documents" -> "Downloads"
+            else -> null
+        }
+    }
+
+    fun resolve(context: Context, uri: Uri): DriveTargetInfo {
+        val authority = uri.authority
+        val knownName = resolveProviderNameFromAuthority(authority)
+        val resolvedName = knownName ?: run {
+            if (!authority.isNullOrBlank()) {
+                try {
+                    val pm = context.packageManager
+                    val providerInfo = pm.resolveContentProvider(authority, 0)
+                    val label = providerInfo?.loadLabel(pm)?.toString()?.trim()
+                    if (!label.isNullOrBlank()) label
+                    else providerInfo?.applicationInfo?.loadLabel(pm)?.toString()?.trim()
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+        }?.takeIf { it.isNotBlank() } ?: "Drive"
+
+        val fileName = try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx)?.trim() else null
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }?.takeIf { it.isNotBlank() } ?: "Nerd-Sync.nerdbackup"
+
+        return DriveTargetInfo(providerName = resolvedName, fileName = fileName)
+    }
+}
 
 /**
  * Pure AES-256-GCM + PBKDF2WithHmacSHA256 encryption helper for `.nerdbackup` files.
@@ -204,20 +281,38 @@ class EncryptedBackupManager @Inject constructor(
         }
     }
 
+    fun resolveDriveTarget(uri: Uri): DriveTargetInfo = DriveProviderResolver.resolve(context, uri)
+
     /**
      * Syncs an end-to-end encrypted `.nerdbackup` file to any Android Storage Access Framework
      * Document Provider (Google Drive, OneDrive, Samsung, Nextcloud, Proton Drive, Dropbox, etc.).
      */
     suspend fun exportEncryptedBackupToUri(uri: Uri, passphrase: String): BackupResult = withContext(Dispatchers.IO) {
+        val target = DriveProviderResolver.resolve(context, uri)
         try {
             val encrypted = buildEncryptedPayload(passphrase)
             context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                 out.write(encrypted.toByteArray(Charsets.UTF_8))
                 out.flush()
-            } ?: return@withContext BackupResult(false, "Could not write to Drive file")
-            BackupResult(true, "Encrypted backup synced to Drive")
+            } ?: return@withContext BackupResult(
+                succeeded = false,
+                message = "Could not write to ${target.providerName} file",
+                providerName = target.providerName,
+                fileName = target.fileName
+            )
+            BackupResult(
+                succeeded = true,
+                message = "Synced to ${target.providerName}",
+                providerName = target.providerName,
+                fileName = target.fileName
+            )
         } catch (e: Exception) {
-            BackupResult(false, "Drive sync failed: ${e.message}")
+            BackupResult(
+                succeeded = false,
+                message = "${target.providerName} sync failed: ${e.message}",
+                providerName = target.providerName,
+                fileName = target.fileName
+            )
         }
     }
 

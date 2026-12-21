@@ -21,7 +21,9 @@ import org.commitmentblocker.analytics.AdaptiveAnalysisReport
 import org.commitmentblocker.analytics.DisciplineScoreBreakdown
 import org.commitmentblocker.analytics.DisciplineScoreCalculator
 import org.commitmentblocker.analytics.UsageSessionSummary
+import org.commitmentblocker.backup.AutoSyncInterval
 import org.commitmentblocker.backup.BackupResult
+import org.commitmentblocker.backup.DriveAutoSyncScheduler
 import org.commitmentblocker.backup.EncryptedBackupManager
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.CommitmentConstraints
@@ -56,6 +58,7 @@ import org.commitmentblocker.persistence.RecurringExpenseEntity
 import org.commitmentblocker.persistence.ShieldScheduleEntity
 import org.commitmentblocker.persistence.TodoTaskEntity
 import org.commitmentblocker.scheduler.CommitmentScheduler
+import org.commitmentblocker.security.BackupPassphraseVault
 import org.commitmentblocker.security.DeviceProtectionStatus
 import org.commitmentblocker.security.PolicyVerifier
 import org.commitmentblocker.update.InAppDownloadResult
@@ -159,6 +162,12 @@ data class CommitmentUiState(
     val showStarPrompt: Boolean = false,
     val lastBackupResult: BackupResult? = null,
     val cloudSyncUri: String = "",
+    val cloudSyncProviderName: String = "",
+    val cloudSyncFileName: String = "",
+    val lastCloudSyncEpochMs: Long = 0L,
+    val lastCloudSyncError: String = "",
+    val autoSyncInterval: AutoSyncInterval = AutoSyncInterval.OFF,
+    val hasAutoSyncPassphrase: Boolean = false,
     // Opt-in Update Handler (in-app download + SHA-256 verify + FileProvider install)
     val isCheckingUpdates: Boolean = false,
     val updateCheckResult: UpdateCheckResult? = null,
@@ -185,6 +194,7 @@ class MainViewModel @Inject constructor(
     private val dndController: DndController,
     private val pdfExporter: NerdPdfExporter,
     private val backupManager: EncryptedBackupManager,
+    private val passphraseVault: BackupPassphraseVault,
     private val updateHandler: UpdateHandler,
     private val engine: CommitmentEngine,
     private val policyVerifier: PolicyVerifier,
@@ -235,6 +245,44 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             preferences.cloudSyncUri.collectLatest { uri ->
                 _uiState.update { it.copy(cloudSyncUri = uri) }
+                if (uri.isNotBlank() && preferences.getCloudSyncProviderNameNow().isBlank()) {
+                    withContext(Dispatchers.IO) {
+                        val target = backupManager.resolveDriveTarget(Uri.parse(uri))
+                        preferences.setCloudSyncTargetMetadata(target.providerName, target.fileName)
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            preferences.cloudSyncProviderName.collectLatest { name ->
+                _uiState.update { it.copy(cloudSyncProviderName = name) }
+            }
+        }
+        viewModelScope.launch {
+            preferences.cloudSyncFileName.collectLatest { fileName ->
+                _uiState.update { it.copy(cloudSyncFileName = fileName) }
+            }
+        }
+        viewModelScope.launch {
+            preferences.lastCloudSyncEpochMs.collectLatest { epochMs ->
+                _uiState.update { it.copy(lastCloudSyncEpochMs = epochMs) }
+            }
+        }
+        viewModelScope.launch {
+            preferences.lastCloudSyncError.collectLatest { err ->
+                _uiState.update { it.copy(lastCloudSyncError = err) }
+            }
+        }
+        viewModelScope.launch {
+            preferences.autoSyncIntervalKey.collectLatest { key ->
+                val interval = AutoSyncInterval.fromKey(key)
+                _uiState.update { it.copy(autoSyncInterval = interval) }
+                DriveAutoSyncScheduler.ensureScheduledIfEnabled(appContext, interval)
+            }
+        }
+        viewModelScope.launch {
+            preferences.hasAutoSyncPassphrase.collectLatest { hasPass ->
+                _uiState.update { it.copy(hasAutoSyncPassphrase = hasPass) }
             }
         }
         viewModelScope.launch {
@@ -763,14 +811,66 @@ class MainViewModel @Inject constructor(
             } catch (_: Exception) {
                 // Some providers grant temporary write permission without persistable flag
             }
+            val target = backupManager.resolveDriveTarget(uri)
             preferences.setCloudSyncUri(uri.toString())
+            preferences.setCloudSyncTargetMetadata(target.providerName, target.fileName)
+            preferences.recordCloudSyncError("")
         }
     }
 
     fun syncEncryptedBackupToDrive(uri: Uri, passphrase: String) {
         viewModelScope.launch {
             val res = backupManager.exportEncryptedBackupToUri(uri, passphrase)
+            if (res.succeeded) {
+                withContext(Dispatchers.IO) {
+                    preferences.recordCloudSyncSuccess(
+                        providerName = res.providerName,
+                        fileName = res.fileName
+                    )
+                    // Keep auto-sync passphrase up to date if auto-sync is enabled
+                    if (_uiState.value.autoSyncInterval != AutoSyncInterval.OFF) {
+                        runCatching {
+                            preferences.setAutoSyncPassphraseBlob(passphraseVault.encrypt(passphrase))
+                        }
+                    }
+                }
+            } else {
+                withContext(Dispatchers.IO) {
+                    preferences.recordCloudSyncError(res.message)
+                }
+            }
             _uiState.update { it.copy(lastBackupResult = res) }
+        }
+    }
+
+    fun updateAutoSyncInterval(interval: AutoSyncInterval, passphrase: String? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (interval == AutoSyncInterval.OFF) {
+                preferences.setAutoSyncIntervalKey(AutoSyncInterval.OFF.key)
+                preferences.clearAutoSyncPassphraseBlob()
+                DriveAutoSyncScheduler.cancel(appContext)
+                return@launch
+            }
+            if (!passphrase.isNullOrBlank()) {
+                val blob = try {
+                    passphraseVault.encrypt(passphrase)
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(lastBackupResult = BackupResult(false, "Could not secure passphrase: ${e.message}"))
+                    }
+                    return@launch
+                }
+                preferences.setAutoSyncPassphraseBlob(blob)
+            } else if (preferences.getAutoSyncPassphraseBlobNow().isBlank()) {
+                return@launch
+            }
+            preferences.setAutoSyncIntervalKey(interval.key)
+            preferences.recordCloudSyncError("")
+            DriveAutoSyncScheduler.schedule(appContext, interval)
+            val provider = _uiState.value.cloudSyncProviderName.ifBlank { "Drive" }
+            _uiState.update {
+                it.copy(lastBackupResult = BackupResult(true, "Auto-sync set (${interval.description}) to $provider"))
+            }
         }
     }
 

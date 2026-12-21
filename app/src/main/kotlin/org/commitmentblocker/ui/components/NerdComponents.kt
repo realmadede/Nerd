@@ -47,6 +47,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -83,6 +85,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -1370,7 +1374,7 @@ fun GlisseCheckbox(
 }
 
 /**
- * Glisse-style sleek pill glass text input field with focus ring.
+ * Glisse-style sleek pill glass text input field with focus ring and optional trailing icon slot.
  */
 @Composable
 fun GlisseGlassTextField(
@@ -1379,11 +1383,12 @@ fun GlisseGlassTextField(
     placeholder: String,
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingContent: (@Composable () -> Unit)? = null
 ) {
     var focused by remember { mutableStateOf(false) }
 
-    Box(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .height(46.dp)
@@ -1394,29 +1399,88 @@ fun GlisseGlassTextField(
                 color = if (focused) Color(0x88FFFFFF) else Color(0x28FFFFFF),
                 shape = CircleShape
             )
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.CenterStart
+            .padding(start = 16.dp, end = if (trailingContent != null) 8.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (value.isEmpty()) {
-            Text(
-                text = placeholder,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NerdPalette.TextMuted
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NerdPalette.TextMuted,
+                    maxLines = 1
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = NerdPalette.TextPrimary),
+                cursorBrush = SolidColor(NerdPalette.LimeAccent),
+                keyboardOptions = keyboardOptions,
+                visualTransformation = visualTransformation,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused }
             )
         }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(color = NerdPalette.TextPrimary),
-            cursorBrush = SolidColor(NerdPalette.LimeAccent),
-            keyboardOptions = keyboardOptions,
-            visualTransformation = visualTransformation,
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { focused = it.isFocused }
-        )
+        if (trailingContent != null) {
+            Spacer(Modifier.width(6.dp))
+            trailingContent()
+        }
     }
+}
+
+/**
+ * Glisse-style password/passphrase glass field with built-in show/hide eye toggle.
+ */
+@Composable
+fun GlissePasswordTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier
+) {
+    var passwordVisible by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+
+    GlisseGlassTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = placeholder,
+        modifier = modifier,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        visualTransformation = if (passwordVisible) {
+            VisualTransformation.None
+        } else {
+            PasswordVisualTransformation()
+        },
+        trailingContent = {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        passwordVisible = !passwordVisible
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (passwordVisible) "Hide passphrase" else "Show passphrase",
+                    tint = if (passwordVisible) NerdPalette.LimeAccent else NerdPalette.TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    )
 }
 
 /**

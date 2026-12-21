@@ -68,6 +68,30 @@ class AppPreferencesDataStore @Inject constructor(
         prefs[KEY_CLOUD_SYNC_URI] ?: ""
     }
 
+    val cloudSyncProviderName: Flow<String> = dataStore.data.map { prefs ->
+        prefs[KEY_CLOUD_SYNC_PROVIDER_NAME] ?: ""
+    }
+
+    val cloudSyncFileName: Flow<String> = dataStore.data.map { prefs ->
+        prefs[KEY_CLOUD_SYNC_FILE_NAME] ?: ""
+    }
+
+    val lastCloudSyncEpochMs: Flow<Long> = dataStore.data.map { prefs ->
+        prefs[KEY_LAST_CLOUD_SYNC_EPOCH_MS] ?: 0L
+    }
+
+    val lastCloudSyncError: Flow<String> = dataStore.data.map { prefs ->
+        prefs[KEY_LAST_CLOUD_SYNC_ERROR] ?: ""
+    }
+
+    val autoSyncIntervalKey: Flow<String> = dataStore.data.map { prefs ->
+        prefs[KEY_AUTO_SYNC_INTERVAL] ?: AUTO_SYNC_OFF
+    }
+
+    val hasAutoSyncPassphrase: Flow<Boolean> = dataStore.data.map { prefs ->
+        !prefs[KEY_AUTO_SYNC_PASSPHRASE_BLOB].isNullOrBlank()
+    }
+
     val lastProtectedPackages: Flow<Set<String>> = dataStore.data.map { prefs ->
         prefs[KEY_FAIL_CLOSED_PACKAGES] ?: emptySet()
     }
@@ -135,6 +159,66 @@ class AppPreferencesDataStore @Inject constructor(
         dataStore.edit { prefs -> prefs[KEY_CLOUD_SYNC_URI] = uri }
     }
 
+    suspend fun getCloudSyncUriNow(): String =
+        dataStore.data.first()[KEY_CLOUD_SYNC_URI] ?: ""
+
+    suspend fun setCloudSyncTargetMetadata(providerName: String, fileName: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_CLOUD_SYNC_PROVIDER_NAME] = providerName
+            prefs[KEY_CLOUD_SYNC_FILE_NAME] = fileName
+        }
+    }
+
+    suspend fun getCloudSyncProviderNameNow(): String =
+        dataStore.data.first()[KEY_CLOUD_SYNC_PROVIDER_NAME] ?: ""
+
+    suspend fun recordCloudSyncSuccess(
+        providerName: String,
+        fileName: String,
+        epochMs: Long = System.currentTimeMillis()
+    ) {
+        dataStore.edit { prefs ->
+            if (providerName.isNotBlank()) prefs[KEY_CLOUD_SYNC_PROVIDER_NAME] = providerName
+            if (fileName.isNotBlank()) prefs[KEY_CLOUD_SYNC_FILE_NAME] = fileName
+            prefs[KEY_LAST_CLOUD_SYNC_EPOCH_MS] = epochMs
+            prefs[KEY_LAST_CLOUD_SYNC_ERROR] = ""
+        }
+    }
+
+    suspend fun recordCloudSyncError(errorMessage: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_LAST_CLOUD_SYNC_ERROR] = errorMessage
+        }
+    }
+
+    suspend fun setAutoSyncIntervalKey(intervalKey: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_AUTO_SYNC_INTERVAL] = intervalKey
+        }
+    }
+
+    suspend fun getAutoSyncIntervalKeyNow(): String =
+        dataStore.data.first()[KEY_AUTO_SYNC_INTERVAL] ?: AUTO_SYNC_OFF
+
+    suspend fun setAutoSyncPassphraseBlob(encryptedBlob: String) {
+        dataStore.edit { prefs ->
+            if (encryptedBlob.isBlank()) {
+                prefs.remove(KEY_AUTO_SYNC_PASSPHRASE_BLOB)
+            } else {
+                prefs[KEY_AUTO_SYNC_PASSPHRASE_BLOB] = encryptedBlob
+            }
+        }
+    }
+
+    suspend fun getAutoSyncPassphraseBlobNow(): String =
+        dataStore.data.first()[KEY_AUTO_SYNC_PASSPHRASE_BLOB] ?: ""
+
+    suspend fun clearAutoSyncPassphraseBlob() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_AUTO_SYNC_PASSPHRASE_BLOB)
+        }
+    }
+
     suspend fun isMindfulFrictionEnabledNow(): Boolean =
         dataStore.data.first()[KEY_MINDFUL_FRICTION] ?: false
 
@@ -182,6 +266,7 @@ class AppPreferencesDataStore @Inject constructor(
 
     companion object {
         const val DEFAULT_CURRENCY_TZS = "TZS"
+        const val AUTO_SYNC_OFF = "off"
         const val STAR_PROMPT_REPEAT_INTERVAL_MS = 30L * 24L * 60L * 60L * 1000L
 
         fun shouldShowStarPrompt(
@@ -212,6 +297,12 @@ class AppPreferencesDataStore @Inject constructor(
         private val KEY_STAR_PROMPT_STARRED = booleanPreferencesKey("star_prompt_starred")
         private val KEY_STAR_PROMPT_DISMISSED_AT_MS = longPreferencesKey("star_prompt_dismissed_at_ms")
         private val KEY_CLOUD_SYNC_URI = stringPreferencesKey("cloud_sync_uri")
+        private val KEY_CLOUD_SYNC_PROVIDER_NAME = stringPreferencesKey("cloud_sync_provider_name")
+        private val KEY_CLOUD_SYNC_FILE_NAME = stringPreferencesKey("cloud_sync_file_name")
+        private val KEY_LAST_CLOUD_SYNC_EPOCH_MS = longPreferencesKey("last_cloud_sync_epoch_ms")
+        private val KEY_LAST_CLOUD_SYNC_ERROR = stringPreferencesKey("last_cloud_sync_error")
+        private val KEY_AUTO_SYNC_INTERVAL = stringPreferencesKey("auto_sync_interval")
+        private val KEY_AUTO_SYNC_PASSPHRASE_BLOB = stringPreferencesKey("auto_sync_passphrase_blob")
         private val KEY_FOCUS_SESSION_ACTIVE = booleanPreferencesKey("focus_session_active")
         private val KEY_LAST_DISCIPLINE_SCORE = androidx.datastore.preferences.core.intPreferencesKey("last_discipline_score")
     }

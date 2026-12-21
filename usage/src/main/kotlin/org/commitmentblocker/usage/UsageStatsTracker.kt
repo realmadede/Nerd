@@ -239,10 +239,16 @@ class UsageStatsTracker @Inject constructor(
             val usage = todayUsages[rule.packageName]
             val limitReached = usage?.isLimitReached == true
             if (focusLocked || inLockdown || limitReached) {
+                val appLabel = try {
+                    val info = context.packageManager.getApplicationInfo(rule.packageName, 0)
+                    context.packageManager.getApplicationLabel(info).toString()
+                } catch (_: Exception) {
+                    "this app"
+                }
                 val (title, subtitle) = when {
-                    focusLocked -> "Focus mode active" to "This app is locked while your Focus session is running."
-                    inLockdown -> "Lockdown active" to "This app is locked during your scheduled lockdown window."
-                    else -> "Daily limit reached" to "You reached your ${rule.dailyLimitMinutes}m daily limit for this app."
+                    focusLocked -> "Focus mode active" to "$appLabel is locked while your Focus session is running."
+                    inLockdown -> "Lockdown active" to "$appLabel is locked during your scheduled lockdown window."
+                    else -> "Daily limit reached" to "You reached your ${rule.dailyLimitMinutes}m daily limit for $appLabel."
                 }
                 CommitmentAccessibilityService.kickOutIfInForeground(rule.packageName, title, subtitle)
             } else {

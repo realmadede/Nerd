@@ -3,12 +3,18 @@ package org.commitmentblocker.usage
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -16,8 +22,12 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import java.time.Duration
+import java.time.LocalDateTime
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -242,9 +252,13 @@ class CommitmentAccessibilityService : AccessibilityService() {
                 BlockedAppNotificationListenerService.cancelActiveForPackage(expectedForegroundPackage)
             }
 
-            // 1. Instant (~2ms) full-screen Smoked Architectural Glass TYPE_ACCESSIBILITY_OVERLAY
+            // 1. Instant (~2ms) full-screen edge-to-edge X Lights-Out TYPE_ACCESSIBILITY_OVERLAY
             // covers the blocked app BEFORE it can finish rendering a single frame.
-            val overlayShown = showInstantBlockOverlay(title, subtitle)
+            val overlayShown = showInstantBlockOverlay(
+                title = title,
+                subtitle = subtitle,
+                blockedPackage = expectedForegroundPackage
+            )
 
             // 2. Immediately send the blocked app to Home underneath the curtain.
             try {
@@ -274,7 +288,36 @@ class CommitmentAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun showInstantBlockOverlay(title: String, subtitle: String): Boolean {
+    private fun formatTimeUntilMidnight(): String {
+        val now = LocalDateTime.now()
+        val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
+        val dur = Duration.between(now, nextMidnight)
+        val hours = dur.toHours().coerceAtLeast(0)
+        val mins = (dur.toMinutes() % 60L).coerceAtLeast(0)
+        return when {
+            hours > 0L -> "Unlocks at 00:00 · ${hours}h ${mins}m left"
+            else -> "Unlocks at 00:00 · ${mins}m left"
+        }
+    }
+
+    private fun triggerSubtleBlockHaptic() {
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(VIBRATOR_SERVICE) as? Vibrator
+            }
+            vibrator?.vibrate(VibrationEffect.createOneShot(24L, 150))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun showInstantBlockOverlay(
+        title: String,
+        subtitle: String,
+        blockedPackage: String?
+    ): Boolean {
         if (activeOverlayView != null) {
             overlayTitleView?.text = title
             overlaySubtitleView?.text = subtitle
@@ -285,16 +328,18 @@ class CommitmentAccessibilityService : AccessibilityService() {
             val density = resources.displayMetrics.density
             fun dp(v: Int): Int = (v * density).toInt()
 
+            triggerSubtleBlockHaptic()
+
             val root = FrameLayout(this).apply {
-                setBackgroundColor(0xFA000000.toInt())
-                setPadding(dp(28), dp(28), dp(28), dp(28))
+                setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0xE8000000.toInt() else 0xFA000000.toInt())
+                setPadding(dp(24), dp(24), dp(24), dp(24))
                 isClickable = true
                 isFocusable = true
             }
 
             val cardBg = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xFF16181C.toInt(), 0xFF0E1013.toInt())
+                intArrayOf(0xFF16181C.toInt(), 0xFF0D0F12.toInt())
             ).apply {
                 cornerRadius = dp(24).toFloat()
                 setStroke(dp(1), 0xFF2F3336.toInt())
@@ -304,34 +349,76 @@ class CommitmentAccessibilityService : AccessibilityService() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 background = cardBg
-                setPadding(dp(26), dp(28), dp(26), dp(24))
+                setPadding(dp(24), dp(24), dp(24), dp(22))
             }
 
-            val badgeBg = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0x221D9BF0)
-                setStroke(dp(1), 0x551D9BF0)
+            // Subtle NERD SHIELD kicker
+            val kickerTv = TextView(this).apply {
+                text = "NERD SHIELD"
+                setTextColor(0xFF71767B.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                letterSpacing = 0.14f
+                gravity = Gravity.CENTER
             }
-            val dotView = View(this).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(0xFF1D9BF0.toInt())
+            card.addView(kickerTv, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(16) })
+
+            // Blocked App's Real Icon inside a crisp X-dark medallion + corner X-Blue lock dot
+            val appDrawable = blockedPackage?.let {
+                try {
+                    packageManager.getApplicationIcon(it)
+                } catch (_: Exception) {
+                    null
                 }
             }
-            val badge = FrameLayout(this).apply {
-                background = badgeBg
-                addView(
-                    dotView,
-                    FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
-                )
+            val iconHolder = FrameLayout(this)
+            val medallionBg = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(16).toFloat()
+                setColor(0xFF202327.toInt())
+                setStroke(dp(1), 0xFF2F3336.toInt())
             }
-            card.addView(badge, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                bottomMargin = dp(18)
+            val medallion = FrameLayout(this).apply {
+                background = medallionBg
+                if (appDrawable != null) {
+                    val iv = ImageView(this@CommitmentAccessibilityService).apply {
+                        setImageDrawable(appDrawable)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                    }
+                    addView(iv, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
+                } else {
+                    val dot = View(this@CommitmentAccessibilityService).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(0xFF1D9BF0.toInt())
+                        }
+                    }
+                    addView(dot, FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER))
+                }
+            }
+            iconHolder.addView(medallion, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
+
+            val lockDot = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0xFFF4212E.toInt())
+                    setStroke(dp(2), 0xFF16181C.toInt())
+                }
+            }
+            iconHolder.addView(
+                lockDot,
+                FrameLayout.LayoutParams(dp(16), dp(16), Gravity.BOTTOM or Gravity.END)
+            )
+            card.addView(iconHolder, LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+                bottomMargin = dp(16)
             })
 
             val titleTv = TextView(this).apply {
                 text = title
-                setTextColor(0xFFF5F5F5.toInt())
+                setTextColor(0xFFE7E9EA.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 gravity = Gravity.CENTER
@@ -340,11 +427,11 @@ class CommitmentAccessibilityService : AccessibilityService() {
             card.addView(titleTv, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) })
+            ).apply { bottomMargin = dp(8) })
 
             val subTv = TextView(this).apply {
                 text = subtitle
-                setTextColor(0xFF9A9DA4.toInt())
+                setTextColor(0xFF71767B.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 gravity = Gravity.CENTER
             }
@@ -352,19 +439,46 @@ class CommitmentAccessibilityService : AccessibilityService() {
             card.addView(subTv, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(24) })
+            ).apply { bottomMargin = dp(14) })
 
-            val btnBg = GradientDrawable().apply {
+            // Exact countdown to midnight reset pill
+            val isFocusBlock = title.contains("Focus", ignoreCase = true)
+            val countdownText = when {
+                isFocusBlock -> "Unlocks when Focus ends"
+                title.contains("Lockdown", ignoreCase = true) -> "Locked during scheduled window"
+                else -> formatTimeUntilMidnight()
+            }
+            val pillBg = GradientDrawable().apply {
+                setColor(0xFF202327.toInt())
+                cornerRadius = dp(999).toFloat()
+                setStroke(dp(1), 0xFF2F3336.toInt())
+            }
+            val countdownTv = TextView(this).apply {
+                text = countdownText
+                setTextColor(0xFF1D9BF0.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                gravity = Gravity.CENTER
+                background = pillBg
+                setPadding(dp(14), dp(6), dp(14), dp(6))
+            }
+            card.addView(countdownTv, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(22) })
+
+            // Primary X High-Contrast White "Return home" pill with ripple
+            val primaryShape = GradientDrawable().apply {
                 setColor(0xFFEFF3F4.toInt())
                 cornerRadius = dp(999).toFloat()
             }
             val returnBtn = TextView(this).apply {
                 text = "Return home"
                 setTextColor(0xFF0F1419.toInt())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 gravity = Gravity.CENTER
-                background = btnBg
+                background = RippleDrawable(ColorStateList.valueOf(0x330F1419), primaryShape, null)
                 setPadding(dp(20), dp(13), dp(20), dp(13))
                 setOnClickListener {
                     try {
@@ -379,6 +493,44 @@ class CommitmentAccessibilityService : AccessibilityService() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ))
 
+            // Secondary positive redirect: "Start 25m Focus" (only when not already in Focus)
+            if (!isFocusBlock) {
+                val secondaryShape = GradientDrawable().apply {
+                    setColor(0xFF0A0C0F.toInt())
+                    cornerRadius = dp(999).toFloat()
+                    setStroke(dp(1), 0xFF536471.toInt())
+                }
+                val focusBtn = TextView(this).apply {
+                    text = "Start 25m Focus"
+                    setTextColor(0xFFE7E9EA.toInt())
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), secondaryShape, null)
+                    setPadding(dp(20), dp(12), dp(20), dp(12))
+                    setOnClickListener {
+                        try {
+                            val focusIntent = Intent().apply {
+                                component = ComponentName(packageName, FOCUS_TIMER_SERVICE)
+                                action = "org.commitmentblocker.focus.ACTION_START"
+                                putExtra("extra_mode", "Timer")
+                                putExtra("extra_minutes", 25)
+                                putExtra("extra_title", "Deep Focus")
+                                putExtra("extra_category", "")
+                            }
+                            ContextCompat.startForegroundService(this@CommitmentAccessibilityService, focusIntent)
+                            performGlobalAction(GLOBAL_ACTION_HOME)
+                        } catch (_: Exception) {
+                        }
+                        dismissInstantBlockOverlay()
+                    }
+                }
+                card.addView(focusBtn, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) })
+            }
+
             root.addView(
                 card,
                 FrameLayout.LayoutParams(
@@ -388,15 +540,28 @@ class CommitmentAccessibilityService : AccessibilityService() {
                 )
             )
 
+            var flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            }
+
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                flags,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    blurBehindRadius = 28
+                }
             }
 
             wm.addView(root, params)
@@ -501,6 +666,7 @@ class CommitmentAccessibilityService : AccessibilityService() {
 
         private const val MINDFUL_FRICTION_ACTIVITY = "org.commitmentblocker.focus.MindfulFrictionActivity"
         private const val APP_BLOCK_OVERLAY_ACTIVITY = "org.commitmentblocker.focus.AppBlockOverlayActivity"
+        private const val FOCUS_TIMER_SERVICE = "org.commitmentblocker.focus.FocusTimerService"
         private const val FRICTION_COOLDOWN_MS = 5 * 60_000L
 
         private val SAFE_SYSTEM_PACKAGES = setOf(

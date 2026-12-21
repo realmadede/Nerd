@@ -399,7 +399,7 @@ private fun NerdAppRoot(
                 onToggleMindfulFriction = viewModel::toggleMindfulFriction,
                 onToggleBiometricLock = viewModel::toggleBiometricLock,
                 onExportBackup = viewModel::exportEncryptedBackup,
-                onImportBackup = viewModel::importEncryptedBackup,
+                onImportBackup = { content, pass, cb -> viewModel.importEncryptedBackup(content, pass, cb) },
                 onLinkCloudSyncUri = viewModel::linkCloudSyncUri,
                 onSyncToDrive = viewModel::syncEncryptedBackupToDrive,
                 onUpdateAutoSyncInterval = viewModel::updateAutoSyncInterval,

@@ -795,10 +795,15 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun importEncryptedBackup(rawContent: String, passphrase: String) {
+    fun importEncryptedBackup(
+        rawContent: String,
+        passphrase: String,
+        onResult: (BackupResult) -> Unit = {}
+    ) {
         viewModelScope.launch {
             val res = backupManager.importEncryptedBackup(rawContent, passphrase)
             _uiState.update { it.copy(lastBackupResult = res) }
+            onResult(res)
         }
     }
 
@@ -856,7 +861,7 @@ class MainViewModel @Inject constructor(
                     passphraseVault.encrypt(passphrase)
                 } catch (e: Exception) {
                     _uiState.update {
-                        it.copy(lastBackupResult = BackupResult(false, "Could not secure passphrase: ${e.message}"))
+                        it.copy(lastBackupResult = BackupResult(false, "Could not save password. Try again."))
                     }
                     return@launch
                 }

@@ -119,9 +119,9 @@ object DriveAutoSyncScheduler {
                 "$safeProvider auto-sync needs attention"
             }
             val body = if (succeeded) {
-                "Encrypted backup ($fileName) is up to date."
+                "Your backup is up to date."
             } else {
-                errorDetail.ifBlank { "Open System → Encrypted backup to re-link your Drive." }
+                errorDetail.ifBlank { "Open System to reconnect your Drive." }
             }
 
             val openIntent = PendingIntent.getActivity(
@@ -169,7 +169,7 @@ class DriveAutoSyncWorker @AssistedInject constructor(
         val passphrase = passphraseVault.decrypt(encryptedBlob)
         if (passphrase.isNullOrBlank()) {
             val provider = preferences.getCloudSyncProviderNameNow().ifBlank { "Drive" }
-            val msg = "Passphrase unavailable — re-enable Auto-sync in System"
+            val msg = "Turn Auto-sync off and on to set your password again."
             preferences.recordCloudSyncError(msg)
             DriveAutoSyncScheduler.postSyncNotification(
                 context = appContext,
@@ -186,7 +186,7 @@ class DriveAutoSyncWorker @AssistedInject constructor(
         }
         val targetInfo = backupManager.resolveDriveTarget(uri)
         if (!hasWritePermission) {
-            val msg = "Drive access expired — tap Change Drive to re-link ${targetInfo.providerName}"
+            val msg = "Tap Change Drive to reconnect ${targetInfo.providerName}."
             preferences.recordCloudSyncError(msg)
             DriveAutoSyncScheduler.postSyncNotification(
                 context = appContext,

@@ -1,5 +1,10 @@
 package org.commitmentblocker.ui.components
 
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
 import androidx.compose.animation.AnimatedVisibility
@@ -83,6 +88,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.KeyboardType
@@ -1374,7 +1380,24 @@ fun GlisseCheckbox(
 }
 
 /**
- * Glisse-style sleek pill glass text input field with focus ring and optional trailing icon slot.
+ * Triggers a crisp, short double-pulse error vibration on the device.
+ */
+fun triggerErrorVibration(context: Context) {
+    try {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+        vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0L, 45L, 50L, 65L), -1))
+    } catch (_: Exception) {
+    }
+}
+
+/**
+ * Glisse-style sleek pill glass text input field with focus ring, optional trailing icon slot,
+ * and optional error highlight + horizontal shake animation with device vibration.
  */
 @Composable
 fun GlisseGlassTextField(
@@ -1384,19 +1407,41 @@ fun GlisseGlassTextField(
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    isError: Boolean = false,
+    shakeTrigger: Int = 0,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     var focused by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val shakeOffset = remember { Animatable(0f) }
+
+    LaunchedEffect(shakeTrigger) {
+        if (shakeTrigger > 0) {
+            triggerErrorVibration(context)
+            val offsets = listOf(-14f, 14f, -10f, 10f, -6f, 6f, 0f)
+            for (target in offsets) {
+                shakeOffset.animateTo(
+                    targetValue = target,
+                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 2200f)
+                )
+            }
+        }
+    }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer { translationX = shakeOffset.value }
             .height(46.dp)
             .clip(CircleShape)
             .background(if (focused) Color(0x24FFFFFF) else Color(0x16FFFFFF))
             .border(
-                width = if (focused) 1.4.dp else 1.dp,
-                color = if (focused) Color(0x88FFFFFF) else Color(0x28FFFFFF),
+                width = if (isError || focused) 1.4.dp else 1.dp,
+                color = when {
+                    isError -> NerdPalette.Danger
+                    focused -> Color(0x88FFFFFF)
+                    else -> Color(0x28FFFFFF)
+                },
                 shape = CircleShape
             )
             .padding(start = 16.dp, end = if (trailingContent != null) 8.dp else 16.dp),
@@ -1435,14 +1480,16 @@ fun GlisseGlassTextField(
 }
 
 /**
- * Glisse-style password/passphrase glass field with built-in show/hide eye toggle.
+ * Glisse-style password glass field with built-in show/hide eye toggle, error ring, and shake animation.
  */
 @Composable
 fun GlissePasswordTextField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    shakeTrigger: Int = 0
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
@@ -1458,6 +1505,8 @@ fun GlissePasswordTextField(
         } else {
             PasswordVisualTransformation()
         },
+        isError = isError,
+        shakeTrigger = shakeTrigger,
         trailingContent = {
             Box(
                 modifier = Modifier
@@ -1474,7 +1523,7 @@ fun GlissePasswordTextField(
             ) {
                 Icon(
                     imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                    contentDescription = if (passwordVisible) "Hide passphrase" else "Show passphrase",
+                    contentDescription = if (passwordVisible) "Hide password" else "Show password",
                     tint = if (passwordVisible) NerdPalette.LimeAccent else NerdPalette.TextSecondary,
                     modifier = Modifier.size(18.dp)
                 )

@@ -417,6 +417,9 @@ private fun NerdAppRoot(
                 mindfulFrictionEnabled = state.mindfulFrictionEnabled,
                 suppressBlockedNotifications = state.suppressBlockedNotifications,
                 hasNotificationListenerPermission = state.hasNotificationListenerPermission,
+                trackedApps = state.activeCommitment?.apps.orEmpty().map {
+                    it.packageName to viewModel.resolveLabel(it.packageName)
+                },
                 biometricLockEnabled = state.biometricLockEnabled,
                 lastBackupResult = state.lastBackupResult,
                 cloudSyncUri = state.cloudSyncUri,

@@ -2,6 +2,7 @@ package org.commitmentblocker.usage
 
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -78,6 +79,7 @@ class CommitmentAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeInstance = this
+        hydrateBlockedCache(applicationContext)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -555,20 +557,20 @@ class CommitmentAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // Primary frosted-white liquid glass "Return home" pill with squash-and-stretch
+            // Primary dark liquid glass "Return home" pill (matches Change Drive glassy pill)
             val primaryRestingBg = buildGlassPillDrawable(
-                topColor = 0xF5F7F9FA.toInt(),
-                bottomColor = 0xE2DFE4E8.toInt(),
-                sheenTopColor = 0x55FFFFFF
+                topColor = 0xD82B3038.toInt(),
+                bottomColor = 0xC41D2026.toInt(),
+                sheenTopColor = 0x24FFFFFF
             )
             val primaryPressedBg = buildGlassPillDrawable(
-                topColor = 0xFFFFFFFF.toInt(),
-                bottomColor = 0xF2EFF3F4.toInt(),
-                sheenTopColor = 0x77FFFFFF
+                topColor = 0xEE363C46.toInt(),
+                bottomColor = 0xDC252930.toInt(),
+                sheenTopColor = 0x36FFFFFF
             )
             val returnBtn = TextView(this).apply {
                 text = "Return home"
-                setTextColor(0xFF0F1419.toInt())
+                setTextColor(0xFFE7E9EA.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 gravity = Gravity.CENTER
@@ -721,7 +723,44 @@ class CommitmentAccessibilityService : AccessibilityService() {
         var currentForegroundPackage: String? = null
             private set
 
+        @Volatile
+        private var cachedAppContext: Context? = null
+
+        @Volatile
+        private var cacheHydratedFromDisk: Boolean = false
+
         private val blockedPackagesReason = ConcurrentHashMap<String, Pair<String, String>>()
+
+        private const val BLOCKED_CACHE_PREFS = "nerd_blocked_packages_cache"
+        private const val KEY_BLOCKED_SET = "blocked_packages"
+
+        fun hydrateBlockedCache(context: Context) {
+            val appCtx = context.applicationContext
+            cachedAppContext = appCtx
+            if (cacheHydratedFromDisk) return
+            cacheHydratedFromDisk = true
+            try {
+                val saved = appCtx
+                    .getSharedPreferences(BLOCKED_CACHE_PREFS, Context.MODE_PRIVATE)
+                    .getStringSet(KEY_BLOCKED_SET, emptySet())
+                    .orEmpty()
+                saved.forEach { pkg ->
+                    blockedPackagesReason.putIfAbsent(pkg, "Blocked by Nerd" to "Daily limit reached")
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        private fun persistBlockedCache() {
+            val ctx = activeInstance?.applicationContext ?: cachedAppContext ?: return
+            try {
+                ctx.getSharedPreferences(BLOCKED_CACHE_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putStringSet(KEY_BLOCKED_SET, blockedPackagesReason.keys.toSet())
+                    .apply()
+            } catch (_: Exception) {
+            }
+        }
 
         /**
          * Called by ForegroundMonitorService / UsageStatsTracker every 5 seconds when a tracked app
@@ -730,6 +769,7 @@ class CommitmentAccessibilityService : AccessibilityService() {
          */
         fun kickOutIfInForeground(targetPackage: String, title: String, subtitle: String) {
             blockedPackagesReason[targetPackage] = title to subtitle
+            persistBlockedCache()
             BlockedAppNotificationListenerService.cancelActiveForPackage(targetPackage)
             val service = activeInstance ?: return
             val liveForeground = try {
@@ -750,15 +790,24 @@ class CommitmentAccessibilityService : AccessibilityService() {
             }
         }
 
-        fun isPackageCurrentlyBlocked(packageName: String): Boolean =
-            blockedPackagesReason.containsKey(packageName)
+        fun isPackageCurrentlyBlocked(packageName: String, context: Context? = null): Boolean {
+            if (!cacheHydratedFromDisk && context != null) {
+                hydrateBlockedCache(context)
+            }
+            return blockedPackagesReason.containsKey(packageName)
+        }
 
         fun clearBlockedPackage(packageName: String) {
-            blockedPackagesReason.remove(packageName)
+            if (blockedPackagesReason.remove(packageName) != null) {
+                persistBlockedCache()
+            }
         }
 
         fun clearAllBlockedPackages() {
-            blockedPackagesReason.clear()
+            if (blockedPackagesReason.isNotEmpty()) {
+                blockedPackagesReason.clear()
+                persistBlockedCache()
+            }
         }
 
         private const val MINDFUL_FRICTION_ACTIVITY = "org.commitmentblocker.focus.MindfulFrictionActivity"

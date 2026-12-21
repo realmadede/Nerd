@@ -418,6 +418,7 @@ fun ProtectionStatusScreen(
     mindfulFrictionEnabled: Boolean,
     suppressBlockedNotifications: Boolean,
     hasNotificationListenerPermission: Boolean,
+    trackedApps: List<Pair<String, String>> = emptyList(),
     biometricLockEnabled: Boolean,
     lastBackupResult: BackupResult?,
     cloudSyncUri: String,
@@ -455,6 +456,25 @@ fun ProtectionStatusScreen(
     var pendingAutoSyncInterval by remember { mutableStateOf<AutoSyncInterval?>(null) }
     var pendingRestoreContent by remember { mutableStateOf<String?>(null) }
     var activeLegalDoc by remember { mutableStateOf<String?>(null) }
+    var showBannerFlashAppsModal by remember { mutableStateOf(false) }
+
+    fun openAppNotificationSettings(pkg: String) {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     // Auto-dismiss transient backup status after 4 seconds
     LaunchedEffect(lastBackupResult) {
@@ -695,6 +715,35 @@ fun ProtectionStatusScreen(
                             }
                         }
                     )
+                    if (suppressBlockedNotifications && hasNotificationListenerPermission && trackedApps.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Stop banner flash", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = "Turn off Pop on screen for locked apps",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.TextSecondary
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            GlassOutlinedPillButton(
+                                text = if (trackedApps.size == 1) "Open" else "Apps",
+                                onClick = {
+                                    if (trackedApps.size == 1) {
+                                        openAppNotificationSettings(trackedApps.first().first)
+                                    } else {
+                                        showBannerFlashAppsModal = true
+                                    }
+                                }
+                            )
+                        }
+                    }
                     ToggleRow("Lock Expenses with PIN or Biometrics", biometricLockEnabled, onToggleBiometricLock)
                 }
             }
@@ -1242,6 +1291,45 @@ fun ProtectionStatusScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = NerdPalette.TextSecondary
                 )
+            }
+        }
+    }
+
+    if (showBannerFlashAppsModal) {
+        LiquidGlassModal(
+            title = "Stop banner flash",
+            onDismiss = { showBannerFlashAppsModal = false },
+            confirmText = "Done",
+            cancelText = null,
+            onConfirm = { showBannerFlashAppsModal = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Turn off \"Pop on screen\" or \"Floating notifications\" for each locked app so banners never flash before Nerd clears them.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NerdPalette.TextSecondary
+                )
+                trackedApps.forEach { (pkg, label) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NerdPalette.TextPrimary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        GlassOutlinedPillButton(
+                            text = "Open",
+                            onClick = { openAppNotificationSettings(pkg) }
+                        )
+                    }
+                }
             }
         }
     }

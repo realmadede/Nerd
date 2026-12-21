@@ -32,6 +32,7 @@ class BlockedAppNotificationListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         activeInstance = this
+        CommitmentAccessibilityService.hydrateBlockedCache(applicationContext)
         scope.launch {
             preferences.suppressBlockedNotifications.collectLatest { enabled ->
                 suppressionEnabled = enabled
@@ -47,7 +48,7 @@ class BlockedAppNotificationListenerService : NotificationListenerService() {
         val pkg = sbn.packageName ?: return
         if (pkg == packageName) return
 
-        if (CommitmentAccessibilityService.isPackageCurrentlyBlocked(pkg)) {
+        if (CommitmentAccessibilityService.isPackageCurrentlyBlocked(pkg, applicationContext)) {
             try {
                 cancelNotification(sbn.key)
             } catch (_: Exception) {
@@ -72,7 +73,7 @@ class BlockedAppNotificationListenerService : NotificationListenerService() {
         try {
             activeNotifications?.forEach { sbn ->
                 val pkg = sbn.packageName ?: return@forEach
-                if (pkg != packageName && CommitmentAccessibilityService.isPackageCurrentlyBlocked(pkg)) {
+                if (pkg != packageName && CommitmentAccessibilityService.isPackageCurrentlyBlocked(pkg, applicationContext)) {
                     cancelNotification(sbn.key)
                 }
             }

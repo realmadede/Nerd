@@ -297,7 +297,10 @@ fun WelcomeAndOnboardingFlow(
                     Spacer(Modifier.height(20.dp))
                     LiquidGlassSurface(
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 18.dp
+                        cornerRadius = 24.dp,
+                        tintColor = Color(0xFF202327),
+                        tintStrength = 0.80f,
+                        showBorder = false
                     ) {
                         OutlinedTextField(
                             value = nameInput,
@@ -306,13 +309,21 @@ fun WelcomeAndOnboardingFlow(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(6.dp),
-                            placeholder = { Text("Enter your name") },
+                                .padding(horizontal = 4.dp),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = NerdPalette.TextPrimary),
+                            placeholder = {
+                                Text(
+                                    "Enter your name",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = NerdPalette.TextSecondary
+                                )
+                            },
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent
+                                unfocusedBorderColor = Color.Transparent,
+                                cursorColor = NerdPalette.TextPrimary
                             )
                         )
                     }

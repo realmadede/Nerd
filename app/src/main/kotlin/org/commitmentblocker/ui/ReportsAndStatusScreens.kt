@@ -1265,17 +1265,17 @@ fun ProtectionStatusScreen(
 }
 
 private const val PRIVACY_POLICY_SUMMARY =
-    "Nerd is 100% open-source and local-first.\n\n" +
-        "1. Local-Only Data: Your name, app limits, Focus sessions, Tasks, Habits, and Expenses stay strictly on your phone.\n\n" +
-        "2. Zero Accounts & Zero Telemetry: Nerd never requires sign-in, collects zero analytics or crash reports, and includes zero ad or tracking SDKs.\n\n" +
-        "3. Manual Updates Only: Internet access is used only when you manually tap Check or Install update to fetch releases from GitHub (realmadede/Nerd).\n\n" +
-        "4. Full Control: Export encrypted backups or PDF statements anytime, or remove all data by uninstalling Nerd."
+    "Your data belongs to you.\n\n" +
+        "1. Stays on your phone: Your profile name, app limits, Focus sessions, and expenses are saved privately on your device.\n\n" +
+        "2. No accounts, no tracking: Nerd does not require sign-in, shows no ads, and never collects analytics or personal information.\n\n" +
+        "3. Optional backups & updates: Nerd only uses the internet when you manually check for app updates, or if you choose to save an encrypted backup to your own cloud drive (locked with your passphrase).\n\n" +
+        "4. You're in control: Export your backups or PDF statements anytime, or delete everything simply by uninstalling Nerd."
 
 private const val TERMS_OF_SERVICE_SUMMARY =
-    "Nerd is free open-source software licensed under GPL-3.0-or-later.\n\n" +
-        "1. Immutable Commitments: You choose the apps, daily limits (30–120 min), and commitment duration (minimum 14 days). Once activated, restrictions cannot be edited, paused, or cancelled until expiration.\n\n" +
-        "2. Essential Safety: Emergency calling and Android Settings always remain accessible.\n\n" +
-        "3. No Warranty: Provided AS IS without warranty under GPL-3.0. Expenses tracking is a personal local ledger and not financial advice."
+    "Simple, fair terms for using Nerd.\n\n" +
+        "1. Locked commitments: You choose which apps to limit, your daily allowances, and how long your commitment lasts. Once started, a commitment cannot be edited, paused, or cancelled until it ends.\n\n" +
+        "2. Safety first: Phone calls, emergency calling, and your device Settings always remain accessible.\n\n" +
+        "3. Personal use: Nerd is provided as-is to help with personal focus and budgeting. The Expenses tab is a personal tracker and does not provide financial advice."
 
 @Composable
 private fun PassphraseMatchFeedbackRow(

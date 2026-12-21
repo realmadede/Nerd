@@ -1418,18 +1418,20 @@ fun GlisseGlassTextField(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { translationX = shakeOffset.value }
-            .height(46.dp)
+            .height(48.dp)
             .clip(CircleShape)
-            .background(if (focused) Color(0xFF000000) else Color(0xFF202327))
-            .border(
-                width = if (isError || focused) 1.5.dp else 1.dp,
-                color = when {
-                    isError -> NerdPalette.Danger
-                    focused -> NerdPalette.LimeAccent
-                    else -> Color(0xFF2F3336)
-                },
-                shape = CircleShape
-            )
+            .background(if (focused) Color(0xFF292E35) else Color(0xFF202327))
+            .let { base ->
+                if (isError) {
+                    base.border(
+                        width = 1.2.dp,
+                        color = NerdPalette.Danger,
+                        shape = CircleShape
+                    )
+                } else {
+                    base
+                }
+            }
             .padding(start = 16.dp, end = if (trailingContent != null) 8.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1440,8 +1442,8 @@ fun GlisseGlassTextField(
             if (value.isEmpty()) {
                 Text(
                     text = placeholder,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NerdPalette.TextMuted,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = NerdPalette.TextSecondary,
                     maxLines = 1
                 )
             }
@@ -1449,8 +1451,8 @@ fun GlisseGlassTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = NerdPalette.TextPrimary),
-                cursorBrush = SolidColor(NerdPalette.LimeAccent),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = NerdPalette.TextPrimary),
+                cursorBrush = SolidColor(NerdPalette.TextPrimary),
                 keyboardOptions = keyboardOptions,
                 visualTransformation = visualTransformation,
                 modifier = Modifier

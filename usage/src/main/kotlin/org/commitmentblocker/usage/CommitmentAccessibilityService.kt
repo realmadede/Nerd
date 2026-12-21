@@ -3,12 +3,12 @@ package org.commitmentblocker.usage
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -17,8 +17,11 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
@@ -331,15 +334,17 @@ class CommitmentAccessibilityService : AccessibilityService() {
             triggerSubtleBlockHaptic()
 
             val root = FrameLayout(this).apply {
-                setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0xE8000000.toInt() else 0xFA000000.toInt())
+                setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0xE2000000.toInt() else 0xFA000000.toInt())
                 setPadding(dp(24), dp(24), dp(24), dp(24))
+                clipChildren = false
+                clipToPadding = false
                 isClickable = true
                 isFocusable = true
             }
 
             val cardBg = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xFF16181C.toInt(), 0xFF0D0F12.toInt())
+                intArrayOf(0xE416181C.toInt(), 0xEE0D0F12.toInt())
             ).apply {
                 cornerRadius = dp(24).toFloat()
                 setStroke(dp(1), 0xFF2F3336.toInt())
@@ -349,6 +354,8 @@ class CommitmentAccessibilityService : AccessibilityService() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 background = cardBg
+                clipChildren = false
+                clipToPadding = false
                 setPadding(dp(24), dp(24), dp(24), dp(22))
             }
 
@@ -467,62 +474,153 @@ class CommitmentAccessibilityService : AccessibilityService() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(22) })
 
-            // Primary X High-Contrast White "Return home" pill with ripple
-            val primaryShape = GradientDrawable().apply {
-                setColor(0xFFEFF3F4.toInt())
-                cornerRadius = dp(999).toFloat()
+            fun buildGlassPillDrawable(
+                topColor: Int,
+                bottomColor: Int,
+                sheenTopColor: Int
+            ): Drawable {
+                val radius = dp(999).toFloat()
+                val baseLayer = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(topColor, bottomColor)
+                ).apply {
+                    cornerRadius = radius
+                }
+                val sheenLayer = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(sheenTopColor, 0x00FFFFFF, 0x00FFFFFF)
+                ).apply {
+                    cornerRadius = radius
+                }
+                return LayerDrawable(arrayOf(baseLayer, sheenLayer))
             }
+
+            fun attachLiquidStretchClick(
+                target: View,
+                restingBg: Drawable,
+                pressedBg: Drawable,
+                onClick: () -> Unit
+            ) {
+                var triggered = false
+                target.background = restingBg
+                target.isClickable = true
+                target.isFocusable = true
+                target.setOnTouchListener { v, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            if (triggered) return@setOnTouchListener true
+                            v.background = pressedBg
+                            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            v.animate().cancel()
+                            v.animate()
+                                .scaleX(1.07f)
+                                .scaleY(0.87f)
+                                .setDuration(90L)
+                                .setInterpolator(OvershootInterpolator(2.2f))
+                                .start()
+                            true
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            if (triggered) return@setOnTouchListener true
+                            triggered = true
+                            v.performClick()
+                            v.postDelayed({
+                                v.background = restingBg
+                                v.animate().cancel()
+                                v.animate()
+                                    .scaleX(1f)
+                                    .scaleY(1f)
+                                    .setDuration(110L)
+                                    .setInterpolator(OvershootInterpolator(1.8f))
+                                    .withEndAction { onClick() }
+                                    .start()
+                            }, 95L)
+                            true
+                        }
+                        MotionEvent.ACTION_CANCEL -> {
+                            if (!triggered) {
+                                v.background = restingBg
+                                v.animate().cancel()
+                                v.animate()
+                                    .scaleX(1f)
+                                    .scaleY(1f)
+                                    .setDuration(120L)
+                                    .setInterpolator(OvershootInterpolator(1.6f))
+                                    .start()
+                            }
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            }
+
+            // Primary frosted-white liquid glass "Return home" pill with squash-and-stretch
+            val primaryRestingBg = buildGlassPillDrawable(
+                topColor = 0xF5F7F9FA.toInt(),
+                bottomColor = 0xE2DFE4E8.toInt(),
+                sheenTopColor = 0x55FFFFFF
+            )
+            val primaryPressedBg = buildGlassPillDrawable(
+                topColor = 0xFFFFFFFF.toInt(),
+                bottomColor = 0xF2EFF3F4.toInt(),
+                sheenTopColor = 0x77FFFFFF
+            )
             val returnBtn = TextView(this).apply {
                 text = "Return home"
                 setTextColor(0xFF0F1419.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 gravity = Gravity.CENTER
-                background = RippleDrawable(ColorStateList.valueOf(0x330F1419), primaryShape, null)
                 setPadding(dp(20), dp(13), dp(20), dp(13))
-                setOnClickListener {
-                    try {
-                        performGlobalAction(GLOBAL_ACTION_HOME)
-                    } catch (_: Exception) {
-                    }
-                    dismissInstantBlockOverlay()
+            }
+            attachLiquidStretchClick(returnBtn, primaryRestingBg, primaryPressedBg) {
+                try {
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                } catch (_: Exception) {
                 }
+                dismissInstantBlockOverlay()
             }
             card.addView(returnBtn, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ))
 
-            // Secondary positive redirect: "Start 25m Focus" (only when not already in Focus)
+            // Secondary translucent dark-glass "Start 25m Focus" pill with squash-and-stretch
             if (!isFocusBlock) {
-                val secondaryShape = GradientDrawable().apply {
-                    setColor(0xFF202327.toInt())
-                    cornerRadius = dp(999).toFloat()
-                }
+                val secondaryRestingBg = buildGlassPillDrawable(
+                    topColor = 0xD82B3038.toInt(),
+                    bottomColor = 0xC41D2026.toInt(),
+                    sheenTopColor = 0x24FFFFFF
+                )
+                val secondaryPressedBg = buildGlassPillDrawable(
+                    topColor = 0xEE363C46.toInt(),
+                    bottomColor = 0xDC252930.toInt(),
+                    sheenTopColor = 0x36FFFFFF
+                )
                 val focusBtn = TextView(this).apply {
                     text = "Start 25m Focus"
                     setTextColor(0xFFE7E9EA.toInt())
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                     typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                     gravity = Gravity.CENTER
-                    background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), secondaryShape, null)
                     setPadding(dp(20), dp(12), dp(20), dp(12))
-                    setOnClickListener {
-                        try {
-                            val focusIntent = Intent().apply {
-                                component = ComponentName(packageName, FOCUS_TIMER_SERVICE)
-                                action = "org.commitmentblocker.focus.ACTION_START"
-                                putExtra("extra_mode", "Timer")
-                                putExtra("extra_minutes", 25)
-                                putExtra("extra_title", "Deep Focus")
-                                putExtra("extra_category", "")
-                            }
-                            ContextCompat.startForegroundService(this@CommitmentAccessibilityService, focusIntent)
-                            performGlobalAction(GLOBAL_ACTION_HOME)
-                        } catch (_: Exception) {
+                }
+                attachLiquidStretchClick(focusBtn, secondaryRestingBg, secondaryPressedBg) {
+                    try {
+                        val focusIntent = Intent().apply {
+                            component = ComponentName(packageName, FOCUS_TIMER_SERVICE)
+                            action = "org.commitmentblocker.focus.ACTION_START"
+                            putExtra("extra_mode", "Timer")
+                            putExtra("extra_minutes", 25)
+                            putExtra("extra_title", "Deep Focus")
+                            putExtra("extra_category", "")
                         }
-                        dismissInstantBlockOverlay()
+                        ContextCompat.startForegroundService(this@CommitmentAccessibilityService, focusIntent)
+                        performGlobalAction(GLOBAL_ACTION_HOME)
+                    } catch (_: Exception) {
                     }
+                    dismissInstantBlockOverlay()
                 }
                 card.addView(focusBtn, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,

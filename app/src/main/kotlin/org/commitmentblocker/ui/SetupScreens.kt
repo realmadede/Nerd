@@ -136,18 +136,36 @@ fun AppSelectionScreen(
 
         LiquidGlassSurface(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 26.dp
+            cornerRadius = 26.dp,
+            tintColor = Color(0xFF202327),
+            tintStrength = 0.80f,
+            showBorder = false
         ) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search apps") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = NerdPalette.TextPrimary),
+                placeholder = {
+                    Text(
+                        "Search apps",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = NerdPalette.TextSecondary
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = null,
+                        tint = NerdPalette.TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent
+                    unfocusedBorderColor = Color.Transparent,
+                    cursorColor = NerdPalette.TextPrimary
                 )
             )
         }

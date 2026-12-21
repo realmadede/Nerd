@@ -1190,20 +1190,21 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun addAppToActiveCommitment(packageName: String, dailyLimitMinutes: Int) {
+    fun addAppsToActiveCommitment(appLimits: Map<String, Int>, durationDays: Int) {
+        if (appLimits.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val nowMs = System.currentTimeMillis()
-                repository.addAppToActiveCommitment(
-                    packageName = packageName,
-                    dailyLimitMinutes = dailyLimitMinutes,
+                repository.addAppsToActiveCommitment(
+                    appLimits = appLimits,
+                    durationDays = durationDays,
                     nowWallClockMs = nowMs
                 )
                 enforcementCoordinator.reconcile()
             } catch (e: CommitmentException) {
                 _uiState.update { it.copy(errorMessage = e.message) }
             } catch (e: Exception) {
-                _uiState.update { it.copy(errorMessage = "Could not add app: ${e.message}") }
+                _uiState.update { it.copy(errorMessage = "Could not add apps: ${e.message}") }
             }
         }
     }

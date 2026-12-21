@@ -51,25 +51,54 @@ interface CommitmentDao {
     @Query(
         """
         UPDATE commitments
-        SET integrityHmac = :newIntegrityHmac,
+        SET expiresAtEpochMs = :newExpiresAtEpochMs,
+            originalDurationDays = :newOriginalDurationDays,
+            integrityHmac = :newIntegrityHmac,
             lastReconciledEpochMs = :reconciledEpochMs
         WHERE id = :commitmentId
         """
     )
-    suspend fun updateIntegrityHmac(
+    suspend fun updateScheduleAndIntegrityHmac(
         commitmentId: String,
+        newExpiresAtEpochMs: Long,
+        newOriginalDurationDays: Int,
         newIntegrityHmac: String,
         reconciledEpochMs: Long
     )
 
+    @Query(
+        """
+        UPDATE commitment_apps
+        SET expiresAtEpochMs = :originalExpiresAtEpochMs
+        WHERE commitmentId = :commitmentId AND expiresAtEpochMs IS NULL
+        """
+    )
+    suspend fun pinUnsetAppExpirations(
+        commitmentId: String,
+        originalExpiresAtEpochMs: Long
+    )
+
     @Transaction
-    suspend fun appendAppAndResign(
-        app: CommitmentAppEntity,
+    suspend fun appendAppsAndResign(
+        commitmentId: String,
+        originalExpiresAtEpochMs: Long,
+        newApps: List<CommitmentAppEntity>,
+        newExpiresAtEpochMs: Long,
+        newOriginalDurationDays: Int,
         newIntegrityHmac: String,
         reconciledEpochMs: Long
     ) {
-        insertCommitmentApp(app)
-        updateIntegrityHmac(app.commitmentId, newIntegrityHmac, reconciledEpochMs)
+        if (newExpiresAtEpochMs > originalExpiresAtEpochMs) {
+            pinUnsetAppExpirations(commitmentId, originalExpiresAtEpochMs)
+        }
+        insertCommitmentApps(newApps)
+        updateScheduleAndIntegrityHmac(
+            commitmentId = commitmentId,
+            newExpiresAtEpochMs = newExpiresAtEpochMs,
+            newOriginalDurationDays = newOriginalDurationDays,
+            newIntegrityHmac = newIntegrityHmac,
+            reconciledEpochMs = reconciledEpochMs
+        )
     }
 
     @Query(

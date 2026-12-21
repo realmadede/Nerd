@@ -264,7 +264,7 @@ private fun NerdAppRoot(
                             trustedNowEpochMs = state.trustedNowEpochMs,
                             installedApps = state.installedApps,
                             resolveLabel = viewModel::resolveLabel,
-                            onAddAppToActive = viewModel::addAppToActiveCommitment,
+                            onAddAppsToActive = viewModel::addAppsToActiveCommitment,
                             onAddBlockedDomainToActive = viewModel::addBlockedDomainToActiveCommitment
                         )
                     }

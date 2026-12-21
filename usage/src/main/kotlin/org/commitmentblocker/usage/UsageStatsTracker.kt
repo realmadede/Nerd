@@ -236,6 +236,10 @@ class UsageStatsTracker @Inject constructor(
         val focusLocked = preferences.isFocusLockActiveNow()
 
         commitment.apps.forEach { rule ->
+            if (rule.isExpiredAt(trustedNow, commitment.expiresAtEpochMs)) {
+                CommitmentAccessibilityService.clearBlockedPackage(rule.packageName)
+                return@forEach
+            }
             val usage = todayUsages[rule.packageName]
             val limitReached = usage?.isLimitReached == true
             if (focusLocked || inLockdown || limitReached) {

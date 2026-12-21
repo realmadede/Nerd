@@ -38,7 +38,8 @@ data class CommitmentAppEntity(
     val commitmentId: String,
     val packageName: String,
     val dailyLimitMinutes: Int,
-    val addedAtEpochMs: Long
+    val addedAtEpochMs: Long,
+    val expiresAtEpochMs: Long? = null
 )
 
 data class CommitmentWithApps(

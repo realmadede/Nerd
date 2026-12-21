@@ -13,7 +13,9 @@ import org.commitmentblocker.commitment.DraftCommitment
 import org.commitmentblocker.commitment.TimeAnchor
 import org.commitmentblocker.commitment.ValidationReport
 import org.commitmentblocker.security.IntegritySigner
+import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -156,36 +158,74 @@ class CommitmentRepository @Inject constructor(
     }
 
     /**
-     * Stricter-only (append-only) mutation: adds a brand-new app to the currently ACTIVE commitment,
-     * atomically re-signs the Android Keystore HMAC integrity seal, seeds today's usage row,
-     * and updates the secondary fail-closed package list.
+     * Stricter-only (append-only) mutation: adds one or more brand-new apps with their own
+     * independent duration to the currently ACTIVE commitment, preserves original end dates on
+     * existing apps, extends the overall end date to the maximum (never summed), atomically
+     * re-signs the Android Keystore HMAC seal, and seeds today's usage rows.
      */
-    suspend fun addAppToActiveCommitment(
-        packageName: String,
-        dailyLimitMinutes: Int,
+    suspend fun addAppsToActiveCommitment(
+        appLimits: Map<String, Int>,
+        durationDays: Int,
         nowWallClockMs: Long
     ): Commitment {
         val current = dao.getActiveCommitment()?.toDomain()
             ?: throw CommitmentIntegrityException("No active commitment found.")
-        val newRule = CommitmentAppRule(packageName = packageName, dailyLimitMinutes = dailyLimitMinutes)
-        val updated = engine.addApplication(current, newRule)
+        val safeDays = durationDays.coerceAtLeast(org.commitmentblocker.commitment.CommitmentConstraints.MIN_COMMITMENT_DAYS)
+        val newAppExpiresAtMs = ZonedDateTime
+            .ofInstant(Instant.ofEpochMilli(nowWallClockMs), current.zoneId())
+            .plusDays(safeDays.toLong())
+            .toInstant()
+            .toEpochMilli()
+
+        val willExtendOverall = newAppExpiresAtMs > current.expiresAtEpochMs
+        // Pin existing apps' original expiration if the overall commitment window is extending
+        var updated = if (willExtendOverall) {
+            current.copy(
+                apps = current.apps.map { rule ->
+                    if (rule.expiresAtEpochMs == null) rule.copy(expiresAtEpochMs = current.expiresAtEpochMs) else rule
+                }
+            )
+        } else {
+            current
+        }
+
+        val addedRules = mutableListOf<CommitmentAppRule>()
+        appLimits.entries.sortedBy { it.key }.forEach { (pkg, limitMin) ->
+            val rule = CommitmentAppRule(
+                packageName = pkg,
+                dailyLimitMinutes = limitMin,
+                expiresAtEpochMs = newAppExpiresAtMs
+            )
+            updated = engine.addApplication(updated, rule)
+            addedRules += rule
+        }
+
         val newSignature = integritySigner.sign(updated.canonicalPayloadForIntegrity())
         val signed = updated.copy(integrityHmac = newSignature, lastReconciledEpochMs = nowWallClockMs)
 
-        dao.appendAppAndResign(
-            app = CommitmentAppEntity(
-                commitmentId = signed.id,
-                packageName = newRule.packageName,
-                dailyLimitMinutes = newRule.dailyLimitMinutes,
-                addedAtEpochMs = nowWallClockMs
-            ),
+        dao.appendAppsAndResign(
+            commitmentId = signed.id,
+            originalExpiresAtEpochMs = current.expiresAtEpochMs,
+            newApps = addedRules.map { rule ->
+                CommitmentAppEntity(
+                    commitmentId = signed.id,
+                    packageName = rule.packageName,
+                    dailyLimitMinutes = rule.dailyLimitMinutes,
+                    addedAtEpochMs = nowWallClockMs,
+                    expiresAtEpochMs = rule.expiresAtEpochMs
+                )
+            },
+            newExpiresAtEpochMs = signed.expiresAtEpochMs,
+            newOriginalDurationDays = signed.originalDurationDays,
             newIntegrityHmac = newSignature,
             reconciledEpochMs = nowWallClockMs
         )
 
         val today = dailyResetEvaluator.currentLocalDate(nowWallClockMs, signed.timezoneId)
-        dao.upsertDailyUsage(
-            dailyResetEvaluator.createFreshDailyUsage(signed, newRule, today, nowWallClockMs).toEntity()
+        dao.upsertDailyUsageList(
+            addedRules.map { rule ->
+                dailyResetEvaluator.createFreshDailyUsage(signed, rule, today, nowWallClockMs).toEntity()
+            }
         )
         preferences.setActiveCommitmentFailClosedMarker(
             active = true,
@@ -194,9 +234,9 @@ class CommitmentRepository @Inject constructor(
         recordAuditEvent(
             commitmentId = signed.id,
             timestampEpochMs = nowWallClockMs,
-            eventType = "APP_ADDED_TO_ACTIVE_COMMITMENT",
-            packageName = packageName,
-            details = "Locked additional app ($dailyLimitMinutes min/day) onto active commitment.",
+            eventType = "APPS_ADDED_TO_ACTIVE_COMMITMENT",
+            packageName = addedRules.joinToString(",") { it.packageName },
+            details = "Locked ${addedRules.size} additional app(s) for $safeDays days onto active commitment.",
             policyVerified = true
         )
         return signed
@@ -402,7 +442,7 @@ class CommitmentRepository @Inject constructor(
         status = CommitmentStatus.valueOf(commitment.status),
         apps = apps
             .sortedBy { it.packageName }
-            .map { CommitmentAppRule(it.packageName, it.dailyLimitMinutes) },
+            .map { CommitmentAppRule(it.packageName, it.dailyLimitMinutes, it.expiresAtEpochMs) },
         createdAtEpochMs = commitment.createdAtEpochMs,
         activatedAtEpochMs = commitment.activatedAtEpochMs,
         lastReconciledEpochMs = commitment.lastReconciledEpochMs,

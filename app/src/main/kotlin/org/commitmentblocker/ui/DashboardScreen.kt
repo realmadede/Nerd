@@ -29,8 +29,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
@@ -67,14 +69,17 @@ import org.commitmentblocker.ui.components.DotMatrixText
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.GlassStretchChip
+import org.commitmentblocker.ui.components.GlisseCheckbox
 import org.commitmentblocker.ui.components.GlisseGlassTextField
 import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassMenuPopup
 import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSurface
+import org.commitmentblocker.ui.components.liquidVerticalOverscrollStretch
 import org.commitmentblocker.ui.theme.NerdPalette
 import org.commitmentblocker.usage.InstalledAppInfo
 import java.time.Instant
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 /**
@@ -92,7 +97,7 @@ fun ActiveCommitmentDashboard(
     trustedNowEpochMs: Long,
     installedApps: List<InstalledAppInfo> = emptyList(),
     resolveLabel: (String) -> String,
-    onAddAppToActive: (String, Int) -> Unit = { _, _ -> },
+    onAddAppsToActive: (Map<String, Int>, Int) -> Unit = { _, _ -> },
     onAddBlockedDomainToActive: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -110,7 +115,9 @@ fun ActiveCommitmentDashboard(
             .format(formatter)
     }
     var profileMenuExpanded by remember { mutableStateOf(false) }
-    var showAddAppModal by remember { mutableStateOf(false) }
+    var addAppsFlowStep by remember { mutableIntStateOf(0) } // 0 = dashboard, 1 = pick apps, 2 = limits & duration
+    var pendingSelectedApps by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var pendingDurationDays by remember { mutableIntStateOf(CommitmentConstraints.DEFAULT_COMMITMENT_DAYS) }
     var showAddDomainModal by remember { mutableStateOf(false) }
     val lockedPackages = remember(commitment.apps) { commitment.apps.map { it.packageName }.toSet() }
     val availableAppsToAdd = remember(installedApps, lockedPackages) {
@@ -119,9 +126,53 @@ fun ActiveCommitmentDashboard(
             .sortedBy { it.displayName.lowercase() }
     }
 
+    if (addAppsFlowStep == 1) {
+        AddAppsSelectionScreen(
+            availableApps = availableAppsToAdd,
+            selectedLimits = pendingSelectedApps,
+            onToggleApp = { pkg ->
+                pendingSelectedApps = if (pendingSelectedApps.containsKey(pkg)) {
+                    pendingSelectedApps - pkg
+                } else {
+                    pendingSelectedApps + (pkg to 45)
+                }
+            },
+            onBack = {
+                addAppsFlowStep = 0
+                pendingSelectedApps = emptyMap()
+            },
+            onNext = { addAppsFlowStep = 2 }
+        )
+        return
+    }
+
+    if (addAppsFlowStep == 2) {
+        AddAppsLimitsAndDurationScreen(
+            selectedLimits = pendingSelectedApps,
+            durationDays = pendingDurationDays,
+            zoneId = commitment.zoneId(),
+            resolveLabel = resolveLabel,
+            onUpdateLimit = { pkg, mins ->
+                pendingSelectedApps = pendingSelectedApps + (pkg to mins)
+            },
+            onUpdateDuration = { days ->
+                pendingDurationDays = days.coerceAtLeast(CommitmentConstraints.MIN_COMMITMENT_DAYS)
+            },
+            onBack = { addAppsFlowStep = 1 },
+            onConfirmLock = {
+                onAddAppsToActive(pendingSelectedApps, pendingDurationDays)
+                addAppsFlowStep = 0
+                pendingSelectedApps = emptyMap()
+                pendingDurationDays = CommitmentConstraints.DEFAULT_COMMITMENT_DAYS
+            }
+        )
+        return
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .liquidVerticalOverscrollStretch()
             .statusBarsPadding()
             .padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
@@ -245,7 +296,7 @@ fun ActiveCommitmentDashboard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Immutable commitment",
+                            text = "Locked commitment",
                             style = MaterialTheme.typography.labelLarge,
                             color = NerdPalette.TextSecondary
                         )
@@ -442,10 +493,21 @@ fun ActiveCommitmentDashboard(
             ) {
                 Text(text = "Daily allowances", style = MaterialTheme.typography.titleMedium)
                 if (availableAppsToAdd.isNotEmpty()) {
-                    GlassOutlinedPillButton(
-                        text = "+ Add app",
-                        onClick = { showAddAppModal = true }
-                    )
+                    LiquidGlassIconButton(
+                        size = 32.dp,
+                        onClick = {
+                            pendingSelectedApps = emptyMap()
+                            pendingDurationDays = CommitmentConstraints.DEFAULT_COMMITMENT_DAYS
+                            addAppsFlowStep = 1
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Add apps to Shield",
+                            tint = NerdPalette.TextPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -455,7 +517,9 @@ fun ActiveCommitmentDashboard(
             val usedMinutes = ((usage?.usedMillis ?: 0L) / 60_000L).toInt()
             val limitMinutes = rule.dailyLimitMinutes
             val progress = (usedMinutes.toFloat() / limitMinutes.toFloat()).coerceIn(0f, 1f)
-            val isBlocked = usage?.isSuspended == true || usage?.isLimitReached == true
+            val isRuleCompleted = rule.isExpiredAt(trustedNowEpochMs, commitment.expiresAtEpochMs)
+            val ruleRemainingDays = (rule.remainingMillisAt(trustedNowEpochMs, commitment.expiresAtEpochMs) / 86_400_000L)
+            val isBlocked = !isRuleCompleted && (usage?.isSuspended == true || usage?.isLimitReached == true)
             val appName = resolveLabel(rule.packageName)
             val appInitial = appName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
             val appIconBitmap = remember(rule.packageName) {
@@ -506,10 +570,17 @@ fun ActiveCommitmentDashboard(
                                     )
                                 }
                             }
-                            Text(
-                                text = appName,
-                                style = MaterialTheme.typography.titleMedium
-                            )
+                            Column {
+                                Text(
+                                    text = appName,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = if (isRuleCompleted) "Unlocked" else "${ruleRemainingDays}d left",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isRuleCompleted) NerdPalette.Success else NerdPalette.TextSecondary
+                                )
+                            }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -520,9 +591,17 @@ fun ActiveCommitmentDashboard(
                             )
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                text = if (isBlocked) "Locked" else "Active",
+                                text = when {
+                                    isRuleCompleted -> "Completed"
+                                    isBlocked -> "Locked"
+                                    else -> "Active"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (isBlocked) NerdPalette.Danger else NerdPalette.TextSecondary
+                                color = when {
+                                    isRuleCompleted -> NerdPalette.Success
+                                    isBlocked -> NerdPalette.Danger
+                                    else -> NerdPalette.TextSecondary
+                                }
                             )
                         }
                     }
@@ -530,12 +609,16 @@ fun ActiveCommitmentDashboard(
                     Spacer(Modifier.height(12.dp))
 
                     LinearProgressIndicator(
-                        progress = { progress },
+                        progress = { if (isRuleCompleted) 1f else progress },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(5.dp)
                             .clip(CircleShape),
-                        color = if (isBlocked) NerdPalette.Danger else NerdPalette.LimeAccent,
+                        color = when {
+                            isRuleCompleted -> NerdPalette.Success
+                            isBlocked -> NerdPalette.Danger
+                            else -> NerdPalette.LimeAccent
+                        },
                         trackColor = Color(0x1EFFFFFF),
                         gapSize = 0.dp,
                         drawStopIndicator = {}
@@ -550,9 +633,17 @@ fun ActiveCommitmentDashboard(
                         Text(text = "$usedMinutes / $limitMinutes min", style = MaterialTheme.typography.labelMedium)
                         val remainingMin = (limitMinutes - usedMinutes).coerceAtLeast(0)
                         Text(
-                            text = if (isBlocked) "Locked until midnight" else "$remainingMin min left",
+                            text = when {
+                                isRuleCompleted -> "Commitment finished"
+                                isBlocked -> "Locked until midnight"
+                                else -> "$remainingMin min left"
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isBlocked) NerdPalette.Danger else NerdPalette.TextSecondary
+                            color = when {
+                                isRuleCompleted -> NerdPalette.Success
+                                isBlocked -> NerdPalette.Danger
+                                else -> NerdPalette.TextSecondary
+                            }
                         )
                     }
                 }
@@ -560,28 +651,53 @@ fun ActiveCommitmentDashboard(
         }
 
         item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = "Blocked websites", style = MaterialTheme.typography.titleMedium)
+                LiquidGlassIconButton(
+                    size = 32.dp,
+                    onClick = { showAddDomainModal = true }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Add blocked website",
+                        tint = NerdPalette.TextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        item {
             LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Blocked websites", style = MaterialTheme.typography.titleSmall)
-                        GlassOutlinedPillButton(
-                            text = "+ Add site",
-                            onClick = { showAddDomainModal = true }
-                        )
-                    }
                     if (blockedDomains.isEmpty()) {
                         Text(
-                            text = "No websites blocked yet",
+                            text = "No websites blocked yet · tap + to add",
                             style = MaterialTheme.typography.bodySmall,
                             color = NerdPalette.TextSecondary
                         )
                     } else {
                         blockedDomains.forEach { domain ->
-                            Text(domain, style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Language,
+                                    contentDescription = null,
+                                    tint = NerdPalette.TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = domain,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = NerdPalette.TextPrimary
+                                )
+                            }
                         }
                     }
                 }
@@ -600,124 +716,6 @@ fun ActiveCommitmentDashboard(
                                 color = NerdPalette.TextSecondary
                             )
                         }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showAddAppModal) {
-        var searchQuery by remember { mutableStateOf("") }
-        var selectedPkg by remember { mutableStateOf<String?>(null) }
-        var limitMinutes by remember { mutableIntStateOf(45) }
-        val filteredApps = remember(availableAppsToAdd, searchQuery) {
-            val q = searchQuery.trim()
-            if (q.isEmpty()) availableAppsToAdd
-            else availableAppsToAdd.filter { it.displayName.contains(q, ignoreCase = true) }
-        }
-
-        LiquidGlassModal(
-            title = "Add app to Shield",
-            onDismiss = { showAddAppModal = false },
-            confirmText = "Lock app",
-            confirmEnabled = selectedPkg != null,
-            onConfirm = {
-                selectedPkg?.let { pkg ->
-                    onAddAppToActive(pkg, limitMinutes)
-                    showAddAppModal = false
-                }
-            }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "Once added, this app stays locked until $expiresFormatted and cannot be removed.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NerdPalette.TextSecondary
-                )
-                GlisseGlassTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = "Search installed apps"
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 200.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    filteredApps.take(8).forEach { app ->
-                        val isSelected = selectedPkg == app.packageName
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) Color(0x241D9BF0) else Color(0xFF202327))
-                                .clickable { selectedPkg = app.packageName }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = app.displayName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (isSelected) NerdPalette.LimeAccent else NerdPalette.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = NerdPalette.LimeAccent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                    if (filteredApps.isEmpty()) {
-                        Text(
-                            text = "No matching apps found",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NerdPalette.TextSecondary
-                        )
-                    }
-                }
-
-                Text(
-                    text = "Daily limit: $limitMinutes min",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = NerdPalette.TextPrimary
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LiquidGlassIconButton(
-                        size = 34.dp,
-                        onClick = {
-                            limitMinutes = (limitMinutes - 5).coerceAtLeast(CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES)
-                        }
-                    ) {
-                        Icon(Icons.Default.Remove, contentDescription = "Decrease limit", modifier = Modifier.size(16.dp))
-                    }
-                    listOf(30, 45, 60, 90, 120).forEach { preset ->
-                        GlassStretchChip(
-                            text = "${preset}m",
-                            selected = limitMinutes == preset,
-                            onClick = { limitMinutes = preset }
-                        )
-                    }
-                    LiquidGlassIconButton(
-                        size = 34.dp,
-                        onClick = {
-                            limitMinutes = (limitMinutes + 5).coerceAtMost(CommitmentConstraints.MAX_DAILY_LIMIT_MINUTES)
-                        }
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Increase limit", modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -759,5 +757,286 @@ fun ActiveCommitmentDashboard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AddAppsSelectionScreen(
+    availableApps: List<InstalledAppInfo>,
+    selectedLimits: Map<String, Int>,
+    onToggleApp: (String) -> Unit,
+    onBack: () -> Unit,
+    onNext: () -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filtered = remember(availableApps, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) availableApps
+        else availableApps.filter { it.displayName.contains(q, ignoreCase = true) }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .padding(bottom = 96.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            LiquidGlassIconButton(size = 38.dp, onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", modifier = Modifier.size(18.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Add apps to Shield", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "${selectedLimits.size} selected",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NerdPalette.TextSecondary
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        GlisseGlassTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = "Search apps"
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 12.dp)
+        ) {
+            items(filtered, key = { it.packageName }) { app ->
+                val isSelected = selectedLimits.containsKey(app.packageName)
+                val iconBitmap = remember(app.packageName) {
+                    app.icon?.toBitmap(width = 84, height = 84)?.asImageBitmap()
+                }
+                LiquidGlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleApp(app.packageName) },
+                    cornerRadius = 18.dp,
+                    tintColor = if (isSelected) Color(0xFF122638) else Color(0xFF16181C),
+                    tintStrength = if (isSelected) 0.62f else 0.50f
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF202327)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (iconBitmap != null) {
+                                Image(
+                                    bitmap = iconBitmap,
+                                    contentDescription = app.displayName,
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                )
+                            } else {
+                                Text(
+                                    text = app.displayName.take(1).uppercase(),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+                        }
+                        Text(
+                            text = app.displayName,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlisseCheckbox(
+                            checked = isSelected,
+                            onCheckedChange = { onToggleApp(app.packageName) }
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        GlassPillButton(
+            text = if (selectedLimits.isEmpty()) "Select at least 1 app" else "Set limits & days (${selectedLimits.size})",
+            enabled = selectedLimits.isNotEmpty(),
+            accent = true,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onNext
+        )
+    }
+}
+
+@Composable
+private fun AddAppsLimitsAndDurationScreen(
+    selectedLimits: Map<String, Int>,
+    durationDays: Int,
+    zoneId: java.time.ZoneId,
+    resolveLabel: (String) -> String,
+    onUpdateLimit: (String, Int) -> Unit,
+    onUpdateDuration: (Int) -> Unit,
+    onBack: () -> Unit,
+    onConfirmLock: () -> Unit
+) {
+    val formatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy") }
+    val projectedEndDate = remember(durationDays, zoneId) {
+        ZonedDateTime.now(zoneId).plusDays(durationDays.toLong()).format(formatter)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .padding(bottom = 96.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            LiquidGlassIconButton(size = 38.dp, onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", modifier = Modifier.size(18.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Limits & duration", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Locks until $projectedEndDate",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NerdPalette.LimeAccent
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 12.dp)
+        ) {
+            item {
+                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Commitment duration", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "These new apps stay locked for $durationDays days (until $projectedEndDate) and cannot be removed early.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LiquidGlassIconButton(
+                                size = 34.dp,
+                                onClick = { onUpdateDuration(durationDays - 1) }
+                            ) {
+                                Icon(Icons.Default.Remove, contentDescription = "Decrease days", modifier = Modifier.size(16.dp))
+                            }
+                            listOf(14, 30, 60, 90).forEach { preset ->
+                                GlassStretchChip(
+                                    text = "${preset}d",
+                                    selected = durationDays == preset,
+                                    onClick = { onUpdateDuration(preset) }
+                                )
+                            }
+                            LiquidGlassIconButton(
+                                size = 34.dp,
+                                onClick = { onUpdateDuration(durationDays + 1) }
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = "Increase days", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            items(selectedLimits.entries.sortedBy { resolveLabel(it.key).lowercase() }, key = { it.key }) { (pkg, limitMin) ->
+                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(resolveLabel(pkg), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "$limitMin min/day",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = NerdPalette.LimeAccent
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LiquidGlassIconButton(
+                                size = 34.dp,
+                                onClick = {
+                                    onUpdateLimit(
+                                        pkg,
+                                        (limitMin - 5).coerceAtLeast(CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES)
+                                    )
+                                }
+                            ) {
+                                Icon(Icons.Default.Remove, contentDescription = "Decrease limit", modifier = Modifier.size(16.dp))
+                            }
+                            listOf(30, 45, 60, 90, 120).forEach { preset ->
+                                GlassStretchChip(
+                                    text = "${preset}m",
+                                    selected = limitMin == preset,
+                                    onClick = { onUpdateLimit(pkg, preset) }
+                                )
+                            }
+                            LiquidGlassIconButton(
+                                size = 34.dp,
+                                onClick = {
+                                    onUpdateLimit(
+                                        pkg,
+                                        (limitMin + 5).coerceAtMost(CommitmentConstraints.MAX_DAILY_LIMIT_MINUTES)
+                                    )
+                                }
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = "Increase limit", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        GlassPillButton(
+            text = "Lock ${selectedLimits.size} ${if (selectedLimits.size == 1) "app" else "apps"} for ${durationDays}d",
+            accent = true,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onConfirmLock
+        )
     }
 }

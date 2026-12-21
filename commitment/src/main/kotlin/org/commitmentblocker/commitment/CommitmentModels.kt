@@ -32,10 +32,20 @@ enum class CommitmentStatus {
 
 data class CommitmentAppRule(
     val packageName: String,
-    val dailyLimitMinutes: Int
+    val dailyLimitMinutes: Int,
+    val expiresAtEpochMs: Long? = null
 ) {
     val dailyLimitMillis: Long
         get() = dailyLimitMinutes.toLong() * CommitmentConstraints.MILLIS_PER_MINUTE
+
+    fun effectiveExpiresAt(commitmentExpiresAt: Long): Long =
+        expiresAtEpochMs ?: commitmentExpiresAt
+
+    fun isExpiredAt(trustedNowEpochMs: Long, commitmentExpiresAt: Long): Boolean =
+        trustedNowEpochMs >= effectiveExpiresAt(commitmentExpiresAt)
+
+    fun remainingMillisAt(trustedNowEpochMs: Long, commitmentExpiresAt: Long): Long =
+        (effectiveExpiresAt(commitmentExpiresAt) - trustedNowEpochMs).coerceAtLeast(0L)
 }
 
 data class Commitment(
@@ -74,7 +84,13 @@ data class Commitment(
     fun canonicalPayloadForIntegrity(): String {
         val sortedApps = apps
             .sortedBy { it.packageName }
-            .joinToString(separator = ",") { "${it.packageName}:${it.dailyLimitMinutes}" }
+            .joinToString(separator = ",") {
+                if (it.expiresAtEpochMs != null) {
+                    "${it.packageName}:${it.dailyLimitMinutes}:${it.expiresAtEpochMs}"
+                } else {
+                    "${it.packageName}:${it.dailyLimitMinutes}"
+                }
+            }
         return listOf(
             id,
             startEpochMs.toString(),

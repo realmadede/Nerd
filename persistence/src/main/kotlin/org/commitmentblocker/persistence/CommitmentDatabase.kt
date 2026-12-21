@@ -23,7 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BlockedDomainEntity::class,
         ShieldScheduleEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class CommitmentDatabase : RoomDatabase() {
@@ -191,6 +191,12 @@ abstract class CommitmentDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `commitment_apps` ADD COLUMN `expiresAtEpochMs` INTEGER DEFAULT NULL")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
     }
 }

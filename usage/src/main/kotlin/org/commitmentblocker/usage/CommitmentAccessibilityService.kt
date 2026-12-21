@@ -162,8 +162,13 @@ class CommitmentAccessibilityService : AccessibilityService() {
 
             if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return@launch
 
-            val isTracked = commitment.apps.any { it.packageName == pkg }
-            if (!isTracked) return@launch
+            val activeRule = commitment.apps.firstOrNull {
+                it.packageName == pkg && !it.isExpiredAt(trustedNow, commitment.expiresAtEpochMs)
+            }
+            if (activeRule == null) {
+                clearBlockedPackage(pkg)
+                return@launch
+            }
 
             val todayIso = dailyResetEvaluator.currentLocalDate(trustedNow, commitment.timezoneId).toString()
             val todayUsage = repository.getAllDailyUsage(commitment.id)

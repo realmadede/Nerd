@@ -104,10 +104,11 @@ class CommitmentEngineTest {
         assertThrows(CommitmentImmutableException::class.java) {
             engine.addApplication(active, CommitmentAppRule("com.example.alpha", 40))
         }
-        val strengthened = engine.addApplication(active, CommitmentAppRule("com.example.new", 40))
-        assertEquals(active.expiresAtEpochMs, strengthened.expiresAtEpochMs)
-        assertTrue(strengthened.apps.any { it.packageName == "com.example.new" && it.dailyLimitMinutes == 40 })
-        assertTrue(strengthened.apps.any { it.packageName == "com.example.alpha" })
+        val laterEndMs = active.expiresAtEpochMs + 7 * CommitmentConstraints.MILLIS_PER_DAY
+        val strengthened = engine.addApplication(active, CommitmentAppRule("com.example.new", 40, laterEndMs))
+        assertEquals(laterEndMs, strengthened.expiresAtEpochMs)
+        assertTrue(strengthened.apps.any { it.packageName == "com.example.new" && it.dailyLimitMinutes == 40 && it.expiresAtEpochMs == laterEndMs })
+        assertTrue(strengthened.apps.any { it.packageName == "com.example.alpha" && it.expiresAtEpochMs == null })
         assertThrows(CommitmentImmutableException::class.java) {
             engine.removeApplication(active, "com.example.alpha")
         }

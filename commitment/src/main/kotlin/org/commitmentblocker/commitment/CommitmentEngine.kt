@@ -158,7 +158,8 @@ class CommitmentEngine {
 
     /**
      * Stricter-only (append-only) rule: adding a brand-new app to an ACTIVE commitment is allowed
-     * because it only strengthens protection and inherits the same immutable expiration date.
+     * because it only strengthens protection. If the new app has its own longer expiration date,
+     * the overall commitment end date extends to the maximum (never summed across parallel apps).
      * Existing apps cannot be modified or replaced, and EXPIRED commitments cannot be mutated.
      */
     fun addApplication(commitment: Commitment, rule: CommitmentAppRule): Commitment {
@@ -176,7 +177,19 @@ class CommitmentEngine {
             }
             return commitment
         }
-        return commitment.copy(apps = (commitment.apps + rule).sortedBy { it.packageName })
+        val newExpiresAt = maxOf(commitment.expiresAtEpochMs, rule.expiresAtEpochMs ?: commitment.expiresAtEpochMs)
+        val updatedDurationDays = if (newExpiresAt > commitment.expiresAtEpochMs) {
+            ((newExpiresAt - commitment.startEpochMs + CommitmentConstraints.MILLIS_PER_DAY - 1) / CommitmentConstraints.MILLIS_PER_DAY)
+                .toInt()
+                .coerceAtLeast(commitment.originalDurationDays)
+        } else {
+            commitment.originalDurationDays
+        }
+        return commitment.copy(
+            apps = (commitment.apps + rule).sortedBy { it.packageName },
+            expiresAtEpochMs = newExpiresAt,
+            originalDurationDays = updatedDurationDays
+        )
     }
 
     fun removeApplication(commitment: Commitment, packageName: String): Commitment {

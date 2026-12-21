@@ -87,7 +87,12 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.composed
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -126,6 +131,82 @@ import kotlin.math.sin
 
 val LocalNerdBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 val LocalScrollingContentBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+/**
+ * Elastic liquid rubber-band stretch for vertical scrollable containers (LazyColumn / Column):
+ * stretches smoothly from the top edge when pulling down and from the bottom edge when pulling up,
+ * then springs back cleanly on release.
+ */
+fun Modifier.liquidVerticalOverscrollStretch(
+    maxPullPx: Float = 160f,
+    maxScaleDelta: Float = 0.065f
+): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    val overscroll = remember { Animatable(0f) }
+
+    val connection = remember(maxPullPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                val current = overscroll.value
+                // If user reverses direction while stretched, unwind the stretch before scrolling
+                if ((current > 0f && available.y < 0f) || (current < 0f && available.y > 0f)) {
+                    val next = if (current > 0f) {
+                        (current + available.y * 0.45f).coerceAtLeast(0f)
+                    } else {
+                        (current + available.y * 0.45f).coerceAtMost(0f)
+                    }
+                    scope.launch { overscroll.snapTo(next) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
+                val resistance = 1f - (abs(overscroll.value) / maxPullPx).coerceIn(0f, 0.85f)
+                val next = (overscroll.value + available.y * 0.38f * resistance)
+                    .coerceIn(-maxPullPx, maxPullPx)
+                scope.launch { overscroll.snapTo(next) }
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (overscroll.value != 0f) {
+                    overscroll.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 0.54f, stiffness = 340f)
+                    )
+                }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (overscroll.value != 0f) {
+                    overscroll.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 0.54f, stiffness = 340f)
+                    )
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val pull = overscroll.value
+    val fraction = (abs(pull) / maxPullPx).coerceIn(0f, 1f)
+    this
+        .nestedScroll(connection)
+        .graphicsLayer {
+            transformOrigin = if (pull >= 0f) TransformOrigin(0.5f, 0f) else TransformOrigin(0.5f, 1f)
+            scaleY = 1f + fraction * maxScaleDelta
+            translationY = pull * 0.28f
+        }
+}
 
 /**
  * Full-screen atmospheric obsidian backdrop captured into a live [LayerBackdrop],

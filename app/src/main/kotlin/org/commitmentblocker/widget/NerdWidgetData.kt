@@ -133,9 +133,9 @@ object NerdWidgetDataLoader {
             val latestCommitment = repo.observeLatestCommitment().first()
                 ?.takeIf { it.status == CommitmentStatus.ACTIVE }
             val nowMs = System.currentTimeMillis()
-            val hasCommitment = latestCommitment != null && latestCommitment.endEpochMs > nowMs
+            val hasCommitment = latestCommitment != null && latestCommitment.expiresAtEpochMs > nowMs
             val totalDays = latestCommitment?.originalDurationDays?.coerceAtLeast(1) ?: 0
-            val remainingMs = if (hasCommitment) (latestCommitment!!.endEpochMs - nowMs).coerceAtLeast(0L) else 0L
+            val remainingMs = if (hasCommitment) (latestCommitment!!.expiresAtEpochMs - nowMs).coerceAtLeast(0L) else 0L
             val remainingDays = if (hasCommitment) ((remainingMs + 86_400_000L - 1L) / 86_400_000L).toInt().coerceAtMost(totalDays) else 0
             val elapsedDays = if (hasCommitment) (totalDays - remainingDays).coerceIn(1, totalDays) else 0
 

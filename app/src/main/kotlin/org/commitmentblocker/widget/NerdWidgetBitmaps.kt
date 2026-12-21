@@ -23,15 +23,15 @@ import java.time.YearMonth
  */
 object NerdWidgetBitmaps {
 
-    private const val COLOR_ORANGE = 0xFFF2541B.toInt()
-    private const val COLOR_ORANGE_LIGHT = 0xFFFA652C.toInt()
+    private val COLOR_ORANGE = 0xFFF2541B.toInt()
+    private val COLOR_ORANGE_LIGHT = 0xFFFA652C.toInt()
     private const val COLOR_ORANGE_GLOW = 0x4DF2541B
     private const val COLOR_ORANGE_FILL_TOP = 0x55F2541B
     private const val COLOR_ORANGE_FILL_BOTTOM = 0x05F2541B
     private const val COLOR_TRACK = 0x29FFFFFF
     private const val COLOR_GRID = 0x16FFFFFF
-    private const val COLOR_TEXT_PRIMARY = 0xFFF5F5F5.toInt()
-    private const val COLOR_TEXT_MUTED = 0xFF9A9DA4.toInt()
+    private val COLOR_TEXT_PRIMARY = 0xFFF5F5F5.toInt()
+    private val COLOR_TEXT_MUTED = 0xFF9A9DA4.toInt()
 
     private fun dpToPx(context: Context, dp: Float): Float =
         dp * context.resources.displayMetrics.density

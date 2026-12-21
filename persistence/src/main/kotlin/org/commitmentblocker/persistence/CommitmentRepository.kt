@@ -155,6 +155,53 @@ class CommitmentRepository @Inject constructor(
         return signed
     }
 
+    /**
+     * Stricter-only (append-only) mutation: adds a brand-new app to the currently ACTIVE commitment,
+     * atomically re-signs the Android Keystore HMAC integrity seal, seeds today's usage row,
+     * and updates the secondary fail-closed package list.
+     */
+    suspend fun addAppToActiveCommitment(
+        packageName: String,
+        dailyLimitMinutes: Int,
+        nowWallClockMs: Long
+    ): Commitment {
+        val current = dao.getActiveCommitment()?.toDomain()
+            ?: throw CommitmentIntegrityException("No active commitment found.")
+        val newRule = CommitmentAppRule(packageName = packageName, dailyLimitMinutes = dailyLimitMinutes)
+        val updated = engine.addApplication(current, newRule)
+        val newSignature = integritySigner.sign(updated.canonicalPayloadForIntegrity())
+        val signed = updated.copy(integrityHmac = newSignature, lastReconciledEpochMs = nowWallClockMs)
+
+        dao.appendAppAndResign(
+            app = CommitmentAppEntity(
+                commitmentId = signed.id,
+                packageName = newRule.packageName,
+                dailyLimitMinutes = newRule.dailyLimitMinutes,
+                addedAtEpochMs = nowWallClockMs
+            ),
+            newIntegrityHmac = newSignature,
+            reconciledEpochMs = nowWallClockMs
+        )
+
+        val today = dailyResetEvaluator.currentLocalDate(nowWallClockMs, signed.timezoneId)
+        dao.upsertDailyUsage(
+            dailyResetEvaluator.createFreshDailyUsage(signed, newRule, today, nowWallClockMs).toEntity()
+        )
+        preferences.setActiveCommitmentFailClosedMarker(
+            active = true,
+            packages = signed.apps.map { it.packageName }.toSet()
+        )
+        recordAuditEvent(
+            commitmentId = signed.id,
+            timestampEpochMs = nowWallClockMs,
+            eventType = "APP_ADDED_TO_ACTIVE_COMMITMENT",
+            packageName = packageName,
+            details = "Locked additional app ($dailyLimitMinutes min/day) onto active commitment.",
+            policyVerified = true
+        )
+        return signed
+    }
+
     suspend fun markExpiredIfReached(
         commitment: Commitment,
         trustedNowEpochMs: Long

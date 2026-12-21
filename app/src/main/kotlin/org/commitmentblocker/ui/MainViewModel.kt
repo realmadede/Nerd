@@ -600,7 +600,11 @@ class MainViewModel @Inject constructor(
             val todayIso = today.toString()
             val yesterdayIso = today.minusDays(1).toString()
             val updated = if (habit.lastCompletedDateIso == todayIso) {
-                habit.copy(lastCompletedDateIso = "", currentStreak = (habit.currentStreak - 1).coerceAtLeast(0))
+                val revertedStreak = (habit.currentStreak - 1).coerceAtLeast(0)
+                habit.copy(
+                    lastCompletedDateIso = if (revertedStreak > 0) yesterdayIso else "",
+                    currentStreak = revertedStreak
+                )
             } else {
                 val nextStreak = if (habit.lastCompletedDateIso == yesterdayIso) habit.currentStreak + 1 else 1
                 habit.copy(lastCompletedDateIso = todayIso, currentStreak = nextStreak)
@@ -1183,6 +1187,43 @@ class MainViewModel @Inject constructor(
             } catch (e: Exception) {
                 _uiState.update { it.copy(errorMessage = "Activation failed: ${e.message}") }
             }
+        }
+    }
+
+    fun addAppToActiveCommitment(packageName: String, dailyLimitMinutes: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val nowMs = System.currentTimeMillis()
+                repository.addAppToActiveCommitment(
+                    packageName = packageName,
+                    dailyLimitMinutes = dailyLimitMinutes,
+                    nowWallClockMs = nowMs
+                )
+                enforcementCoordinator.reconcile()
+            } catch (e: CommitmentException) {
+                _uiState.update { it.copy(errorMessage = e.message) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = "Could not add app: ${e.message}") }
+            }
+        }
+    }
+
+    fun addBlockedDomainToActiveCommitment(rawDomain: String) {
+        val cleaned = rawDomain.trim()
+            .lowercase()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+            .substringBefore("/")
+            .substringBefore("?")
+            .trim()
+        if (cleaned.length < 3 || !cleaned.contains('.')) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val active = _uiState.value.activeCommitment ?: return@launch
+            if (_uiState.value.activeBlockedDomains.any { it.equals(cleaned, ignoreCase = true) }) return@launch
+            focusAndTodoDao.insertBlockedDomains(
+                listOf(BlockedDomainEntity(active.id, cleaned, System.currentTimeMillis()))
+            )
         }
     }
 

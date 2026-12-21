@@ -262,7 +262,10 @@ private fun NerdAppRoot(
                             schedules = state.activeSchedules,
                             protectionStatus = state.protectionStatus,
                             trustedNowEpochMs = state.trustedNowEpochMs,
-                            resolveLabel = viewModel::resolveLabel
+                            installedApps = state.installedApps,
+                            resolveLabel = viewModel::resolveLabel,
+                            onAddAppToActive = viewModel::addAppToActiveCommitment,
+                            onAddBlockedDomainToActive = viewModel::addBlockedDomainToActiveCommitment
                         )
                     }
                     expired != null && !state.isConfiguringNewCommitment -> {

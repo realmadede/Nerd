@@ -6,6 +6,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,18 +17,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
@@ -35,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,18 +55,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import org.commitmentblocker.commitment.Commitment
+import org.commitmentblocker.commitment.CommitmentConstraints
 import org.commitmentblocker.commitment.DailyAppUsage
 import org.commitmentblocker.commitment.ShieldTimeWindow
 import org.commitmentblocker.security.DeviceProtectionStatus
 import org.commitmentblocker.ui.components.DotMatrixText
+import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
+import org.commitmentblocker.ui.components.GlassStretchChip
+import org.commitmentblocker.ui.components.GlisseGlassTextField
 import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassMenuPopup
+import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.theme.NerdPalette
+import org.commitmentblocker.usage.InstalledAppInfo
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
@@ -76,7 +90,10 @@ fun ActiveCommitmentDashboard(
     schedules: List<ShieldTimeWindow>,
     protectionStatus: DeviceProtectionStatus?,
     trustedNowEpochMs: Long,
-    resolveLabel: (String) -> String
+    installedApps: List<InstalledAppInfo> = emptyList(),
+    resolveLabel: (String) -> String,
+    onAddAppToActive: (String, Int) -> Unit = { _, _ -> },
+    onAddBlockedDomainToActive: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val usageByPkg = remember(todayUsage) { todayUsage.associateBy { it.packageName } }
@@ -93,6 +110,14 @@ fun ActiveCommitmentDashboard(
             .format(formatter)
     }
     var profileMenuExpanded by remember { mutableStateOf(false) }
+    var showAddAppModal by remember { mutableStateOf(false) }
+    var showAddDomainModal by remember { mutableStateOf(false) }
+    val lockedPackages = remember(commitment.apps) { commitment.apps.map { it.packageName }.toSet() }
+    val availableAppsToAdd = remember(installedApps, lockedPackages) {
+        installedApps
+            .filter { it.isEligible && it.packageName !in lockedPackages }
+            .sortedBy { it.displayName.lowercase() }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -410,7 +435,19 @@ fun ActiveCommitmentDashboard(
         }
 
         item {
-            Text(text = "Daily allowances", style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = "Daily allowances", style = MaterialTheme.typography.titleMedium)
+                if (availableAppsToAdd.isNotEmpty()) {
+                    GlassOutlinedPillButton(
+                        text = "+ Add app",
+                        onClick = { showAddAppModal = true }
+                    )
+                }
+            }
         }
 
         items(commitment.apps, key = { it.packageName }) { rule ->
@@ -522,11 +559,27 @@ fun ActiveCommitmentDashboard(
             }
         }
 
-        if (blockedDomains.isNotEmpty()) {
-            item {
-                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text("Blocked websites", style = MaterialTheme.typography.titleSmall)
+                        GlassOutlinedPillButton(
+                            text = "+ Add site",
+                            onClick = { showAddDomainModal = true }
+                        )
+                    }
+                    if (blockedDomains.isEmpty()) {
+                        Text(
+                            text = "No websites blocked yet",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary
+                        )
+                    } else {
                         blockedDomains.forEach { domain ->
                             Text(domain, style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
                         }
@@ -549,6 +602,161 @@ fun ActiveCommitmentDashboard(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (showAddAppModal) {
+        var searchQuery by remember { mutableStateOf("") }
+        var selectedPkg by remember { mutableStateOf<String?>(null) }
+        var limitMinutes by remember { mutableIntStateOf(45) }
+        val filteredApps = remember(availableAppsToAdd, searchQuery) {
+            val q = searchQuery.trim()
+            if (q.isEmpty()) availableAppsToAdd
+            else availableAppsToAdd.filter { it.displayName.contains(q, ignoreCase = true) }
+        }
+
+        LiquidGlassModal(
+            title = "Add app to Shield",
+            onDismiss = { showAddAppModal = false },
+            confirmText = "Lock app",
+            confirmEnabled = selectedPkg != null,
+            onConfirm = {
+                selectedPkg?.let { pkg ->
+                    onAddAppToActive(pkg, limitMinutes)
+                    showAddAppModal = false
+                }
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Once added, this app stays locked until $expiresFormatted and cannot be removed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NerdPalette.TextSecondary
+                )
+                GlisseGlassTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = "Search installed apps"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 200.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    filteredApps.take(8).forEach { app ->
+                        val isSelected = selectedPkg == app.packageName
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSelected) Color(0x241D9BF0) else Color(0xFF202327))
+                                .clickable { selectedPkg = app.packageName }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = app.displayName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (isSelected) NerdPalette.LimeAccent else NerdPalette.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = NerdPalette.LimeAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (filteredApps.isEmpty()) {
+                        Text(
+                            text = "No matching apps found",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Daily limit: $limitMinutes min",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = NerdPalette.TextPrimary
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LiquidGlassIconButton(
+                        size = 34.dp,
+                        onClick = {
+                            limitMinutes = (limitMinutes - 5).coerceAtLeast(CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES)
+                        }
+                    ) {
+                        Icon(Icons.Default.Remove, contentDescription = "Decrease limit", modifier = Modifier.size(16.dp))
+                    }
+                    listOf(30, 45, 60, 90, 120).forEach { preset ->
+                        GlassStretchChip(
+                            text = "${preset}m",
+                            selected = limitMinutes == preset,
+                            onClick = { limitMinutes = preset }
+                        )
+                    }
+                    LiquidGlassIconButton(
+                        size = 34.dp,
+                        onClick = {
+                            limitMinutes = (limitMinutes + 5).coerceAtMost(CommitmentConstraints.MAX_DAILY_LIMIT_MINUTES)
+                        }
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Increase limit", modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDomainModal) {
+        var domainInput by remember { mutableStateOf("") }
+        val normalizedPreview = domainInput.trim()
+            .lowercase()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+            .substringBefore("/")
+            .substringBefore("?")
+            .trim()
+        val isValidDomain = normalizedPreview.length >= 3 && normalizedPreview.contains('.')
+
+        LiquidGlassModal(
+            title = "Block website",
+            onDismiss = { showAddDomainModal = false },
+            confirmText = "Lock site",
+            confirmEnabled = isValidDomain,
+            onConfirm = {
+                onAddBlockedDomainToActive(domainInput)
+                showAddDomainModal = false
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Once added, this website stays blocked across supported browsers until $expiresFormatted.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NerdPalette.TextSecondary
+                )
+                GlisseGlassTextField(
+                    value = domainInput,
+                    onValueChange = { domainInput = it },
+                    placeholder = "e.g. instagram.com"
+                )
             }
         }
     }

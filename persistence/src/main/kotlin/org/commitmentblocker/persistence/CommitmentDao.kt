@@ -34,6 +34,9 @@ interface CommitmentDao {
     suspend fun insertCommitment(commitment: CommitmentEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertCommitmentApp(app: CommitmentAppEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertCommitmentApps(apps: List<CommitmentAppEntity>)
 
     @Transaction
@@ -43,6 +46,30 @@ interface CommitmentDao {
     ) {
         insertCommitment(commitment)
         insertCommitmentApps(apps)
+    }
+
+    @Query(
+        """
+        UPDATE commitments
+        SET integrityHmac = :newIntegrityHmac,
+            lastReconciledEpochMs = :reconciledEpochMs
+        WHERE id = :commitmentId
+        """
+    )
+    suspend fun updateIntegrityHmac(
+        commitmentId: String,
+        newIntegrityHmac: String,
+        reconciledEpochMs: Long
+    )
+
+    @Transaction
+    suspend fun appendAppAndResign(
+        app: CommitmentAppEntity,
+        newIntegrityHmac: String,
+        reconciledEpochMs: Long
+    ) {
+        insertCommitmentApp(app)
+        updateIntegrityHmac(app.commitmentId, newIntegrityHmac, reconciledEpochMs)
     }
 
     @Query(

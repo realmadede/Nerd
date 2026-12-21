@@ -156,8 +156,13 @@ class CommitmentEngine {
         )
     }
 
+    /**
+     * Stricter-only (append-only) rule: adding a brand-new app to an ACTIVE commitment is allowed
+     * because it only strengthens protection and inherits the same immutable expiration date.
+     * Existing apps cannot be modified or replaced, and EXPIRED commitments cannot be mutated.
+     */
     fun addApplication(commitment: Commitment, rule: CommitmentAppRule): Commitment {
-        if (commitment.status == CommitmentStatus.ACTIVE) {
+        if (commitment.status == CommitmentStatus.EXPIRED) {
             throw CommitmentImmutableException("addApplication(${rule.packageName})")
         }
         if (rule.dailyLimitMinutes !in CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES..CommitmentConstraints.MAX_DAILY_LIMIT_MINUTES) {
@@ -166,6 +171,9 @@ class CommitmentEngine {
             )
         }
         if (commitment.apps.any { it.packageName == rule.packageName }) {
+            if (commitment.status == CommitmentStatus.ACTIVE) {
+                throw CommitmentImmutableException("addApplication(duplicate:${rule.packageName})")
+            }
             return commitment
         }
         return commitment.copy(apps = (commitment.apps + rule).sortedBy { it.packageName })

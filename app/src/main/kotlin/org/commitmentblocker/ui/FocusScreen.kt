@@ -519,8 +519,10 @@ fun FocusAndTodoScreen(
                 )
             }
         } else {
+            val yesterdayIso = LocalDate.now().minusDays(1).toString()
             items(habits, key = { it.id }) { habit ->
                 val done = habit.lastCompletedDateIso == todayIso
+                val liveStreak = if (done || habit.lastCompletedDateIso == yesterdayIso) habit.currentStreak else 0
                 LiquidGlassSurface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -545,7 +547,7 @@ fun FocusAndTodoScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(habit.title, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "${habit.currentStreak} day streak",
+                                text = "$liveStreak day streak",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (done) NerdPalette.LimeAccent else NerdPalette.TextSecondary
                             )

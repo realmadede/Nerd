@@ -432,9 +432,17 @@ fun CircadianActivityCard(
  */
 @Composable
 fun HabitStreaksInsightsCard(habits: List<DailyHabitEntity>) {
-    val todayIso = remember { LocalDate.now().toString() }
+    val today = remember { LocalDate.now() }
+    val todayIso = remember(today) { today.toString() }
+    val yesterdayIso = remember(today) { today.minusDays(1).toString() }
+    fun liveStreak(habit: DailyHabitEntity): Int =
+        if (habit.lastCompletedDateIso == todayIso || habit.lastCompletedDateIso == yesterdayIso) {
+            habit.currentStreak
+        } else {
+            0
+        }
     val doneToday = remember(habits, todayIso) { habits.count { it.lastCompletedDateIso == todayIso } }
-    val bestStreak = remember(habits) { habits.maxOfOrNull { it.currentStreak } ?: 0 }
+    val bestStreak = remember(habits, todayIso, yesterdayIso) { habits.maxOfOrNull { liveStreak(it) } ?: 0 }
 
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
@@ -465,8 +473,9 @@ fun HabitStreaksInsightsCard(habits: List<DailyHabitEntity>) {
             }
 
             if (habits.isNotEmpty()) {
-                habits.sortedByDescending { it.currentStreak }.take(5).forEach { habit ->
+                habits.sortedByDescending { liveStreak(it) }.take(5).forEach { habit ->
                     val completedToday = habit.lastCompletedDateIso == todayIso
+                    val streak = liveStreak(habit)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -484,9 +493,9 @@ fun HabitStreaksInsightsCard(habits: List<DailyHabitEntity>) {
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = "${habit.currentStreak}d streak",
+                            text = "${streak}d streak",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (habit.currentStreak > 0) NerdPalette.LimeAccent else NerdPalette.TextMuted
+                            color = if (streak > 0) NerdPalette.LimeAccent else NerdPalette.TextMuted
                         )
                     }
                 }

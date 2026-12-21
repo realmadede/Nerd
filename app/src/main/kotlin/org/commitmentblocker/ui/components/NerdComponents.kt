@@ -91,6 +91,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -98,6 +101,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
@@ -112,6 +116,7 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.commitmentblocker.ui.theme.BarlowCondensed
 import org.commitmentblocker.ui.theme.NerdPalette
 import kotlin.math.PI
 import kotlin.math.abs
@@ -1729,7 +1734,8 @@ fun FocusRulerScrubber(
 }
 
 /**
- * Nerd's signature 5x7 monochrome LED dot-matrix numeral renderer.
+ * Bold Barlow Condensed tabular display numeral renderer used across all watches,
+ * countdowns, commitment day counters, Discipline Score, and onboarding cards.
  */
 @Composable
 fun DotMatrixText(
@@ -1739,43 +1745,29 @@ fun DotMatrixText(
     dotGap: Dp = 2.5.dp,
     charGap: Dp = 8.dp,
     activeColor: Color = NerdPalette.TextPrimary,
+    @Suppress("UNUSED_PARAMETER")
     inactiveColor: Color = Color(0x16FFFFFF)
 ) {
-    val glyphs = remember(text) { text.uppercase().map { DOT_FONT[it] ?: DOT_FONT[' ']!! } }
-    val totalCols = glyphs.sumOf { it.first().length }
-    val widthDp = (dotSize * totalCols) +
-        (dotGap * (totalCols - glyphs.size).coerceAtLeast(0)) +
-        (charGap * (glyphs.size - 1).coerceAtLeast(0))
-    val heightDp = (dotSize * 7) + (dotGap * 6)
+    val heightScale = dotSize.value * 7f + dotGap.value * 6f
+    val displaySp = (heightScale * 1.24f).sp
+    val trackingSp = (charGap.value * 0.12f).sp
 
-    Canvas(modifier = modifier.size(width = widthDp, height = heightDp)) {
-        val dPx = dotSize.toPx()
-        val gPx = dotGap.toPx()
-        val cGapPx = charGap.toPx()
-        val radius = dPx / 2f
-
-        var cursorX = 0f
-        glyphs.forEachIndexed { gIdx, glyph ->
-            val cols = glyph.first().length
-            for (row in 0 until 7) {
-                val rowStr = glyph[row]
-                for (col in 0 until cols) {
-                    val cx = cursorX + col * (dPx + gPx) + radius
-                    val cy = row * (dPx + gPx) + radius
-                    val on = rowStr[col] == '#'
-                    drawCircle(
-                        color = if (on) activeColor else inactiveColor,
-                        radius = radius,
-                        center = Offset(cx, cy)
-                    )
-                }
-            }
-            cursorX += cols * dPx + (cols - 1).coerceAtLeast(0) * gPx
-            if (gIdx < glyphs.lastIndex) {
-                cursorX += cGapPx
-            }
-        }
-    }
+    Text(
+        text = text.uppercase(),
+        modifier = modifier,
+        color = activeColor,
+        maxLines = 1,
+        softWrap = false,
+        style = TextStyle(
+            fontFamily = BarlowCondensed,
+            fontWeight = FontWeight.Bold,
+            fontSize = displaySp,
+            lineHeight = displaySp,
+            letterSpacing = trackingSp,
+            fontFeatureSettings = "tnum",
+            platformStyle = PlatformTextStyle(includeFontPadding = false)
+        )
+    )
 }
 
 /**
@@ -1893,20 +1885,3 @@ fun SingleAccentBarChart(
         }
     }
 }
-
-private val DOT_FONT: Map<Char, List<String>> = mapOf(
-    '0' to listOf(" ### ", "#   #", "#  ##", "# # #", "##  #", "#   #", " ### "),
-    '1' to listOf("  #  ", " ##  ", "  #  ", "  #  ", "  #  ", "  #  ", " ### "),
-    '2' to listOf(" ### ", "#   #", "    #", "  ## ", " #   ", "#    ", "#####"),
-    '3' to listOf(" ### ", "#   #", "    #", "  ## ", "    #", "#   #", " ### "),
-    '4' to listOf("   # ", "  ## ", " # # ", "#  # ", "#####", "   # ", "   # "),
-    '5' to listOf("#####", "#    ", "#### ", "    #", "    #", "#   #", " ### "),
-    '6' to listOf(" ### ", "#    ", "#### ", "#   #", "#   #", "#   #", " ### "),
-    '7' to listOf("#####", "    #", "   # ", "  #  ", " #   ", " #   ", " #   "),
-    '8' to listOf(" ### ", "#   #", "#   #", " ### ", "#   #", "#   #", " ### "),
-    '9' to listOf(" ### ", "#   #", "#   #", " ####", "    #", "   # ", " ### "),
-    ':' to listOf("  ", "  ", "##", "  ", "##", "  ", "  "),
-    'D' to listOf("#### ", "#   #", "#   #", "#   #", "#   #", "#   #", "#### "),
-    'M' to listOf("#   #", "## ##", "# # #", "#   #", "#   #", "#   #", "#   #"),
-    ' ' to listOf("  ", "  ", "  ", "  ", "  ", "  ", "  ")
-)

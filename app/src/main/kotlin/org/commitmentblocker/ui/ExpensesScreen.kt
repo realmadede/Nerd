@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,9 +26,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.commitmentblocker.expenses.BillingCycle
 import org.commitmentblocker.expenses.ExpenseCategories
@@ -116,6 +121,8 @@ fun ExpensesScreen(
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var editingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
+    var showAllEntriesDialog by remember { mutableStateOf(false) }
+    var showAllIncomes by remember { mutableStateOf(false) }
     var showIncomeDialog by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var pendingDeleteBudget by remember { mutableStateOf(false) }
@@ -138,29 +145,37 @@ fun ExpensesScreen(
 
     val (rangeStart, rangeEnd) = remember(selectedPeriod, today) { selectedPeriod.dateRange(today) }
     val (prevStart, prevEnd) = remember(selectedPeriod, today) { selectedPeriod.previousDateRange(today) }
+    val rangeStartIso = remember(rangeStart) { rangeStart.toString() }
+    val rangeEndIso = remember(rangeEnd) { rangeEnd.toString() }
+    val prevStartIso = remember(prevStart) { prevStart.toString() }
+    val prevEndIso = remember(prevEnd) { prevEnd.toString() }
     val exportMonthIso = remember(rangeEnd) { YearMonth.from(rangeEnd).toString() }
 
-    val filtered = remember(expenses, selectedCurrency, rangeStart, rangeEnd) {
+    val filtered = remember(expenses, selectedCurrency, rangeStartIso, rangeEndIso) {
         expenses.filter {
-            val d = runCatching { LocalDate.parse(it.localDateIso) }.getOrNull()
             it.currencyCode.equals(selectedCurrency.code, ignoreCase = true) &&
-                d != null && !d.isBefore(rangeStart) && !d.isAfter(rangeEnd)
+                it.localDateIso.length == 10 &&
+                it.localDateIso >= rangeStartIso &&
+                it.localDateIso <= rangeEndIso
         }
     }
-    val previousPeriodSpend = remember(expenses, selectedCurrency, prevStart, prevEnd) {
+    val previousPeriodSpend = remember(expenses, selectedCurrency, prevStartIso, prevEndIso) {
         expenses.filter {
-            val d = runCatching { LocalDate.parse(it.localDateIso) }.getOrNull()
             it.currencyCode.equals(selectedCurrency.code, ignoreCase = true) &&
-                d != null && !d.isBefore(prevStart) && !d.isAfter(prevEnd)
+                it.localDateIso.length == 10 &&
+                it.localDateIso >= prevStartIso &&
+                it.localDateIso <= prevEndIso
         }.sumOf { it.amountMinorUnits }
     }
-    val filteredIncomes = remember(incomes, selectedCurrency, rangeStart, rangeEnd) {
+    val filteredIncomes = remember(incomes, selectedCurrency, rangeStartIso, rangeEndIso) {
         incomes.filter {
-            val d = runCatching { LocalDate.parse(it.localDateIso) }.getOrNull()
             it.currencyCode.equals(selectedCurrency.code, ignoreCase = true) &&
-                d != null && !d.isBefore(rangeStart) && !d.isAfter(rangeEnd)
+                it.localDateIso.length == 10 &&
+                it.localDateIso >= rangeStartIso &&
+                it.localDateIso <= rangeEndIso
         }
     }
+    val recentExpenses = remember(filtered) { filtered.take(RECENT_ENTRIES_LIMIT) }
     val todayIso = remember(today) { today.toString() }
 
     val todayTotal = remember(expenses, selectedCurrency, todayIso) {
@@ -543,21 +558,41 @@ fun ExpensesScreen(
             }
         }
 
-        // Logged Income entries for the selected month (with delete)
+        // Logged Income entries for the selected period (capped by default for large histories)
         if (filteredIncomes.isNotEmpty()) {
             item {
+                val visibleIncomes = if (showAllIncomes) filteredIncomes else filteredIncomes.take(RECENT_INCOMES_LIMIT)
                 LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Income", style = MaterialTheme.typography.titleSmall)
-                        filteredIncomes.forEach { inc ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Income", style = MaterialTheme.typography.titleSmall)
+                            if (filteredIncomes.size > RECENT_INCOMES_LIMIT) {
+                                Text(
+                                    text = if (showAllIncomes) "Show less" else "Show all (${filteredIncomes.size})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.LimeAccent,
+                                    modifier = Modifier.clickable { showAllIncomes = !showAllIncomes }
+                                )
+                            }
+                        }
+                        visibleIncomes.forEachIndexed { idx, inc ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(inc.title, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        inc.localDateIso,
+                                        text = inc.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = formatFriendlyExpenseDate(inc.localDateIso, today),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = NerdPalette.TextSecondary
                                     )
@@ -567,13 +602,20 @@ fun ExpensesScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = NerdPalette.LimeAccent
                                 )
-                                Spacer(Modifier.width(8.dp))
-                                LiquidGlassIconButton(
-                                    size = 32.dp,
-                                    onClick = { pendingDeleteIncome = inc }
+                                IconButton(
+                                    onClick = { pendingDeleteIncome = inc },
+                                    modifier = Modifier.size(30.dp)
                                 ) {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete income", modifier = Modifier.size(16.dp), tint = NerdPalette.TextMuted)
+                                    Icon(
+                                        Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete income",
+                                        modifier = Modifier.size(16.dp),
+                                        tint = NerdPalette.TextMuted
+                                    )
                                 }
+                            }
+                            if (idx < visibleIncomes.lastIndex) {
+                                HorizontalDivider(color = Color(0x14FFFFFF))
                             }
                         }
                     }
@@ -638,10 +680,31 @@ fun ExpensesScreen(
         }
 
         item {
-            Text(
-                text = "Recent entries",
-                style = MaterialTheme.typography.titleMedium
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Recent entries",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                if (filtered.isNotEmpty()) {
+                    Text(
+                        text = if (filtered.size > RECENT_ENTRIES_LIMIT) {
+                            "See all (${filtered.size})"
+                        } else {
+                            "Search (${filtered.size})"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NerdPalette.LimeAccent,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { showAllEntriesDialog = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
         }
 
         if (filtered.isEmpty()) {
@@ -652,50 +715,59 @@ fun ExpensesScreen(
                 )
             }
         } else {
-            items(filtered, key = { it.id }) { expense ->
+            // Single grouped Liquid Glass card for smooth 120fps scrolling even with 500+ records
+            item {
                 LiquidGlassSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { editingExpense = expense },
-                    cornerRadius = 18.dp
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(expense.title, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = "${expense.category} · ${expense.localDateIso}" +
-                                    if (expense.note.isNotBlank()) " · ${expense.note}" else "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NerdPalette.TextSecondary
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        recentExpenses.forEachIndexed { idx, expense ->
+                            ExpenseEntryRow(
+                                expense = expense,
+                                currency = selectedCurrency,
+                                today = today,
+                                onEdit = { editingExpense = expense },
+                                onDelete = { pendingDeleteExpense = expense }
                             )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = selectedCurrency.formatMinorUnits(expense.amountMinorUnits),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = NerdPalette.TextPrimary
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        LiquidGlassIconButton(
-                            size = 34.dp,
-                            onClick = { pendingDeleteExpense = expense }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = "Delete expense",
-                                modifier = Modifier.size(16.dp),
-                                tint = NerdPalette.TextMuted
-                            )
+                            if (idx < recentExpenses.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = Color(0x14FFFFFF)
+                                )
+                            }
                         }
                     }
                 }
             }
+
+            if (filtered.size > RECENT_ENTRIES_LIMIT) {
+                item {
+                    GlassOutlinedPillButton(
+                        text = "View all ${filtered.size} entries",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { showAllEntriesDialog = true }
+                    )
+                }
+            }
         }
+    }
+
+    if (showAllEntriesDialog) {
+        AllExpensesModal(
+            expenses = filtered,
+            currency = selectedCurrency,
+            periodLabel = selectedPeriod.label,
+            today = today,
+            onDismiss = { showAllEntriesDialog = false },
+            onEditExpense = { exp ->
+                showAllEntriesDialog = false
+                editingExpense = exp
+            },
+            onDeleteExpense = { exp ->
+                pendingDeleteExpense = exp
+            }
+        )
     }
 
     if (showAddDialog) {
@@ -1172,6 +1244,228 @@ private fun SubscriptionDialog(
                     )
                 }
             }
+        }
+    }
+}
+
+private const val RECENT_ENTRIES_LIMIT = 10
+private const val RECENT_INCOMES_LIMIT = 5
+
+@Composable
+private fun ExpenseEntryRow(
+    expense: ExpenseEntity,
+    currency: SupportedCurrency,
+    today: LocalDate,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    showDate: Boolean = true
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onEdit)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = expense.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val subtitleParts = buildList {
+                add(expense.category)
+                if (showDate) add(formatFriendlyExpenseDate(expense.localDateIso, today))
+                if (expense.note.isNotBlank()) add(expense.note)
+            }
+            Text(
+                text = subtitleParts.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = NerdPalette.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = currency.formatMinorUnits(expense.amountMinorUnits),
+            style = MaterialTheme.typography.labelLarge,
+            color = NerdPalette.TextPrimary
+        )
+        Spacer(Modifier.width(4.dp))
+        IconButton(
+            onClick = onDelete,
+            modifier = Modifier.size(30.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.DeleteOutline,
+                contentDescription = "Delete expense",
+                modifier = Modifier.size(16.dp),
+                tint = NerdPalette.TextMuted
+            )
+        }
+    }
+}
+
+@Composable
+private fun AllExpensesModal(
+    expenses: List<ExpenseEntity>,
+    currency: SupportedCurrency,
+    periodLabel: String,
+    today: LocalDate,
+    onDismiss: () -> Unit,
+    onEditExpense: (ExpenseEntity) -> Unit,
+    onDeleteExpense: (ExpenseEntity) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+
+    val matching = remember(expenses, query, selectedCategory) {
+        val q = query.trim().lowercase()
+        expenses.filter { exp ->
+            val catOk = selectedCategory == null || exp.category.equals(selectedCategory, ignoreCase = true)
+            val qOk = q.isEmpty() ||
+                exp.title.lowercase().contains(q) ||
+                exp.note.lowercase().contains(q) ||
+                exp.category.lowercase().contains(q) ||
+                exp.localDateIso.contains(q)
+            catOk && qOk
+        }
+    }
+
+    val groupedByDate = remember(matching) {
+        matching.groupBy { it.localDateIso }.entries.sortedByDescending { it.key }
+    }
+
+    LiquidGlassModal(
+        title = "$periodLabel (${matching.size})",
+        onDismiss = onDismiss,
+        confirmText = "Done",
+        cancelText = null,
+        onConfirm = onDismiss
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlisseGlassTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = "Search title, note, or date",
+                trailingContent = {
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = { query = "" },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear search",
+                                modifier = Modifier.size(16.dp),
+                                tint = NerdPalette.TextSecondary
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = NerdPalette.TextMuted
+                        )
+                    }
+                }
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                GlassStretchChip(
+                    text = "All",
+                    selected = selectedCategory == null,
+                    onClick = { selectedCategory = null },
+                    height = 32.dp
+                )
+                ExpenseCategories.ALL.forEach { cat ->
+                    GlassStretchChip(
+                        text = cat,
+                        selected = selectedCategory == cat,
+                        onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
+                        height = 32.dp
+                    )
+                }
+            }
+
+            if (matching.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No matching entries",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NerdPalette.TextSecondary
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 120.dp, max = 380.dp)
+                ) {
+                    groupedByDate.forEach { (dateIso, dayExpenses) ->
+                        item(key = "hdr:$dateIso") {
+                            val dayTotal = dayExpenses.sumOf { it.amountMinorUnits }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp, bottom = 4.dp, start = 4.dp, end = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = formatFriendlyExpenseDate(dateIso, today),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NerdPalette.LimeAccent
+                                )
+                                Text(
+                                    text = currency.formatMinorUnits(dayTotal),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.TextSecondary
+                                )
+                            }
+                        }
+                        items(dayExpenses, key = { it.id }) { exp ->
+                            ExpenseEntryRow(
+                                expense = exp,
+                                currency = currency,
+                                today = today,
+                                onEdit = { onEditExpense(exp) },
+                                onDelete = { onDeleteExpense(exp) },
+                                showDate = false
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                color = Color(0x14FFFFFF)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatFriendlyExpenseDate(dateIso: String, today: LocalDate): String {
+    val parsed = runCatching { LocalDate.parse(dateIso) }.getOrNull() ?: return dateIso
+    return when (parsed) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> {
+            val pattern = if (parsed.year == today.year) "MMM d" else "MMM d, yyyy"
+            parsed.format(DateTimeFormatter.ofPattern(pattern, Locale.US))
         }
     }
 }

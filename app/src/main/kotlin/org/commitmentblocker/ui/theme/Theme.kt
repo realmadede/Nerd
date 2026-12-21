@@ -19,6 +19,10 @@ val PlusJakartaSans = FontFamily(
     Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold)
 )
 
+val BarlowCondensed = FontFamily(
+    Font(R.font.barlow_condensed_bold, FontWeight.Bold)
+)
+
 object NerdPalette {
     val ObsidianBg = Color(0xFF0E0E11)
     val GlassSurface = Color(0xFF1A1A20)

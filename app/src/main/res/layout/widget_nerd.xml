@@ -85,14 +85,15 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_glass_chip"
+            android:fontFamily="@font/barlow_condensed_bold"
             android:maxLines="1"
             android:paddingLeft="10dp"
-            android:paddingTop="7dp"
+            android:paddingTop="6dp"
             android:paddingRight="10dp"
-            android:paddingBottom="7dp"
+            android:paddingBottom="6dp"
             android:text="Score 0"
             android:textColor="#DDF247"
-            android:textSize="11.5sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <!-- Dynamic Glossy Focus Toggle Pill -->

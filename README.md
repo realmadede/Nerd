@@ -7,7 +7,7 @@
 
 ### Official Preview — Meet Nerd
 
-<video src="https://github.com/user-attachments/assets/84764634-1094-4fbb-b458-187743726802" controls width="100%"></video>
+https://github.com/user-attachments/assets/84764634-1094-4fbb-b458-187743726802
 
 ## About This Repository
 

@@ -61,11 +61,22 @@ class CommitmentAccessibilityService : AccessibilityService() {
         ) return
 
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName || pkg in SAFE_SYSTEM_PACKAGES) return
+        val isWindowStateChanged = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val isFullScreenEvent = event.isFullScreen
 
-        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        // Track foreground package transitions BEFORE early-returning on Nerd or system packages
+        // (e.g., Home launcher / Recents), so leaving a tracked app immediately clears it as foreground.
+        var isEnteringApp = false
+        if (isWindowStateChanged && isFullScreenEvent) {
+            val previousPkg = currentForegroundPackage
+            isEnteringApp = previousPkg != pkg
+            currentForegroundPackage = pkg
+        } else if (isWindowStateChanged && currentForegroundPackage == null) {
+            isEnteringApp = true
             currentForegroundPackage = pkg
         }
+
+        if (pkg == packageName || pkg in SAFE_SYSTEM_PACKAGES) return
 
         // Fast-path: if ForegroundMonitorService already flagged this app as blocked/limit-reached,
         // kick the user out immediately even on content/scroll events while still inside the app.
@@ -76,7 +87,8 @@ class CommitmentAccessibilityService : AccessibilityService() {
                 key = "app:$pkg",
                 title = cachedBlock.first,
                 target = appName,
-                subtitle = cachedBlock.second
+                subtitle = cachedBlock.second,
+                expectedForegroundPackage = pkg
             )
             return
         }
@@ -149,16 +161,24 @@ class CommitmentAccessibilityService : AccessibilityService() {
                     key = "app:$pkg",
                     title = blockTitle,
                     target = appName,
-                    subtitle = blockSubtitle
+                    subtitle = blockSubtitle,
+                    expectedForegroundPackage = pkg
                 )
                 return@launch
             }
 
-            // 3. Optional 10-second Mindful Friction pause before entering tracked apps
-            if (preferences.isMindfulFrictionEnabledNow()) {
-                val now = System.currentTimeMillis()
-                val lastShown = frictionCooldownMs[pkg] ?: 0L
-                if (now - lastShown >= FRICTION_COOLDOWN_MS) {
+            // 3. Optional 10-second Mindful Friction pause ONLY when entering a tracked full-screen app
+            // from another app/Home — never on in-app popups, exit transitions, or stale async events.
+            if (isFullScreenEvent && isEnteringApp && preferences.isMindfulFrictionEnabledNow()) {
+                mainHandler.post {
+                    // Re-verify on the main thread that the tracked app is STILL the live foreground app
+                    // (guards against the user having already switched to another app like Snapchat).
+                    if (!isPackageCurrentlyInForeground(pkg, strictFullScreen = true)) return@post
+
+                    val now = System.currentTimeMillis()
+                    val lastShown = frictionCooldownMs[pkg] ?: 0L
+                    if (now - lastShown < FRICTION_COOLDOWN_MS) return@post
+
                     frictionCooldownMs[pkg] = now
                     val intent = Intent().apply {
                         component = ComponentName(packageName, MINDFUL_FRICTION_ACTIVITY)
@@ -175,13 +195,35 @@ class CommitmentAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun enforceBlock(key: String, title: String, target: String, subtitle: String) {
-        val now = System.currentTimeMillis()
-        val last = blockCooldownMs[key] ?: 0L
-        if (now - last < 1_500L) return
-        blockCooldownMs[key] = now
+    private fun isPackageCurrentlyInForeground(pkg: String, strictFullScreen: Boolean = false): Boolean {
+        val liveRootPkg = try {
+            rootInActiveWindow?.packageName?.toString()
+        } catch (_: Exception) {
+            null
+        }
+        return if (strictFullScreen) {
+            currentForegroundPackage == pkg && (liveRootPkg == null || liveRootPkg == pkg)
+        } else {
+            if (liveRootPkg != null) liveRootPkg == pkg else currentForegroundPackage == pkg
+        }
+    }
 
+    private fun enforceBlock(
+        key: String,
+        title: String,
+        target: String,
+        subtitle: String,
+        expectedForegroundPackage: String? = null
+    ) {
         mainHandler.post {
+            if (expectedForegroundPackage != null && !isPackageCurrentlyInForeground(expectedForegroundPackage)) {
+                return@post
+            }
+            val now = System.currentTimeMillis()
+            val last = blockCooldownMs[key] ?: 0L
+            if (now - last < 1_500L) return@post
+            blockCooldownMs[key] = now
+
             try {
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 val intent = Intent().apply {
@@ -258,7 +300,8 @@ class CommitmentAccessibilityService : AccessibilityService() {
                     key = "app:$targetPackage",
                     title = title,
                     target = appName,
-                    subtitle = subtitle
+                    subtitle = subtitle,
+                    expectedForegroundPackage = targetPackage
                 )
             }
         }

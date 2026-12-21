@@ -416,6 +416,8 @@ fun ProtectionStatusScreen(
     isSystemGrayscaleActive: Boolean,
     focusSuspendTrackedApps: Boolean,
     mindfulFrictionEnabled: Boolean,
+    suppressBlockedNotifications: Boolean,
+    hasNotificationListenerPermission: Boolean,
     biometricLockEnabled: Boolean,
     lastBackupResult: BackupResult?,
     cloudSyncUri: String,
@@ -433,6 +435,7 @@ fun ProtectionStatusScreen(
     onToggleGrayscale: (Boolean) -> Unit,
     onToggleFocusSuspendApps: (Boolean) -> Unit,
     onToggleMindfulFriction: (Boolean) -> Unit,
+    onToggleSuppressBlockedNotifications: (Boolean) -> Unit,
     onToggleBiometricLock: (Boolean) -> Unit,
     onExportBackup: (String) -> Unit,
     onImportBackup: (String, String, (BackupResult) -> Unit) -> Unit,
@@ -670,6 +673,28 @@ fun ProtectionStatusScreen(
                     }
                     ToggleRow("Lock tracked apps during Focus", focusSuspendTrackedApps, onToggleFocusSuspendApps)
                     ToggleRow("10s pause before tracked apps", mindfulFrictionEnabled, onToggleMindfulFriction)
+                    ToggleRow(
+                        label = if (hasNotificationListenerPermission) {
+                            "Hide notifications from locked apps"
+                        } else {
+                            "Hide notifications from locked apps (tap to allow)"
+                        },
+                        checked = suppressBlockedNotifications && hasNotificationListenerPermission,
+                        onCheckedChange = { enable ->
+                            if (enable && !hasNotificationListenerPermission) {
+                                onToggleSuppressBlockedNotifications(true)
+                                try {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                } catch (_: Exception) {
+                                }
+                            } else {
+                                onToggleSuppressBlockedNotifications(enable)
+                            }
+                        }
+                    )
                     ToggleRow("Lock Expenses with PIN or Biometrics", biometricLockEnabled, onToggleBiometricLock)
                 }
             }

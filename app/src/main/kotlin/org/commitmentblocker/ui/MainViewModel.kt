@@ -158,6 +158,8 @@ data class CommitmentUiState(
     val isSystemGrayscaleActive: Boolean = false,
     val focusSuspendTrackedApps: Boolean = true,
     val mindfulFrictionEnabled: Boolean = false,
+    val suppressBlockedNotifications: Boolean = true,
+    val hasNotificationListenerPermission: Boolean = false,
     val biometricLockEnabled: Boolean = false,
     val showStarPrompt: Boolean = false,
     val lastBackupResult: BackupResult? = null,
@@ -241,6 +243,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { preferences.grayscaleDuringFocus.collectLatest { v -> _uiState.update { it.copy(grayscaleDuringFocus = v) } } }
         viewModelScope.launch { preferences.focusSuspendTrackedApps.collectLatest { v -> _uiState.update { it.copy(focusSuspendTrackedApps = v) } } }
         viewModelScope.launch { preferences.mindfulFrictionEnabled.collectLatest { v -> _uiState.update { it.copy(mindfulFrictionEnabled = v) } } }
+        viewModelScope.launch { preferences.suppressBlockedNotifications.collectLatest { v -> _uiState.update { it.copy(suppressBlockedNotifications = v) } } }
         viewModelScope.launch { preferences.biometricLockEnabled.collectLatest { v -> _uiState.update { it.copy(biometricLockEnabled = v) } } }
         viewModelScope.launch {
             preferences.cloudSyncUri.collectLatest { uri ->
@@ -422,6 +425,7 @@ class MainViewModel @Inject constructor(
             // Fast path (< 2ms): check permissions & protection state IMMEDIATELY before scanning installed apps
             // so the Shield tab never flashes a false "Usage Access needed" banner on cold start.
             val accessibilityEnabled = isAccessibilityServiceEnabled()
+            val notifListenerEnabled = isNotificationListenerEnabled()
             val status = policyVerifier.getProtectionStatus(accessibilityEnabled)
             val dndGranted = dndController.hasDndPermission()
             val systemGrayscaleOn = readSystemGrayscaleState()
@@ -429,6 +433,7 @@ class MainViewModel @Inject constructor(
                 state.copy(
                     protectionStatus = status,
                     hasDndPermission = dndGranted,
+                    hasNotificationListenerPermission = notifListenerEnabled,
                     isSystemGrayscaleActive = systemGrayscaleOn
                 )
             }
@@ -790,6 +795,7 @@ class MainViewModel @Inject constructor(
     fun toggleGrayscaleDuringFocus(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setGrayscaleDuringFocus(enabled) } }
     fun toggleFocusSuspendTrackedApps(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setFocusSuspendTrackedApps(enabled) } }
     fun toggleMindfulFriction(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setMindfulFrictionEnabled(enabled) } }
+    fun toggleSuppressBlockedNotifications(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setSuppressBlockedNotifications(enabled) } }
     fun toggleBiometricLock(enabled: Boolean) { viewModelScope.launch(Dispatchers.IO) { preferences.setBiometricLockEnabled(enabled) } }
     fun dismissStarPrompt() { viewModelScope.launch(Dispatchers.IO) { preferences.dismissStarPrompt() } }
     fun confirmStarredOnGitHub() { viewModelScope.launch(Dispatchers.IO) { preferences.markStarredOnGitHub() } }
@@ -1201,5 +1207,13 @@ class MainViewModel @Inject constructor(
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: return false
         return enabledServices.contains(appContext.packageName, ignoreCase = true)
+    }
+
+    private fun isNotificationListenerEnabled(): Boolean {
+        val enabledListeners = Settings.Secure.getString(
+            appContext.contentResolver,
+            "enabled_notification_listeners"
+        ) ?: return false
+        return enabledListeners.contains(appContext.packageName, ignoreCase = true)
     }
 }

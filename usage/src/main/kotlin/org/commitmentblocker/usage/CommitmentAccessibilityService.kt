@@ -3,10 +3,21 @@ package org.commitmentblocker.usage
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +58,9 @@ class CommitmentAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val frictionCooldownMs = ConcurrentHashMap<String, Long>()
     private val blockCooldownMs = ConcurrentHashMap<String, Long>()
+    private var activeOverlayView: View? = null
+    private var overlayTitleView: TextView? = null
+    private var overlaySubtitleView: TextView? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -221,21 +235,189 @@ class CommitmentAccessibilityService : AccessibilityService() {
             }
             val now = System.currentTimeMillis()
             val last = blockCooldownMs[key] ?: 0L
-            if (now - last < 1_500L) return@post
+            if (activeOverlayView == null && now - last < 250L) return@post
             blockCooldownMs[key] = now
 
+            if (expectedForegroundPackage != null) {
+                BlockedAppNotificationListenerService.cancelActiveForPackage(expectedForegroundPackage)
+            }
+
+            // 1. Instant (~2ms) full-screen Smoked Architectural Glass TYPE_ACCESSIBILITY_OVERLAY
+            // covers the blocked app BEFORE it can finish rendering a single frame.
+            val overlayShown = showInstantBlockOverlay(title, subtitle)
+
+            // 2. Immediately send the blocked app to Home underneath the curtain.
             try {
                 performGlobalAction(GLOBAL_ACTION_HOME)
-                val intent = Intent().apply {
-                    component = ComponentName(packageName, APP_BLOCK_OVERLAY_ACTIVITY)
-                    putExtra("extra_title", title)
-                    putExtra("extra_target", target)
-                    putExtra("extra_subtitle", subtitle)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                }
-                startActivity(intent)
             } catch (_: Exception) {
             }
+
+            // 3. Fallback to Activity only if the OEM blocked TYPE_ACCESSIBILITY_OVERLAY.
+            if (!overlayShown) {
+                try {
+                    val intent = Intent().apply {
+                        component = ComponentName(packageName, APP_BLOCK_OVERLAY_ACTIVITY)
+                        putExtra("extra_title", title)
+                        putExtra("extra_target", target)
+                        putExtra("extra_subtitle", subtitle)
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                Intent.FLAG_ACTIVITY_NO_ANIMATION
+                        )
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun showInstantBlockOverlay(title: String, subtitle: String): Boolean {
+        if (activeOverlayView != null) {
+            overlayTitleView?.text = title
+            overlaySubtitleView?.text = subtitle
+            return true
+        }
+        return try {
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val density = resources.displayMetrics.density
+            fun dp(v: Int): Int = (v * density).toInt()
+
+            val root = FrameLayout(this).apply {
+                setBackgroundColor(0xF5111214.toInt())
+                setPadding(dp(28), dp(28), dp(28), dp(28))
+                isClickable = true
+                isFocusable = true
+            }
+
+            val cardBg = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF24262B.toInt(), 0xFF16171A.toInt())
+            ).apply {
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), 0x30FFFFFF)
+            }
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = cardBg
+                setPadding(dp(26), dp(28), dp(26), dp(24))
+            }
+
+            val badgeBg = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0x28F2541B)
+                setStroke(dp(1), 0x55F2541B)
+            }
+            val dotView = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0xFFF2541B.toInt())
+                }
+            }
+            val badge = FrameLayout(this).apply {
+                background = badgeBg
+                addView(
+                    dotView,
+                    FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
+                )
+            }
+            card.addView(badge, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                bottomMargin = dp(18)
+            })
+
+            val titleTv = TextView(this).apply {
+                text = title
+                setTextColor(0xFFF5F5F5.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                gravity = Gravity.CENTER
+            }
+            overlayTitleView = titleTv
+            card.addView(titleTv, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
+
+            val subTv = TextView(this).apply {
+                text = subtitle
+                setTextColor(0xFF9A9DA4.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                gravity = Gravity.CENTER
+            }
+            overlaySubtitleView = subTv
+            card.addView(subTv, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(24) })
+
+            val btnBg = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFFFA652C.toInt(), 0xFFDE4611.toInt())
+            ).apply {
+                cornerRadius = dp(999).toFloat()
+            }
+            val returnBtn = TextView(this).apply {
+                text = "Return home"
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                background = btnBg
+                setPadding(dp(20), dp(13), dp(20), dp(13))
+                setOnClickListener {
+                    try {
+                        performGlobalAction(GLOBAL_ACTION_HOME)
+                    } catch (_: Exception) {
+                    }
+                    dismissInstantBlockOverlay()
+                }
+            }
+            card.addView(returnBtn, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+
+            root.addView(
+                card,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            )
+
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.CENTER
+            }
+
+            wm.addView(root, params)
+            activeOverlayView = root
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun dismissInstantBlockOverlay() {
+        val view = activeOverlayView ?: return
+        activeOverlayView = null
+        overlayTitleView = null
+        overlaySubtitleView = null
+        try {
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            wm.removeViewImmediate(view)
+        } catch (_: Exception) {
         }
     }
 
@@ -262,6 +444,7 @@ class CommitmentAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        dismissInstantBlockOverlay()
         if (activeInstance === this) {
             activeInstance = null
         }
@@ -287,6 +470,7 @@ class CommitmentAccessibilityService : AccessibilityService() {
          */
         fun kickOutIfInForeground(targetPackage: String, title: String, subtitle: String) {
             blockedPackagesReason[targetPackage] = title to subtitle
+            BlockedAppNotificationListenerService.cancelActiveForPackage(targetPackage)
             val service = activeInstance ?: return
             val liveForeground = try {
                 service.rootInActiveWindow?.packageName?.toString()
@@ -305,6 +489,9 @@ class CommitmentAccessibilityService : AccessibilityService() {
                 )
             }
         }
+
+        fun isPackageCurrentlyBlocked(packageName: String): Boolean =
+            blockedPackagesReason.containsKey(packageName)
 
         fun clearBlockedPackage(packageName: String) {
             blockedPackagesReason.remove(packageName)

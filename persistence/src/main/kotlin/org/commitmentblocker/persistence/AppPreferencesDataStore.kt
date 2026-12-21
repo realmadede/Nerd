@@ -54,6 +54,10 @@ class AppPreferencesDataStore @Inject constructor(
         prefs[KEY_MINDFUL_FRICTION] ?: false
     }
 
+    val suppressBlockedNotifications: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_SUPPRESS_BLOCKED_NOTIFICATIONS] ?: true
+    }
+
     val biometricLockEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_BIOMETRIC_LOCK] ?: false
     }
@@ -136,6 +140,13 @@ class AppPreferencesDataStore @Inject constructor(
     suspend fun setMindfulFrictionEnabled(enabled: Boolean) {
         dataStore.edit { prefs -> prefs[KEY_MINDFUL_FRICTION] = enabled }
     }
+
+    suspend fun setSuppressBlockedNotifications(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[KEY_SUPPRESS_BLOCKED_NOTIFICATIONS] = enabled }
+    }
+
+    suspend fun isSuppressBlockedNotificationsNow(): Boolean =
+        dataStore.data.first()[KEY_SUPPRESS_BLOCKED_NOTIFICATIONS] ?: true
 
     suspend fun setBiometricLockEnabled(enabled: Boolean) {
         dataStore.edit { prefs -> prefs[KEY_BIOMETRIC_LOCK] = enabled }
@@ -302,6 +313,7 @@ class AppPreferencesDataStore @Inject constructor(
         private val KEY_GRAYSCALE_DURING_FOCUS = booleanPreferencesKey("grayscale_during_focus")
         private val KEY_FOCUS_SUSPEND_APPS = booleanPreferencesKey("focus_suspend_apps")
         private val KEY_MINDFUL_FRICTION = booleanPreferencesKey("mindful_friction")
+        private val KEY_SUPPRESS_BLOCKED_NOTIFICATIONS = booleanPreferencesKey("suppress_blocked_notifications")
         private val KEY_BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
         private val KEY_STAR_PROMPT_DISMISSED = booleanPreferencesKey("star_prompt_dismissed")
         private val KEY_STAR_PROMPT_STARRED = booleanPreferencesKey("star_prompt_starred")

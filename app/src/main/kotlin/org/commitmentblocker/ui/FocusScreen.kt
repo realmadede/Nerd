@@ -193,7 +193,7 @@ fun FocusAndTodoScreen(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(
-                                    if (hasDndPermission) NerdPalette.LimeAccent else Color(0x30FFFFFF)
+                                    if (hasDndPermission) Color(0x2CFFFFFF) else Color(0x18FFFFFF)
                                 )
                                 .clickable { if (!hasDndPermission) onOpenDndSettings() }
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -203,7 +203,7 @@ fun FocusAndTodoScreen(
                                     imageVector = Icons.Default.Lock,
                                     contentDescription = null,
                                     modifier = Modifier.size(12.dp),
-                                    tint = if (hasDndPermission) NerdPalette.OnAccent else NerdPalette.TextPrimary
+                                    tint = if (focusState.dndActive) NerdPalette.LimeAccent else NerdPalette.TextPrimary
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
@@ -215,7 +215,7 @@ fun FocusAndTodoScreen(
                                         "Allow DND"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (hasDndPermission) NerdPalette.OnAccent else NerdPalette.TextPrimary
+                                    color = NerdPalette.TextPrimary
                                 )
                             }
                         }
@@ -371,6 +371,7 @@ fun FocusAndTodoScreen(
             if (!focusState.isRunning) {
                 GlassPillButton(
                     text = startLabel,
+                    accent = true,
                     onClick = onStartFocus,
                     modifier = Modifier.fillMaxWidth(),
                     leading = {

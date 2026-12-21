@@ -24,20 +24,20 @@ val BarlowCondensed = FontFamily(
 )
 
 object NerdPalette {
-    val ObsidianBg = Color(0xFF141517)       // Smoked architectural charcoal base
-    val GlassSurface = Color(0xFF222428)     // Frosted charcoal glass card
-    val GlassElevated = Color(0xFF2B2D32)    // Elevated smoked slate surface
+    val ObsidianBg = Color(0xFF111214)       // Deep matte architectural obsidian
+    val GlassSurface = Color(0xFF212327)     // Smoked charcoal glass card
+    val GlassElevated = Color(0xFF2A2C31)    // Elevated smoked slate surface
     val GlassBorder = Color(0x28FFFFFF)      // Specular 1px glass edge catchlight
     val TextPrimary = Color(0xFFF5F5F5)      // Crisp architectural off-white
     val TextSecondary = Color(0xFF9A9DA4)    // Cool architectural grey
     val TextMuted = Color(0xFF6B6E75)        // Smoked slate metadata
-    val LimeAccent = Color(0xFFF2541B)       // Signature Signal Burnt Orange accent
+    val LimeAccent = Color(0xFFF2541B)       // Precision Signal Burnt Orange (CTAs, switches, meters, live dots)
     val AccentLight = Color(0xFFFA652C)      // Top sheen for glossy orange pills
     val AccentDeep = Color(0xFFDE4611)       // Deep edge for glossy orange pills
     val OnAccent = Color(0xFFFFFFFF)         // Crisp white foreground on orange pills
-    val IndigoGlassTint = Color(0xFF282A30)  // Smoked slate glass tint (Focus/cards)
-    val PlumGlassTint = Color(0xFF2D2B2C)    // Warm charcoal smoked glass tint (Shield/Hero)
-    val AmberGlassTint = Color(0xFF3A241A)   // Subtle warm ember glass tint
+    val IndigoGlassTint = Color(0xFF26282D)  // Neutral smoked slate glass tint
+    val PlumGlassTint = Color(0xFF28292E)    // Neutral smoked charcoal glass tint
+    val AmberGlassTint = Color(0xFF2E2623)   // Whisper-warm smoked glass tint
     val Danger = Color(0xFFE5484D)           // Distinct crimson error red
     val Success = Color(0xFF4ADE80)          // Clean status green
 }

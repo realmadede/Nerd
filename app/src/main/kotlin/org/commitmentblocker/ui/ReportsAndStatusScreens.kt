@@ -167,7 +167,7 @@ fun UsageReportsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("Discipline score", style = MaterialTheme.typography.titleMedium)
-                            Text("Today", style = MaterialTheme.typography.labelMedium, color = NerdPalette.LimeAccent)
+                            Text("Today", style = MaterialTheme.typography.labelMedium, color = NerdPalette.TextSecondary)
                         }
                         Spacer(Modifier.height(10.dp))
                         DotMatrixText(
@@ -213,7 +213,7 @@ fun UsageReportsScreen(
                         Text(
                             text = "${totalFocusMinutes / 60}h ${totalFocusMinutes % 60}m",
                             style = MaterialTheme.typography.labelLarge,
-                            color = NerdPalette.LimeAccent
+                            color = NerdPalette.TextPrimary
                         )
                     }
                     Spacer(Modifier.height(16.dp))
@@ -537,7 +537,7 @@ fun ProtectionStatusScreen(
                             Icon(
                                 imageVector = Icons.Default.Person,
                                 contentDescription = "Profile",
-                                tint = NerdPalette.LimeAccent,
+                                tint = NerdPalette.TextPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -781,7 +781,7 @@ fun ProtectionStatusScreen(
                                 text = if (autoSyncInterval == AutoSyncInterval.OFF) "Off"
                                 else "${autoSyncInterval.description} · $driveLabel",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (autoSyncInterval == AutoSyncInterval.OFF) NerdPalette.TextSecondary else NerdPalette.LimeAccent,
+                                color = if (autoSyncInterval == AutoSyncInterval.OFF) NerdPalette.TextSecondary else NerdPalette.TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -870,9 +870,12 @@ fun ProtectionStatusScreen(
                                     progress = { updateDownloadProgress },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(5.dp),
+                                        .height(5.dp)
+                                        .clip(CircleShape),
                                     color = NerdPalette.LimeAccent,
-                                    trackColor = Color(0x22FFFFFF)
+                                    trackColor = Color(0x22FFFFFF),
+                                    gapSize = 0.dp,
+                                    drawStopIndicator = {}
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
@@ -956,7 +959,7 @@ fun ProtectionStatusScreen(
                         Text(
                             text = "Email the developer",
                             style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.Underline),
-                            color = NerdPalette.LimeAccent,
+                            color = NerdPalette.TextSecondary,
                             modifier = Modifier
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .clickable {

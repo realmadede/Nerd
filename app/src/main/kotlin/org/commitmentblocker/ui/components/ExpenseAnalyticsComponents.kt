@@ -380,8 +380,8 @@ fun InlineLiquidGlassDatePicker(
                                             .clip(RoundedCornerShape(10.dp))
                                             .background(
                                                 when {
-                                                    isSelected -> NerdPalette.LimeAccent
-                                                    cellDate == today -> Color(0x22FFFFFF)
+                                                    isSelected -> Color(0x38FFFFFF)
+                                                    cellDate == today -> Color(0x1CFFFFFF)
                                                     else -> Color.Transparent
                                                 }
                                             )
@@ -457,7 +457,7 @@ fun SpendTrajectoryGlassChart(
                             "$periodLabel · Tap or scrub curve to inspect"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (inspectedIndex >= 0) NerdPalette.LimeAccent else NerdPalette.TextSecondary
+                        color = if (inspectedIndex >= 0) NerdPalette.TextPrimary else NerdPalette.TextSecondary
                     )
                 }
             }

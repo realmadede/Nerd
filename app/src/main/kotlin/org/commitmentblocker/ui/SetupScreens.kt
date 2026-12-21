@@ -116,13 +116,13 @@ fun AppSelectionScreen(
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (selectedPackages.isNotEmpty()) NerdPalette.LimeAccent else Color(0x22FFFFFF))
+                    .background(if (selectedPackages.isNotEmpty()) Color(0x30FFFFFF) else Color(0x16FFFFFF))
                     .padding(horizontal = 12.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = "${selectedPackages.size} selected",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (selectedPackages.isNotEmpty()) NerdPalette.OnAccent else NerdPalette.TextSecondary
+                    color = if (selectedPackages.isNotEmpty()) NerdPalette.TextPrimary else NerdPalette.TextSecondary
                 )
             }
         }

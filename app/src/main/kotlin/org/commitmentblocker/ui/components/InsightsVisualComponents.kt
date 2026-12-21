@@ -142,9 +142,12 @@ fun TrackedAppUsageInsightsCard(
                         progress = { ratio },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp),
+                            .height(4.dp)
+                            .clip(CircleShape),
                         color = if (limitHit) NerdPalette.Danger else NerdPalette.LimeAccent,
-                        trackColor = Color(0x1EFFFFFF)
+                        trackColor = Color(0x1EFFFFFF),
+                        gapSize = 0.dp,
+                        drawStopIndicator = {}
                     )
                 }
             }
@@ -586,9 +589,12 @@ fun FinancialPulseInsightsCard(
                     progress = { ratio },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp),
+                        .height(4.dp)
+                        .clip(CircleShape),
                     color = if (monthSpend > monthBudget) NerdPalette.Danger else NerdPalette.LimeAccent,
-                    trackColor = Color(0x1EFFFFFF)
+                    trackColor = Color(0x1EFFFFFF),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {}
                 )
             }
 

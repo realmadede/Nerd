@@ -11,15 +11,15 @@
             <corners android:radius="26dp" />
         </shape>
     </item>
-    <!-- Subtle bottom-right Signal Burnt Orange ember glow -->
+    <!-- Whisper-subtle bottom-right Signal Burnt Orange ember aura behind action button -->
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:centerX="0.88"
+                android:centerX="0.90"
                 android:centerY="0.88"
                 android:endColor="#00F2541B"
-                android:gradientRadius="68%p"
-                android:startColor="#42F2541B"
+                android:gradientRadius="56%p"
+                android:startColor="#26F2541B"
                 android:type="radial" />
             <corners android:radius="26dp" />
         </shape>

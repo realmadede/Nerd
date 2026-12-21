@@ -146,35 +146,25 @@ fun NerdGlassBackdrop(
                 .layerBackdrop(backgroundBackdrop)
                 .background(NerdPalette.ObsidianBg)
                 .drawBehind {
-                    // Smoked architectural mist (top-left cool slate diffusion)
+                    // Calm architectural smoked-slate light diffusion (top-left)
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0x523B4048), Color(0x2022252A), Color.Transparent),
-                            center = Offset(size.width * 0.18f, size.height * 0.14f),
-                            radius = size.width * 0.92f
+                            colors = listOf(Color(0x46393D44), Color(0x181E2024), Color.Transparent),
+                            center = Offset(size.width * 0.20f, size.height * 0.12f),
+                            radius = size.width * 0.95f
                         ),
-                        radius = size.width * 0.92f,
-                        center = Offset(size.width * 0.18f, size.height * 0.14f)
+                        radius = size.width * 0.95f,
+                        center = Offset(size.width * 0.20f, size.height * 0.12f)
                     )
-                    // Subtle mid-right charcoal silver ambient reflection
+                    // Soft neutral graphite reflection (mid-right)
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0x4632353B), Color(0x181C1E22), Color.Transparent),
-                            center = Offset(size.width * 0.86f, size.height * 0.46f),
-                            radius = size.width * 0.84f
+                            colors = listOf(Color(0x362E3137), Color(0x12191B1E), Color.Transparent),
+                            center = Offset(size.width * 0.88f, size.height * 0.52f),
+                            radius = size.width * 0.86f
                         ),
-                        radius = size.width * 0.84f,
-                        center = Offset(size.width * 0.86f, size.height * 0.46f)
-                    )
-                    // Whisper-soft warm ember glow at lower edge so smoked glass feels alive
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0x446B2B14), Color(0x1830160B), Color.Transparent),
-                            center = Offset(size.width * 0.30f, size.height * 0.86f),
-                            radius = size.width * 0.82f
-                        ),
-                        radius = size.width * 0.82f,
-                        center = Offset(size.width * 0.30f, size.height * 0.86f)
+                        radius = size.width * 0.86f,
+                        center = Offset(size.width * 0.88f, size.height * 0.52f)
                     )
                 }
         )
@@ -207,6 +197,10 @@ fun LiquidGlassSurface(
     val activeBackdrop = backdropOverride ?: LocalNerdBackdrop.current
     val shape = RoundedCornerShape(cornerRadius)
 
+    val topRimBrush = Brush.verticalGradient(
+        colors = listOf(Color(0x32FFFFFF), Color(0x14FFFFFF), Color(0x0AFFFFFF))
+    )
+
     val glassModifier = if (activeBackdrop != null) {
         Modifier
             .drawBackdrop(
@@ -222,15 +216,27 @@ fun LiquidGlassSurface(
                     )
                 },
                 onDrawSurface = {
-                    drawRect(tintColor.copy(alpha = tintStrength.coerceIn(0.05f, 0.88f)))
+                    val baseAlpha = tintStrength.coerceIn(0.08f, 0.88f)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                tintColor.copy(alpha = (baseAlpha + 0.10f).coerceAtMost(0.92f)),
+                                Color(0xFF151619).copy(alpha = (baseAlpha + 0.22f).coerceAtMost(0.94f))
+                            )
+                        )
+                    )
                 }
             )
-            .border(0.8.dp, Color(0x22FFFFFF), shape)
+            .border(0.9.dp, topRimBrush, shape)
     } else {
         Modifier
             .clip(shape)
-            .background(tintColor.copy(alpha = 0.78f))
-            .border(0.8.dp, Color(0x22FFFFFF), shape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(tintColor.copy(alpha = 0.84f), Color(0xE8151619))
+                )
+            )
+            .border(0.9.dp, topRimBrush, shape)
     }
 
     Box(
@@ -706,7 +712,7 @@ fun LiquidGlassBottomDock(
                                     scaleX = iconScale
                                     scaleY = iconScale
                                 },
-                            tint = if (proximity > 0.5f) NerdPalette.LimeAccent else NerdPalette.TextSecondary
+                            tint = if (proximity > 0.5f) NerdPalette.TextPrimary else NerdPalette.TextSecondary
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
@@ -1181,21 +1187,21 @@ fun GlassStretchChip(
             }
             .height(height)
             .clip(CircleShape)
-            .background(if (selected) NerdPalette.LimeAccent else Color(0x22FFFFFF))
+            .background(if (selected) Color(0x36FFFFFF) else Color(0x14FFFFFF))
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(if (stretched) 0x48FFFFFF else 0x22FFFFFF),
+                        Color(if (selected || stretched) 0x36FFFFFF else 0x16FFFFFF),
                         Color.Transparent
                     )
                 )
             )
             .border(
-                width = if (stretched) 1.2.dp else 0.8.dp,
+                width = if (selected || stretched) 1.1.dp else 0.8.dp,
                 color = when {
                     stretched -> Color(0x88FFFFFF)
-                    selected -> Color(0x66FFFFFF)
-                    else -> Color(0x26FFFFFF)
+                    selected -> Color(0x60FFFFFF)
+                    else -> Color(0x22FFFFFF)
                 },
                 shape = CircleShape
             )
@@ -1217,7 +1223,7 @@ fun GlassStretchChip(
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) NerdPalette.OnAccent else NerdPalette.TextPrimary,
+            color = if (selected) NerdPalette.TextPrimary else NerdPalette.TextSecondary,
             maxLines = 1
         )
     }
@@ -1729,7 +1735,7 @@ fun FocusRulerScrubber(
             Text(
                 text = "$displayMinutes",
                 style = MaterialTheme.typography.labelMedium,
-                color = NerdPalette.LimeAccent
+                color = NerdPalette.TextPrimary
             )
             Text(
                 text = "${(displayMinutes + 15).coerceAtMost(maxMinutes)}",

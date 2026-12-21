@@ -454,9 +454,12 @@ fun ExpensesScreen(
                                 progress = { ratio },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(5.dp),
+                                    .height(5.dp)
+                                    .clip(CircleShape),
                                 color = if (overBudget) NerdPalette.Danger else NerdPalette.LimeAccent,
-                                trackColor = Color(0x1EFFFFFF)
+                                trackColor = Color(0x1EFFFFFF),
+                                gapSize = 0.dp,
+                                drawStopIndicator = {}
                             )
                         }
                     }
@@ -583,7 +586,7 @@ fun ExpensesScreen(
                                 Text(
                                     text = if (showAllIncomes) "Show less" else "Show all (${filteredIncomes.size})",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = NerdPalette.LimeAccent,
+                                    color = NerdPalette.TextPrimary,
                                     modifier = Modifier.clickable { showAllIncomes = !showAllIncomes }
                                 )
                             }
@@ -609,7 +612,7 @@ fun ExpensesScreen(
                                 Text(
                                     "+${selectedCurrency.formatMinorUnits(inc.amountMinorUnits)}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = NerdPalette.LimeAccent
+                                    color = NerdPalette.Success
                                 )
                                 IconButton(
                                     onClick = { pendingDeleteIncome = inc },
@@ -677,9 +680,12 @@ fun ExpensesScreen(
                                     progress = { ratio },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(4.dp),
+                                        .height(4.dp)
+                                        .clip(CircleShape),
                                     color = if (idx == 0) NerdPalette.LimeAccent else Color(0x55FFFFFF),
-                                    trackColor = Color(0x1AFFFFFF)
+                                    trackColor = Color(0x1AFFFFFF),
+                                    gapSize = 0.dp,
+                                    drawStopIndicator = {}
                                 )
                             }
                         }
@@ -706,7 +712,7 @@ fun ExpensesScreen(
                             "Search (${filtered.size})"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = NerdPalette.LimeAccent,
+                        color = NerdPalette.TextPrimary,
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable { showAllEntriesDialog = true }

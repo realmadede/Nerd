@@ -468,25 +468,105 @@ private fun NerdAppRoot(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             )
 
-            // Automatic verified update-ready Liquid Glass modal (prefetched silently in background)
+            // Cold-start iOS-style Liquid Glass "Update available" modal showing plain-language What's New
             val availableUpdate = state.updateCheckResult as? org.commitmentblocker.update.UpdateCheckResult.UpdateAvailable
-            if (state.showAutoUpdatePrompt && availableUpdate != null && state.isUpdateApkReadyToInstall) {
+            if (state.showAutoUpdatePrompt && availableUpdate != null) {
+                val isDownloading = state.updateDownloadProgress != null
+                val highlights = remember(availableUpdate.latestVersion, availableUpdate.releaseNotes) {
+                    org.commitmentblocker.update.UpdateHandler.formatReleaseNotesForUser(availableUpdate.releaseNotes)
+                }
+                val cleanVersion = "v${availableUpdate.latestVersion.removePrefix("v")}"
+
                 org.commitmentblocker.ui.components.LiquidGlassModal(
-                    title = "Update ready (${availableUpdate.latestVersion})",
-                    onDismiss = viewModel::dismissAutoUpdatePrompt,
-                    confirmText = "Install now",
-                    cancelText = "Later",
+                    title = "Update available",
+                    onDismiss = {
+                        if (!isDownloading) viewModel.dismissAutoUpdatePrompt()
+                    },
+                    confirmText = when {
+                        isDownloading -> "Updating…"
+                        state.isUpdateApkReadyToInstall -> "Install"
+                        else -> "Update"
+                    },
+                    confirmEnabled = !isDownloading,
+                    cancelText = if (isDownloading) null else "Not now",
                     confirmAccent = true,
                     onConfirm = {
-                        viewModel.dismissAutoUpdatePrompt()
                         viewModel.downloadAndInstallUpdate()
                     }
                 ) {
-                    Text(
-                        text = "Nerd ${availableUpdate.latestVersion} has been downloaded and verified in the background. Tap Install now to update.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = org.commitmentblocker.ui.theme.NerdPalette.TextSecondary
-                    )
+                    androidx.compose.foundation.layout.Column(
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
+                    ) {
+                        androidx.compose.foundation.layout.Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(Color(0x241D9BF0))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = cleanVersion,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NerdPalette.LimeAccent
+                                )
+                            }
+                            Text(
+                                text = "What's new",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = NerdPalette.TextPrimary
+                            )
+                        }
+
+                        highlights.forEach { bullet ->
+                            androidx.compose.foundation.layout.Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 7.dp)
+                                        .size(6.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(NerdPalette.LimeAccent)
+                                )
+                                Text(
+                                    text = bullet,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NerdPalette.TextSecondary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        if (state.updateDownloadProgress != null) {
+                            androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { state.updateDownloadProgress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape),
+                                color = NerdPalette.LimeAccent,
+                                trackColor = Color(0x22FFFFFF),
+                                gapSize = 0.dp,
+                                drawStopIndicator = {}
+                            )
+                            Text(
+                                text = "Downloading… ${(state.updateDownloadProgress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NerdPalette.TextSecondary
+                            )
+                        } else if (!state.updateDownloadStatus.isNullOrBlank()) {
+                            Text(
+                                text = state.updateDownloadStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NerdPalette.TextSecondary
+                            )
+                        }
+                    }
                 }
             }
 

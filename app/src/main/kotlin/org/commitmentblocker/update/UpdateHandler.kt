@@ -344,5 +344,60 @@ class UpdateHandler @Inject constructor() {
                 ""
             }
         }
+
+        private val MD_LINK_REGEX = Regex("\\[([^\\]]+)]\\([^)]+\\)")
+        private val HEX_HASH_REGEX = Regex("\\b[a-fA-F0-9]{16,}\\b")
+        private val URL_REGEX = Regex("https?://\\S+")
+        private val CONVENTIONAL_PREFIX_REGEX = Regex("^(chore|feat|fix|docs|refactor|ci|build)(\\([^)]*\\))?:\\s*", RegexOption.IGNORE_CASE)
+
+        /**
+         * Turns GitHub Release notes into short, plain-language bullet points for normal users,
+         * stripping markdown syntax, checksums, APK filenames, and developer commit prefixes.
+         */
+        fun formatReleaseNotesForUser(rawNotes: String): List<String> {
+            val cleaned = rawNotes
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .filterNot { line ->
+                    val lower = line.lowercase()
+                    line.startsWith("#") ||
+                        line.startsWith("---") ||
+                        line.startsWith("|") ||
+                        lower.contains("sha256") ||
+                        lower.contains("sha-256") ||
+                        lower.contains("checksum") ||
+                        lower.contains(".apk") ||
+                        lower.contains("full changelog") ||
+                        lower.contains("github.com/") ||
+                        HEX_HASH_REGEX.containsMatchIn(line)
+                }
+                .map { line ->
+                    var text = line
+                        .removePrefix("- ")
+                        .removePrefix("* ")
+                        .removePrefix("• ")
+                        .trim()
+                    text = MD_LINK_REGEX.replace(text, "$1")
+                    text = URL_REGEX.replace(text, "")
+                    text = text.replace("**", "").replace("__", "").replace("`", "")
+                    text = CONVENTIONAL_PREFIX_REGEX.replace(text, "")
+                    text = text.replace(Regex("^v?\\d+\\.\\d+\\.\\d+\\s*[—–:-]\\s*"), "")
+                    text.trim().replaceFirstChar { ch ->
+                        if (ch.isLowerCase()) ch.titlecase() else ch.toString()
+                    }
+                }
+                .filter { it.length in 6..140 }
+                .distinct()
+                .take(4)
+                .toList()
+
+            return cleaned.ifEmpty {
+                listOf(
+                    "Smoother performance and visual polish across Nerd.",
+                    "Reliability improvements and bug fixes."
+                )
+            }
+        }
     }
 }

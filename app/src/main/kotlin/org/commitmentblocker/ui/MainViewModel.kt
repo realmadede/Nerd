@@ -933,7 +933,7 @@ class MainViewModel @Inject constructor(
 
     private fun checkAndPrefetchUpdateInBackground() {
         viewModelScope.launch {
-            kotlinx.coroutines.delay(2_500L)
+            kotlinx.coroutines.delay(1_500L)
             if (!_uiState.value.onboardingCompleted) return@launch
             val result = try {
                 updateHandler.checkForUpdates(BuildConfig.VERSION_NAME)
@@ -942,34 +942,13 @@ class MainViewModel @Inject constructor(
             }
             if (result !is UpdateCheckResult.UpdateAvailable) return@launch
 
-            val alreadyCached = updateHandler.getCachedApkFile(appContext, result.latestVersion)
-            if (alreadyCached != null) {
-                _uiState.update {
-                    it.copy(
-                        updateCheckResult = result,
-                        isUpdateApkReadyToInstall = true,
-                        showAutoUpdatePrompt = true
-                    )
-                }
-                return@launch
-            }
-
-            _uiState.update { it.copy(updateCheckResult = result) }
-            when (updateHandler.downloadAndVerifyApk(appContext, result) { progress ->
-                _uiState.update { it.copy(updateDownloadProgress = progress) }
-            }) {
-                is InAppDownloadResult.ReadyToInstall -> {
-                    _uiState.update {
-                        it.copy(
-                            updateDownloadProgress = null,
-                            isUpdateApkReadyToInstall = true,
-                            showAutoUpdatePrompt = true
-                        )
-                    }
-                }
-                is InAppDownloadResult.Failed -> {
-                    _uiState.update { it.copy(updateDownloadProgress = null) }
-                }
+            val alreadyCached = updateHandler.getCachedApkFile(appContext, result.latestVersion) != null
+            _uiState.update {
+                it.copy(
+                    updateCheckResult = result,
+                    isUpdateApkReadyToInstall = alreadyCached,
+                    showAutoUpdatePrompt = true
+                )
             }
         }
     }
@@ -1035,6 +1014,7 @@ class MainViewModel @Inject constructor(
                         it.copy(
                             updateDownloadProgress = null,
                             isUpdateApkReadyToInstall = true,
+                            showAutoUpdatePrompt = if (launched) false else it.showAutoUpdatePrompt,
                             updateDownloadStatus = if (launched) "Opening installer…" else "Allow 'Install unknown apps' — install will resume automatically"
                         )
                     }

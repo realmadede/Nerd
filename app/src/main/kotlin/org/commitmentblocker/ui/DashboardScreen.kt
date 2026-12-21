@@ -103,7 +103,7 @@ fun ActiveCommitmentDashboard(
     val context = LocalContext.current
     val usageByPkg = remember(todayUsage) { todayUsage.associateBy { it.packageName } }
     val remainingMs = commitment.remainingMillisAt(trustedNowEpochMs)
-    val remainingDays = remainingMs / 86_400_000L
+    val remainingDays = if (remainingMs <= 0L) 0L else (remainingMs + 86_399_999L) / 86_400_000L
     val remainingHours = (remainingMs % 86_400_000L) / 3_600_000L
     val elapsedDays = commitment.elapsedDaysAt(trustedNowEpochMs)
     val totalDays = commitment.originalDurationDays.coerceAtLeast(1)

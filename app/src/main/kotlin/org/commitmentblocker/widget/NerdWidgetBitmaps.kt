@@ -19,13 +19,13 @@ import org.commitmentblocker.R
  */
 object NerdWidgetBitmaps {
 
-    private val COLOR_ORANGE = 0xFFF2541B.toInt()
-    private val COLOR_ORANGE_LIGHT = 0xFFFA652C.toInt()
-    private const val COLOR_ORANGE_GLOW = 0x42F2541B
-    private const val COLOR_TRACK = 0x24FFFFFF
-    private const val COLOR_TICK_MINOR = 0x22FFFFFF
-    private const val COLOR_TICK_MAJOR = 0x48FFFFFF
-    private val COLOR_TEXT_PRIMARY = 0xFFF5F5F5.toInt()
+    private val COLOR_ORANGE = 0xFF1D9BF0.toInt()
+    private val COLOR_ORANGE_LIGHT = 0xFF38AEFF.toInt()
+    private const val COLOR_ORANGE_GLOW = 0x421D9BF0
+    private val COLOR_TRACK = 0xFF2F3336.toInt()
+    private const val COLOR_TICK_MINOR = 0x3371767B
+    private const val COLOR_TICK_MAJOR = 0x7771767B
+    private val COLOR_TEXT_PRIMARY = 0xFFE7E9EA.toInt()
 
     private fun dpToPx(context: Context, dp: Float): Float =
         dp * context.resources.displayMetrics.density

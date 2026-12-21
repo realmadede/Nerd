@@ -286,7 +286,7 @@ class CommitmentAccessibilityService : AccessibilityService() {
             fun dp(v: Int): Int = (v * density).toInt()
 
             val root = FrameLayout(this).apply {
-                setBackgroundColor(0xF5111214.toInt())
+                setBackgroundColor(0xFA000000.toInt())
                 setPadding(dp(28), dp(28), dp(28), dp(28))
                 isClickable = true
                 isFocusable = true
@@ -294,10 +294,10 @@ class CommitmentAccessibilityService : AccessibilityService() {
 
             val cardBg = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xFF24262B.toInt(), 0xFF16171A.toInt())
+                intArrayOf(0xFF16181C.toInt(), 0xFF0E1013.toInt())
             ).apply {
-                cornerRadius = dp(26).toFloat()
-                setStroke(dp(1), 0x30FFFFFF)
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), 0xFF2F3336.toInt())
             }
 
             val card = LinearLayout(this).apply {
@@ -309,13 +309,13 @@ class CommitmentAccessibilityService : AccessibilityService() {
 
             val badgeBg = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0x28F2541B)
-                setStroke(dp(1), 0x55F2541B)
+                setColor(0x221D9BF0)
+                setStroke(dp(1), 0x551D9BF0)
             }
             val dotView = View(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(0xFFF2541B.toInt())
+                    setColor(0xFF1D9BF0.toInt())
                 }
             }
             val badge = FrameLayout(this).apply {
@@ -354,15 +354,13 @@ class CommitmentAccessibilityService : AccessibilityService() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(24) })
 
-            val btnBg = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xFFFA652C.toInt(), 0xFFDE4611.toInt())
-            ).apply {
+            val btnBg = GradientDrawable().apply {
+                setColor(0xFFEFF3F4.toInt())
                 cornerRadius = dp(999).toFloat()
             }
             val returnBtn = TextView(this).apply {
                 text = "Return home"
-                setTextColor(Color.WHITE)
+                setTextColor(0xFF0F1419.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 gravity = Gravity.CENTER

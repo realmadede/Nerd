@@ -24,39 +24,41 @@ val BarlowCondensed = FontFamily(
 )
 
 object NerdPalette {
-    val ObsidianBg = Color(0xFF111214)       // Deep matte architectural obsidian
-    val GlassSurface = Color(0xFF212327)     // Smoked charcoal glass card
-    val GlassElevated = Color(0xFF2A2C31)    // Elevated smoked slate surface
-    val GlassBorder = Color(0x28FFFFFF)      // Specular 1px glass edge catchlight
-    val TextPrimary = Color(0xFFF5F5F5)      // Crisp architectural off-white
-    val TextSecondary = Color(0xFF9A9DA4)    // Cool architectural grey
-    val TextMuted = Color(0xFF6B6E75)        // Smoked slate metadata
-    val LimeAccent = Color(0xFFF2541B)       // Precision Signal Burnt Orange (CTAs, switches, meters, live dots)
-    val AccentLight = Color(0xFFFA652C)      // Top sheen for glossy orange pills
-    val AccentDeep = Color(0xFFDE4611)       // Deep edge for glossy orange pills
-    val OnAccent = Color(0xFFFFFFFF)         // Crisp white foreground on orange pills
-    val IndigoGlassTint = Color(0xFF26282D)  // Neutral smoked slate glass tint
-    val PlumGlassTint = Color(0xFF28292E)    // Neutral smoked charcoal glass tint
-    val AmberGlassTint = Color(0xFF2E2623)   // Whisper-warm smoked glass tint
-    val Danger = Color(0xFFE5484D)           // Distinct crimson error red
-    val Success = Color(0xFF4ADE80)          // Clean status green
+    val ObsidianBg = Color(0xFF000000)       // X Lights-Out pure OLED black
+    val GlassSurface = Color(0xFF16181C)     // X charcoal card surface
+    val GlassElevated = Color(0xFF202327)    // Elevated slate surface
+    val GlassBorder = Color(0xFF2F3336)      // Crisp X hairline border
+    val TextPrimary = Color(0xFFE7E9EA)      // X crisp off-white text
+    val TextSecondary = Color(0xFF71767B)    // X steel-grey metadata
+    val TextMuted = Color(0xFF53585E)        // Muted caption grey
+    val LimeAccent = Color(0xFF1D9BF0)       // X Electric Blue (meters, switches, splines, rings, heatmap)
+    val AccentLight = Color(0xFF38AEFF)      // Bright X blue highlight
+    val AccentDeep = Color(0xFF1682CC)       // Deep X blue edge
+    val PrimaryCtaBg = Color(0xFFEFF3F4)     // X high-contrast solid white CTA pill
+    val PrimaryCtaFg = Color(0xFF0F1419)     // Deep ink text on white CTA pill
+    val OnAccent = Color(0xFFFFFFFF)         // White foreground on blue accent
+    val IndigoGlassTint = Color(0xFF16181C)  // Neutral X dark charcoal card tint
+    val PlumGlassTint = Color(0xFF16181C)    // Neutral X dark charcoal hero tint
+    val AmberGlassTint = Color(0xFF1B1F26)   // Subtle elevated cool-slate tint
+    val Danger = Color(0xFFF4212E)           // X crimson red
+    val Success = Color(0xFF00BA7C)          // X green
 }
 
 private val NerdGlassColorScheme = darkColorScheme(
-    primary = NerdPalette.TextPrimary,
-    onPrimary = NerdPalette.ObsidianBg,
+    primary = NerdPalette.PrimaryCtaBg,
+    onPrimary = NerdPalette.PrimaryCtaFg,
     primaryContainer = NerdPalette.GlassElevated,
     onPrimaryContainer = NerdPalette.TextPrimary,
     secondary = NerdPalette.LimeAccent,
     onSecondary = NerdPalette.OnAccent,
-    secondaryContainer = Color(0xFF332018),
+    secondaryContainer = Color(0xFF122638),
     onSecondaryContainer = NerdPalette.LimeAccent,
     tertiary = NerdPalette.TextSecondary,
     onTertiary = NerdPalette.ObsidianBg,
     error = NerdPalette.Danger,
     onError = Color.White,
-    errorContainer = Color(0xFF3A1B1D),
-    onErrorContainer = Color(0xFFFFC1BE),
+    errorContainer = Color(0xFF331418),
+    onErrorContainer = Color(0xFFFFC1C6),
     background = NerdPalette.ObsidianBg,
     onBackground = NerdPalette.TextPrimary,
     surface = NerdPalette.GlassSurface,
@@ -64,7 +66,7 @@ private val NerdGlassColorScheme = darkColorScheme(
     surfaceVariant = NerdPalette.GlassElevated,
     onSurfaceVariant = NerdPalette.TextSecondary,
     outline = NerdPalette.GlassBorder,
-    outlineVariant = Color(0x18FFFFFF)
+    outlineVariant = Color(0xFF23272A)
 )
 
 private val NerdTypography = Typography(

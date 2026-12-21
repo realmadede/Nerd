@@ -4,20 +4,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Precision focus ring -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4.6"
-        android:pathData="M54,29 A25,25 0 1,1 53.99,29 Z" />
-    <!-- Four cardinal watch ticks -->
-    <path
-        android:pathData="M54,22 L54,26 M86,54 L82,54 M54,86 L54,82 M22,54 L26,54"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.8" />
-    <!-- Focus iris core -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M54,40 A14,14 0 1,1 53.99,40 Z" />
+        android:pathData="M30,28 L35,28 L35,80 L30,80 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M73,28 L78,28 L78,80 L73,80 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M30,28 L44,28 L78,80 L64,80 Z M36.2,32.2 L43.4,32.2 L71.8,75.8 L64.6,75.8 Z" />
 </vector>

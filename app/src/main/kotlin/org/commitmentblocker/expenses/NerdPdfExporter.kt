@@ -134,18 +134,18 @@ class NerdPdfExporter @Inject constructor(
             val statementId = "NRD-${monthIso.replace("-", "")}-${dataSha256.take(8).uppercase(Locale.US)}"
 
             // Color palette matching Nerd's Liquid Glass dark aesthetic
-            val bgColor = Color.parseColor("#141517")
-            val cardFillColor = Color.parseColor("#1E2024")
-            val cardAltFillColor = Color.parseColor("#25272C")
-            val cardStrokeColor = Color.parseColor("#34373E")
-            val limeAccent = Color.parseColor("#F2541B")
-            val emeraldAccent = Color.parseColor("#4ADE80")
+            val bgColor = Color.parseColor("#000000")
+            val cardFillColor = Color.parseColor("#16181C")
+            val cardAltFillColor = Color.parseColor("#202327")
+            val cardStrokeColor = Color.parseColor("#2F3336")
+            val limeAccent = Color.parseColor("#1D9BF0")
+            val emeraldAccent = Color.parseColor("#00BA7C")
             val amberAccent = Color.parseColor("#FBBF24")
-            val dangerAccent = Color.parseColor("#E5484D")
-            val textPrimary = Color.parseColor("#F5F5F5")
-            val textSecondary = Color.parseColor("#9A9DA4")
-            val textMuted = Color.parseColor("#6B6E75")
-            val pillBgColor = Color.parseColor("#332018")
+            val dangerAccent = Color.parseColor("#F4212E")
+            val textPrimary = Color.parseColor("#E7E9EA")
+            val textSecondary = Color.parseColor("#71767B")
+            val textMuted = Color.parseColor("#53585E")
+            val pillBgColor = Color.parseColor("#122638")
 
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = textPrimary

@@ -1372,11 +1372,11 @@ private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = NerdPalette.LimeAccent,
-                checkedTrackColor = Color(0xFF2B2D32),
-                checkedBorderColor = Color(0x38FFFFFF),
-                uncheckedThumbColor = Color(0xFF747780),
-                uncheckedTrackColor = Color(0xFF1D1F23),
-                uncheckedBorderColor = Color(0x28FFFFFF)
+                checkedTrackColor = Color(0xFF202327),
+                checkedBorderColor = Color(0xFF2F3336),
+                uncheckedThumbColor = Color(0xFF71767B),
+                uncheckedTrackColor = Color(0xFF16181C),
+                uncheckedBorderColor = Color(0xFF2F3336)
             )
         )
     }

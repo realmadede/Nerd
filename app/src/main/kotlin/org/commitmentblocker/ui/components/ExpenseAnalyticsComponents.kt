@@ -303,7 +303,7 @@ fun InlineLiquidGlassDatePicker(
             LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 18.dp,
-                tintColor = Color(0xFF222428),
+                tintColor = Color(0xFF16181C),
                 tintStrength = 0.55f
             ) {
                 Column(
@@ -557,12 +557,12 @@ fun SpendTrajectoryGlassChart(
                     bandPath.close()
                     drawPath(
                         path = bandPath,
-                        color = Color(0x26F2541B)
+                        color = Color(0x241D9BF0)
                     )
 
                     // OLS dashed projection line
                     drawLine(
-                        color = Color(0xCCF2541B),
+                        color = Color(0xCC1D9BF0),
                         start = Offset(lastElapsedIdx * stepX, yFor(currentTotal)),
                         end = Offset((count - 1) * stepX, yFor(analysis.projectedEndTotal)),
                         strokeWidth = 2.5f,
@@ -598,7 +598,7 @@ fun SpendTrajectoryGlassChart(
                     drawPath(
                         path = fillPath,
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color(0x4DF2541B), Color(0x06F2541B)),
+                            colors = listOf(Color(0x4D1D9BF0), Color(0x061D9BF0)),
                             startY = padTop,
                             endY = padTop + chartHeight
                         )
@@ -612,7 +612,7 @@ fun SpendTrajectoryGlassChart(
 
                 // Glowing live point at today / last elapsed day
                 val lastPt = pts.last()
-                drawCircle(color = Color(0x4AF2541B), radius = 9f, center = lastPt)
+                drawCircle(color = Color(0x4A1D9BF0), radius = 9f, center = lastPt)
                 drawCircle(color = NerdPalette.LimeAccent, radius = 4.5f, center = lastPt)
 
                 // Interactive crosshair if scrubbing

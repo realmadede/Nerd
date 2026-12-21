@@ -5,7 +5,9 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3--or--later-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84.svg?logo=android&logoColor=white)](https://developer.android.com)
 
-https://github.com/user-attachments/assets/84764634-1094-4fbb-b458-187743726802
+### Official Preview — Meet Nerd
+
+<video src="https://github.com/user-attachments/assets/84764634-1094-4fbb-b458-187743726802" controls width="100%"></video>
 
 ## About This Repository
 

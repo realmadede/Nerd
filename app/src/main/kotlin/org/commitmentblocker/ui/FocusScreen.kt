@@ -203,7 +203,7 @@ fun FocusAndTodoScreen(
                                     imageVector = Icons.Default.Lock,
                                     contentDescription = null,
                                     modifier = Modifier.size(12.dp),
-                                    tint = if (hasDndPermission) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
+                                    tint = if (hasDndPermission) NerdPalette.OnAccent else NerdPalette.TextPrimary
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
@@ -215,7 +215,7 @@ fun FocusAndTodoScreen(
                                         "Allow DND"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (hasDndPermission) NerdPalette.ObsidianBg else NerdPalette.TextPrimary
+                                    color = if (hasDndPermission) NerdPalette.OnAccent else NerdPalette.TextPrimary
                                 )
                             }
                         }
@@ -440,7 +440,7 @@ fun FocusAndTodoScreen(
                             onLinkTask(if (isLinked) null else task)
                         },
                     cornerRadius = 18.dp,
-                    tintColor = if (isLinked) NerdPalette.IndigoGlassTint else Color(0xFF1D1E26),
+                    tintColor = if (isLinked) NerdPalette.AmberGlassTint else Color(0xFF222428),
                     tintStrength = if (isLinked) 0.48f else 0.25f
                 ) {
                     Row(
@@ -525,7 +525,7 @@ fun FocusAndTodoScreen(
                         .fillMaxWidth()
                         .clickable { onToggleHabit(habit) },
                     cornerRadius = 18.dp,
-                    tintColor = if (done) Color(0xFF1F3824) else Color(0xFF1D1E26),
+                    tintColor = if (done) Color(0xFF1E3325) else Color(0xFF222428),
                     tintStrength = if (done) 0.42f else 0.24f
                 ) {
                     Row(

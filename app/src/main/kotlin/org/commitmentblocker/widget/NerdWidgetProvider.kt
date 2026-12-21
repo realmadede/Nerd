@@ -58,7 +58,7 @@ class NerdWidgetProvider : AppWidgetProvider() {
             )
             views.setTextColor(
                 R.id.widget_focus_button,
-                if (focusActive) Color.WHITE else Color.parseColor("#0E0E11")
+                Color.WHITE
             )
 
             val openAppIntent = PendingIntent.getActivity(

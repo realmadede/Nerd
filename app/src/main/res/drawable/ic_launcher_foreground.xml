@@ -6,14 +6,14 @@
     android:viewportHeight="108">
     <!-- Top geometric wedge (off-white) -->
     <path
-        android:fillColor="#F4F4F0"
+        android:fillColor="@color/nerd_text_primary"
         android:pathData="M34,30 L74,30 L54,53 Z" />
-    <!-- Bottom geometric wedge (Nerd lime-chartreuse accent) -->
+    <!-- Bottom geometric wedge (Nerd Signal Burnt Orange accent) -->
     <path
-        android:fillColor="#D4EE46"
+        android:fillColor="@color/nerd_accent"
         android:pathData="M54,55 L74,78 L34,78 Z" />
     <!-- Center precision dot -->
     <path
-        android:fillColor="#111114"
+        android:fillColor="@color/nerd_obsidian"
         android:pathData="M54,51.5 A2.5,2.5 0 1,1 53.99,51.5 Z" />
 </vector>

@@ -134,18 +134,18 @@ class NerdPdfExporter @Inject constructor(
             val statementId = "NRD-${monthIso.replace("-", "")}-${dataSha256.take(8).uppercase(Locale.US)}"
 
             // Color palette matching Nerd's Liquid Glass dark aesthetic
-            val bgColor = Color.parseColor("#0D0E13")
-            val cardFillColor = Color.parseColor("#161722")
-            val cardAltFillColor = Color.parseColor("#1C1D2A")
-            val cardStrokeColor = Color.parseColor("#2B2D3F")
-            val limeAccent = Color.parseColor("#DDF247")
+            val bgColor = Color.parseColor("#141517")
+            val cardFillColor = Color.parseColor("#1E2024")
+            val cardAltFillColor = Color.parseColor("#25272C")
+            val cardStrokeColor = Color.parseColor("#34373E")
+            val limeAccent = Color.parseColor("#F2541B")
             val emeraldAccent = Color.parseColor("#4ADE80")
             val amberAccent = Color.parseColor("#FBBF24")
-            val dangerAccent = Color.parseColor("#F87171")
-            val textPrimary = Color.parseColor("#F4F5F7")
-            val textSecondary = Color.parseColor("#A4A8B8")
-            val textMuted = Color.parseColor("#6E7385")
-            val pillBgColor = Color.parseColor("#232718")
+            val dangerAccent = Color.parseColor("#E5484D")
+            val textPrimary = Color.parseColor("#F5F5F5")
+            val textSecondary = Color.parseColor("#9A9DA4")
+            val textMuted = Color.parseColor("#6B6E75")
+            val pillBgColor = Color.parseColor("#332018")
 
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = textPrimary
@@ -417,7 +417,7 @@ class NerdPdfExporter @Inject constructor(
                 val barRight = pageWidth - margin - 12f
                 val barTop = y + 32f
                 val barBottom = y + 40f
-                val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#262838") }
+                val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2C2E34") }
                 val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = barColor }
                 canvas.drawRoundRect(RectF(barLeft, barTop, barRight, barBottom), 4f, 4f, trackPaint)
                 if (clampedRatio > 0f) {
@@ -441,7 +441,7 @@ class NerdPdfExporter @Inject constructor(
                 y += 22f
 
                 val maxCatAmount = byCategory.first().value.coerceAtLeast(1L)
-                val barTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#242636") }
+                val barTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2A2C32") }
                 val barFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = limeAccent }
 
                 byCategory.forEach { (cat, sum) ->
@@ -489,7 +489,7 @@ class NerdPdfExporter @Inject constructor(
             } else {
                 monthExpenses.forEachIndexed { idx, item ->
                     ensureSpace(24f, repeatTableHeader = true)
-                    val rowFill = if (idx % 2 == 0) cardFillColor else Color.parseColor("#13141D")
+                    val rowFill = if (idx % 2 == 0) cardFillColor else Color.parseColor("#191B1F")
                     val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = rowFill }
                     canvas.drawRoundRect(RectF(margin, y - 4f, pageWidth - margin, y + 18f), 4f, 4f, rowPaint)
 

@@ -519,8 +519,8 @@ fun ProtectionStatusScreen(
                         .widthIn(max = 232.dp)
                         .clickable { showEditProfileDialog = true },
                     cornerRadius = 22.dp,
-                    tintColor = Color(0xFF1D1F2A),
-                    tintStrength = 0.42f
+                    tintColor = Color(0xFF24262B),
+                    tintStrength = 0.44f
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 8.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
@@ -1342,7 +1342,14 @@ private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = NerdPalette.ObsidianBg, checkedTrackColor = NerdPalette.LimeAccent)
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = NerdPalette.LimeAccent,
+                checkedTrackColor = Color(0xFF2B2D32),
+                checkedBorderColor = Color(0x38FFFFFF),
+                uncheckedThumbColor = Color(0xFF747780),
+                uncheckedTrackColor = Color(0xFF1D1F23),
+                uncheckedBorderColor = Color(0x28FFFFFF)
+            )
         )
     }
 }

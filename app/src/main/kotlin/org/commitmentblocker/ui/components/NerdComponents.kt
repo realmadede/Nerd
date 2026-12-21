@@ -146,32 +146,35 @@ fun NerdGlassBackdrop(
                 .layerBackdrop(backgroundBackdrop)
                 .background(NerdPalette.ObsidianBg)
                 .drawBehind {
+                    // Smoked architectural mist (top-left cool slate diffusion)
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0x703D4CB8), Color(0x28202658), Color.Transparent),
-                            center = Offset(size.width * 0.16f, size.height * 0.16f),
-                            radius = size.width * 0.90f
+                            colors = listOf(Color(0x523B4048), Color(0x2022252A), Color.Transparent),
+                            center = Offset(size.width * 0.18f, size.height * 0.14f),
+                            radius = size.width * 0.92f
                         ),
-                        radius = size.width * 0.90f,
-                        center = Offset(size.width * 0.16f, size.height * 0.16f)
+                        radius = size.width * 0.92f,
+                        center = Offset(size.width * 0.18f, size.height * 0.14f)
                     )
+                    // Subtle mid-right charcoal silver ambient reflection
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0x68853370), Color(0x223D1533), Color.Transparent),
-                            center = Offset(size.width * 0.86f, size.height * 0.44f),
+                            colors = listOf(Color(0x4632353B), Color(0x181C1E22), Color.Transparent),
+                            center = Offset(size.width * 0.86f, size.height * 0.46f),
+                            radius = size.width * 0.84f
+                        ),
+                        radius = size.width * 0.84f,
+                        center = Offset(size.width * 0.86f, size.height * 0.46f)
+                    )
+                    // Whisper-soft warm ember glow at lower edge so smoked glass feels alive
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0x446B2B14), Color(0x1830160B), Color.Transparent),
+                            center = Offset(size.width * 0.30f, size.height * 0.86f),
                             radius = size.width * 0.82f
                         ),
                         radius = size.width * 0.82f,
-                        center = Offset(size.width * 0.86f, size.height * 0.44f)
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0x5E964822), Color(0x204A2210), Color.Transparent),
-                            center = Offset(size.width * 0.28f, size.height * 0.84f),
-                            radius = size.width * 0.80f
-                        ),
-                        radius = size.width * 0.80f,
-                        center = Offset(size.width * 0.28f, size.height * 0.84f)
+                        center = Offset(size.width * 0.30f, size.height * 0.86f)
                     )
                 }
         )
@@ -193,9 +196,9 @@ fun NerdGlassBackdrop(
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 22.dp,
-    tintColor: Color = Color(0xFF1A1C26),
-    tintStrength: Float = 0.22f,
-    blurRadius: Dp = 10.dp,
+    tintColor: Color = Color(0xFF24262B),
+    tintStrength: Float = 0.32f,
+    blurRadius: Dp = 12.dp,
     refractionHeight: Dp = 14.dp,
     refractionAmount: Dp = 24.dp,
     backdropOverride: Backdrop? = null,
@@ -205,26 +208,29 @@ fun LiquidGlassSurface(
     val shape = RoundedCornerShape(cornerRadius)
 
     val glassModifier = if (activeBackdrop != null) {
-        Modifier.drawBackdrop(
-            backdrop = activeBackdrop,
-            shape = { shape },
-            effects = {
-                vibrancy()
-                blur(blurRadius.toPx())
-                lens(
-                    refractionHeight = refractionHeight.toPx(),
-                    refractionAmount = refractionAmount.toPx(),
-                    chromaticAberration = true
-                )
-            },
-            onDrawSurface = {
-                drawRect(tintColor.copy(alpha = tintStrength.coerceIn(0.05f, 0.85f)))
-            }
-        )
+        Modifier
+            .drawBackdrop(
+                backdrop = activeBackdrop,
+                shape = { shape },
+                effects = {
+                    vibrancy()
+                    blur(blurRadius.toPx())
+                    lens(
+                        refractionHeight = refractionHeight.toPx(),
+                        refractionAmount = refractionAmount.toPx(),
+                        chromaticAberration = true
+                    )
+                },
+                onDrawSurface = {
+                    drawRect(tintColor.copy(alpha = tintStrength.coerceIn(0.05f, 0.88f)))
+                }
+            )
+            .border(0.8.dp, Color(0x22FFFFFF), shape)
     } else {
         Modifier
             .clip(shape)
-            .background(tintColor.copy(alpha = 0.72f))
+            .background(tintColor.copy(alpha = 0.78f))
+            .border(0.8.dp, Color(0x22FFFFFF), shape)
     }
 
     Box(
@@ -266,14 +272,15 @@ fun GlassPillButton(
     )
 
     val bgColor = when {
-        !enabled -> Color(0x28FFFFFF)
-        destructive -> Color(0xFFE25B5B)
+        !enabled -> Color(0x24FFFFFF)
+        destructive -> NerdPalette.Danger
         accent -> NerdPalette.LimeAccent
         else -> NerdPalette.TextPrimary
     }
     val fgColor = when {
         !enabled -> NerdPalette.TextMuted
         destructive -> Color.White
+        accent -> NerdPalette.OnAccent
         else -> NerdPalette.ObsidianBg
     }
 
@@ -575,8 +582,8 @@ fun LiquidGlassBottomDock(
                 translationX = smoothOverscrollPx
             },
         cornerRadius = 33.dp,
-        tintColor = Color(0xFF14161F),
-        tintStrength = 0.22f,
+        tintColor = Color(0xFF1A1C20),
+        tintStrength = 0.30f,
         blurRadius = 10.dp,
         refractionHeight = 20.dp,
         refractionAmount = 36.dp,
@@ -760,8 +767,8 @@ fun LiquidGlassSegmentedControl(
             .fillMaxWidth()
             .height(46.dp),
         cornerRadius = 23.dp,
-        tintColor = Color(0xFF14161F),
-        tintStrength = 0.24f,
+        tintColor = Color(0xFF1B1D21),
+        tintStrength = 0.32f,
         blurRadius = 10.dp,
         refractionHeight = 16.dp,
         refractionAmount = 32.dp
@@ -927,7 +934,7 @@ fun <T> LiquidGlassMenuPopup(
                 LiquidGlassSurface(
                     modifier = Modifier.width(236.dp),
                     cornerRadius = 22.dp,
-                    tintColor = Color(0xFF10121A),
+                    tintColor = Color(0xFF17191D),
                     tintStrength = 0.90f,
                     blurRadius = 30.dp,
                     refractionHeight = 14.dp,
@@ -937,7 +944,7 @@ fun <T> LiquidGlassMenuPopup(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xE012141E), RoundedCornerShape(22.dp))
+                            .background(Color(0xE0181A1F), RoundedCornerShape(22.dp))
                             .border(1.dp, Color(0x3EFFFFFF), RoundedCornerShape(22.dp))
                             .padding(6.dp)
                     ) {
@@ -1067,8 +1074,8 @@ fun LiquidGlassModal(
                             onClick = {}
                         ),
                     cornerRadius = 26.dp,
-                    tintColor = Color(0xFF14161F),
-                    tintStrength = 0.78f,
+                    tintColor = Color(0xFF1B1D21),
+                    tintStrength = 0.82f,
                     blurRadius = 26.dp,
                     refractionHeight = 16.dp,
                     refractionAmount = 26.dp,
@@ -1210,7 +1217,7 @@ fun GlassStretchChip(
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) NerdPalette.ObsidianBg else NerdPalette.TextPrimary,
+            color = if (selected) NerdPalette.OnAccent else NerdPalette.TextPrimary,
             maxLines = 1
         )
     }
@@ -1270,8 +1277,8 @@ fun LiquidGlassDestructiveDialog(
                             onClick = {}
                         ),
                     cornerRadius = 26.dp,
-                    tintColor = Color(0xFF181922),
-                    tintStrength = 0.84f,
+                    tintColor = Color(0xFF1D1F24),
+                    tintStrength = 0.86f,
                     blurRadius = 28.dp,
                     refractionHeight = 16.dp,
                     refractionAmount = 28.dp,
@@ -1378,7 +1385,7 @@ fun GlisseCheckbox(
                 imageVector = Icons.Default.Check,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
-                tint = NerdPalette.ObsidianBg
+                tint = NerdPalette.OnAccent
             )
         }
     }
@@ -1557,8 +1564,8 @@ fun NerdEmptyStateCard(
     LiquidGlassSurface(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = 22.dp,
-        tintColor = Color(0xFF1A1C26),
-        tintStrength = 0.28f
+        tintColor = Color(0xFF222428),
+        tintStrength = 0.34f
     ) {
         Column(
             modifier = Modifier

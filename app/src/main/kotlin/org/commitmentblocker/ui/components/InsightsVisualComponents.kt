@@ -96,7 +96,7 @@ fun TrackedAppUsageInsightsCard(
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 22.dp,
-        tintColor = Color(0xFF1A1C28),
+        tintColor = Color(0xFF222428),
         tintStrength = 0.42f
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -192,7 +192,7 @@ fun DisciplineHeatmapCard(
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 22.dp,
-        tintColor = Color(0xFF191B24),
+        tintColor = Color(0xFF222428),
         tintStrength = 0.42f
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -233,8 +233,8 @@ fun DisciplineHeatmapCard(
                             val isToday = date == today
                             val fillColor = when (level) {
                                 3 -> NerdPalette.LimeAccent
-                                2 -> Color(0x99DDF247)
-                                1 -> Color(0x45DDF247)
+                                2 -> Color(0xA6F2541B)
+                                1 -> Color(0x4AF2541B)
                                 else -> Color(0x18FFFFFF)
                             }
                             Box(
@@ -260,7 +260,7 @@ fun DisciplineHeatmapCard(
                 Text("8 weeks ago", style = MaterialTheme.typography.labelSmall, color = NerdPalette.TextMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Less", style = MaterialTheme.typography.labelSmall, color = NerdPalette.TextMuted)
-                    listOf(Color(0x16FFFFFF), Color(0x45DDF247), Color(0x99DDF247), NerdPalette.LimeAccent).forEach { c ->
+                    listOf(Color(0x16FFFFFF), Color(0x4AF2541B), Color(0xA6F2541B), NerdPalette.LimeAccent).forEach { c ->
                         Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c))
                     }
                     Text("More", style = MaterialTheme.typography.labelSmall, color = NerdPalette.TextMuted)
@@ -390,7 +390,7 @@ fun CircadianActivityCard(
                 }
 
                 drawSmoothSeries(appByHour, Color(0xFFFB7185), Color(0x36FB7185))
-                drawSmoothSeries(focusByHour, NerdPalette.LimeAccent, Color(0x40DDF247))
+                drawSmoothSeries(focusByHour, NerdPalette.LimeAccent, Color(0x44F2541B))
 
                 if (inspectedHour in 0..23) {
                     val ix = inspectedHour * stepX
@@ -436,7 +436,7 @@ fun HabitStreaksInsightsCard(habits: List<DailyHabitEntity>) {
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 22.dp,
-        tintColor = Color(0xFF191D24),
+        tintColor = Color(0xFF222428),
         tintStrength = 0.42f
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

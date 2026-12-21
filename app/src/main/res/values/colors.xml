@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nerd Smoked Architectural Glass & Signal Burnt Orange Palette -->
+    <color name="nerd_obsidian">#141517</color>
+    <color name="nerd_surface">#222428</color>
+    <color name="nerd_surface_elevated">#2B2D32</color>
+
+    <color name="nerd_accent">#F2541B</color>
+    <color name="nerd_accent_light">#FA652C</color>
+    <color name="nerd_accent_deep">#DE4611</color>
+
+    <color name="nerd_text_primary">#F5F5F5</color>
+    <color name="nerd_text_secondary">#9A9DA4</color>
+    <color name="nerd_danger">#E5484D</color>
+    <color name="nerd_success">#4ADE80</color>
+</resources>

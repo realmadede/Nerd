@@ -92,7 +92,7 @@
             android:paddingRight="10dp"
             android:paddingBottom="6dp"
             android:text="Score 0"
-            android:textColor="#DDF247"
+            android:textColor="@color/nerd_accent"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -109,7 +109,7 @@
             android:paddingRight="13dp"
             android:paddingBottom="8dp"
             android:text="Focus 25m"
-            android:textColor="#0E0E11"
+            android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>

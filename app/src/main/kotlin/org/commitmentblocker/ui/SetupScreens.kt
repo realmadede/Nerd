@@ -122,7 +122,7 @@ fun AppSelectionScreen(
                 Text(
                     text = "${selectedPackages.size} selected",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (selectedPackages.isNotEmpty()) NerdPalette.ObsidianBg else NerdPalette.TextSecondary
+                    color = if (selectedPackages.isNotEmpty()) NerdPalette.OnAccent else NerdPalette.TextSecondary
                 )
             }
         }
@@ -175,7 +175,7 @@ fun AppSelectionScreen(
                             .fillMaxWidth()
                             .clickable { onToggleApp(app.packageName) },
                         cornerRadius = 18.dp,
-                        tintColor = if (isSelected) NerdPalette.IndigoGlassTint else Color(0xFF1D1E26),
+                        tintColor = if (isSelected) NerdPalette.AmberGlassTint else Color(0xFF222428),
                         tintStrength = if (isSelected) 0.50f else 0.24f
                     ) {
                         Row(

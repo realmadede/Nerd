@@ -24,19 +24,22 @@ val BarlowCondensed = FontFamily(
 )
 
 object NerdPalette {
-    val ObsidianBg = Color(0xFF0E0E11)
-    val GlassSurface = Color(0xFF1A1A20)
-    val GlassElevated = Color(0xFF23232B)
-    val GlassBorder = Color(0x28FFFFFF)
-    val TextPrimary = Color(0xFFF5F5F2)
-    val TextSecondary = Color(0xFFA7A7B2)
-    val TextMuted = Color(0xFF6F6F7A)
-    val LimeAccent = Color(0xFFD4EE46)       // Signature lime pill & indicator accent
-    val IndigoGlassTint = Color(0xFF39428A)  // Focus card refractive glass depth
-    val PlumGlassTint = Color(0xFF5D2A52)    // Shield/Hero card refractive depth
-    val AmberGlassTint = Color(0xFF7B3C22)   // Warm glass accent card
-    val Danger = Color(0xFFEF6C67)
-    val Success = Color(0xFF7CE089)
+    val ObsidianBg = Color(0xFF141517)       // Smoked architectural charcoal base
+    val GlassSurface = Color(0xFF222428)     // Frosted charcoal glass card
+    val GlassElevated = Color(0xFF2B2D32)    // Elevated smoked slate surface
+    val GlassBorder = Color(0x28FFFFFF)      // Specular 1px glass edge catchlight
+    val TextPrimary = Color(0xFFF5F5F5)      // Crisp architectural off-white
+    val TextSecondary = Color(0xFF9A9DA4)    // Cool architectural grey
+    val TextMuted = Color(0xFF6B6E75)        // Smoked slate metadata
+    val LimeAccent = Color(0xFFF2541B)       // Signature Signal Burnt Orange accent
+    val AccentLight = Color(0xFFFA652C)      // Top sheen for glossy orange pills
+    val AccentDeep = Color(0xFFDE4611)       // Deep edge for glossy orange pills
+    val OnAccent = Color(0xFFFFFFFF)         // Crisp white foreground on orange pills
+    val IndigoGlassTint = Color(0xFF282A30)  // Smoked slate glass tint (Focus/cards)
+    val PlumGlassTint = Color(0xFF2D2B2C)    // Warm charcoal smoked glass tint (Shield/Hero)
+    val AmberGlassTint = Color(0xFF3A241A)   // Subtle warm ember glass tint
+    val Danger = Color(0xFFE5484D)           // Distinct crimson error red
+    val Success = Color(0xFF4ADE80)          // Clean status green
 }
 
 private val NerdGlassColorScheme = darkColorScheme(
@@ -45,13 +48,13 @@ private val NerdGlassColorScheme = darkColorScheme(
     primaryContainer = NerdPalette.GlassElevated,
     onPrimaryContainer = NerdPalette.TextPrimary,
     secondary = NerdPalette.LimeAccent,
-    onSecondary = NerdPalette.ObsidianBg,
-    secondaryContainer = Color(0xFF282D18),
+    onSecondary = NerdPalette.OnAccent,
+    secondaryContainer = Color(0xFF332018),
     onSecondaryContainer = NerdPalette.LimeAccent,
     tertiary = NerdPalette.TextSecondary,
     onTertiary = NerdPalette.ObsidianBg,
     error = NerdPalette.Danger,
-    onError = NerdPalette.ObsidianBg,
+    onError = Color.White,
     errorContainer = Color(0xFF3A1B1D),
     onErrorContainer = Color(0xFFFFC1BE),
     background = NerdPalette.ObsidianBg,

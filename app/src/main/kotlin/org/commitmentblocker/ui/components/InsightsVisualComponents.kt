@@ -355,7 +355,7 @@ fun CircadianActivityCard(
                     strokeWidth = 1f
                 )
 
-                fun drawSmoothSeries(values: FloatArray, lineColor: Color, fillColor: Color) {
+                fun drawSmoothSeries(values: List<Float>, lineColor: Color, fillColor: Color) {
                     val pts = (0..23).map { hr ->
                         Offset(hr * stepX, padTop + chartH * (1f - (values[hr] / maxVal).coerceIn(0f, 1f)))
                     }

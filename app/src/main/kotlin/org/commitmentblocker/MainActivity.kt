@@ -405,6 +405,9 @@ private fun NerdAppRoot(
                 subscriptions = state.recurringExpenses,
                 adaptiveReport = state.adaptiveReport,
                 disciplineScore = state.disciplineScore,
+                usageTrackingAvailable = state.protectionStatus?.let {
+                    it.isUsageStatsGranted || it.isAccessibilityEnabled
+                } == true,
                 resolveLabel = viewModel::resolveLabel
             )
 

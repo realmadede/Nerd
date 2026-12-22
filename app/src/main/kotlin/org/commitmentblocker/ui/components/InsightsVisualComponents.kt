@@ -1,6 +1,5 @@
 package org.commitmentblocker.ui.components
 
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -30,8 +29,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.commitmentblocker.analytics.UsageSessionSummary
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.DailyAppUsage
@@ -283,17 +285,42 @@ fun DisciplineHeatmapCard(
 fun CircadianActivityCard(
     focusSessions: List<FocusSessionEntity>,
     usageSessions: List<UsageSessionSummary>,
-    timezoneId: String
+    historicalUsage: List<DailyAppUsage>,
+    timezoneId: String,
+    usageTrackingAvailable: Boolean
 ) {
     val haptic = LocalHapticFeedback.current
     val zone = remember(timezoneId) { ZoneId.of(timezoneId) }
-    val today = LocalDate.now(zone)
-    val activity = remember(focusSessions, usageSessions, today, zone) {
-        calculateCircadianActivityAverages(focusSessions, usageSessions, today, zone)
+    var today by remember(zone) { mutableStateOf(LocalDate.now(zone)) }
+    LaunchedEffect(zone) {
+        while (true) {
+            delay(60_000L)
+            today = LocalDate.now(zone)
+        }
     }
-    val focusByHour = activity.focusMinutesByHour
-    val appByHour = activity.trackedAppMinutesByHour
+    val activity = remember(focusSessions, usageSessions, historicalUsage, today, zone, usageTrackingAvailable) {
+        calculateCircadianActivityData(
+            focusSessions = focusSessions,
+            usageSessions = usageSessions,
+            dailyUsage = historicalUsage,
+            today = today,
+            zone = zone,
+            usageTrackingAvailableToday = usageTrackingAvailable
+        )
+    }
+    var selectedPeriod by remember { mutableIntStateOf(0) }
+    val selectedSeries = if (selectedPeriod == 0) activity.today else activity.lastSevenDays
+    val focusByHour = selectedSeries.focusMinutesByHour
+    val appByHour = selectedSeries.trackedAppMinutesByHour
+    val hasTrackedAppData = selectedSeries.hasTrackedAppData
     var inspectedHour by remember { mutableIntStateOf(-1) }
+    val subtitle = when {
+        selectedPeriod == 0 && !usageTrackingAvailable -> "Today · app tracking unavailable"
+        selectedPeriod == 0 && !hasTrackedAppData -> "Today · no app data available"
+        selectedPeriod == 0 -> "Today · minutes per hour · Tap to inspect"
+        !hasTrackedAppData -> "Last 7 days · no app data recorded"
+        else -> "7-day average · app data on ${activity.trackedAppDaysInLastSeven} days"
+    }
 
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
@@ -302,14 +329,39 @@ fun CircadianActivityCard(
         tintStrength = 0.34f
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "24-hour rhythm",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                LiquidGlassSegmentedControl(
+                    options = listOf("Today", "7 days"),
+                    selectedIndex = selectedPeriod,
+                    onSelect = {
+                        selectedPeriod = it
+                        inspectedHour = -1
+                    },
+                    modifier = Modifier.width(148.dp)
+                )
+            }
             Column {
-                Text("24-hour rhythm", style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = if (inspectedHour in 0..23) {
-                        "%02d:00 · Focus ${focusByHour[inspectedHour].roundToInt()}m/day · Tracked apps ${appByHour[inspectedHour].roundToInt()}m/day"
+                        val unit = if (selectedPeriod == 0) "m" else "m/day"
+                        val appValue = when {
+                            hasTrackedAppData -> "${"%.1f".format(Locale.US, appByHour[inspectedHour])}$unit"
+                            selectedPeriod == 0 && !usageTrackingAvailable -> "tracking unavailable"
+                            else -> "no data"
+                        }
+                        "%02d:00 · Focus ${"%.1f".format(Locale.US, focusByHour[inspectedHour])}$unit · Apps $appValue"
                             .format(inspectedHour)
                     } else {
-                        "Last 7 days · daily average · Tap to inspect"
+                        subtitle
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (inspectedHour >= 0) NerdPalette.LimeAccent else NerdPalette.TextSecondary
@@ -341,7 +393,7 @@ fun CircadianActivityCard(
                         }
                     }
             ) {
-                val maxVal = maxOf(focusByHour.maxOrNull() ?: 0f, appByHour.maxOrNull() ?: 0f, 1f) * 1.15f
+                val maxVal = activity.sharedScaleMaximum
                 val padTop = 8.dp.toPx()
                 val padBottom = 8.dp.toPx()
                 val chartH = (size.height - padTop - padBottom).coerceAtLeast(20f)
@@ -386,8 +438,10 @@ fun CircadianActivityCard(
                     drawPath(path = path, color = lineColor, style = Stroke(width = 2.6f, cap = StrokeCap.Round))
                 }
 
-                drawSmoothSeries(appByHour, Color(0xFFFB7185), Color(0x36FB7185))
                 drawSmoothSeries(focusByHour, NerdPalette.LimeAccent, Color(0x441D9BF0))
+                if (hasTrackedAppData) {
+                    drawSmoothSeries(appByHour, Color(0xFFFB7185), Color(0x36FB7185))
+                }
 
                 if (inspectedHour in 0..23) {
                     val ix = inspectedHour * stepX
@@ -413,8 +467,16 @@ fun CircadianActivityCard(
                     Text("Focus", style = MaterialTheme.typography.labelSmall, color = NerdPalette.TextSecondary)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFFB7185)))
-                    Text("Tracked apps", style = MaterialTheme.typography.labelSmall, color = NerdPalette.TextSecondary)
+                    Box(
+                        Modifier.size(8.dp).clip(CircleShape).background(
+                            if (hasTrackedAppData) Color(0xFFFB7185) else NerdPalette.TextMuted
+                        )
+                    )
+                    Text(
+                        if (hasTrackedAppData) "Tracked apps" else "Tracked apps · no data",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NerdPalette.TextSecondary
+                    )
                 }
             }
         }

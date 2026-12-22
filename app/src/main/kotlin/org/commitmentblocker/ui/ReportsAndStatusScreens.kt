@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,6 +116,7 @@ fun UsageReportsScreen(
     subscriptions: List<RecurringExpenseEntity>,
     adaptiveReport: AdaptiveAnalysisReport?,
     disciplineScore: DisciplineScoreBreakdown?,
+    usageTrackingAvailable: Boolean,
     resolveLabel: (String) -> String
 ) {
     val weeklyFocusBars = remember(focusSessions) {
@@ -254,7 +256,9 @@ fun UsageReportsScreen(
             CircadianActivityCard(
                 focusSessions = focusSessions,
                 usageSessions = usageSessions,
-                timezoneId = commitment?.timezoneId ?: ZoneId.systemDefault().id
+                historicalUsage = historicalUsage,
+                timezoneId = commitment?.timezoneId ?: ZoneId.systemDefault().id,
+                usageTrackingAvailable = usageTrackingAvailable
             )
         }
 
@@ -1021,6 +1025,7 @@ fun ProtectionStatusScreen(
                             color = NerdPalette.LimeAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Clip,
+                            textAlign = TextAlign.End,
                             modifier = Modifier
                                 .weight(1f)
                                 .basicMarquee()

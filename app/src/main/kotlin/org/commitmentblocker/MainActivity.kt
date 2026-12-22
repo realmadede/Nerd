@@ -589,7 +589,7 @@ private fun NerdAppRoot(
                     }
                 ) {
                     Text(
-                        text = "Nerd is 100% open-source, offline, and free with zero ads or tracking. If it helps you stay focused, give us a star on GitHub.",
+                        text = "Nerd's source is publicly available for noncommercial purposes under the PolyForm Noncommercial License 1.0.0. It works locally with zero ads or tracking. If it helps you stay focused, give us a star on GitHub.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = NerdPalette.TextSecondary
                     )

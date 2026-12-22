@@ -1,0 +1,2 @@
+- The daily rhythm chart now reflects your recent week instead of combining all past activity.
+- License details are easier to find in About Nerd. Nerd is now licensed for noncommercial use; please read the terms before using or sharing it.

@@ -1,12 +1,10 @@
 # Licensing & Third-Party Dependency Audit
 
-## Project License: GPL-3.0-or-later
+## Project License: PolyForm Noncommercial License 1.0.0
 
-**Nerd** is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**.
+Nerd's source code is licensed under the **PolyForm Noncommercial License 1.0.0** (`PolyForm-Noncommercial-1.0.0`). This is a source-available license, not an OSI-approved open-source license. It permits noncommercial purposes as described by the license; other purposes require separate permission from the licensor.
 
-### Rationale
-- **OSI-approved strong copyleft**: Guarantees that the enforcement engine, integrity checks, and any derivative forks remain genuinely open source, auditable, and free from proprietary lock-in, hidden ads, or closed-source bypasses.
-- **Compatible with Apache-2.0**: All AndroidX, Kotlin, Jetpack Compose, Room, DataStore, WorkManager, Hilt, Biometric, and Coroutines dependencies are licensed under Apache-2.0, which is one-way compatible with GPL-3.0-or-later.
+Third-party dependencies and assets retain their own licenses and notices. The project's license does not replace or relicense those components; consult their terms before redistribution.
 
 ## Design Attribution
 - UI craft and visual discipline follow **Unslop** by Damir Sokolovsky (`@heydamir`, licensed under **CC-BY-4.0**).
@@ -29,4 +27,4 @@
 | AndroidX Test & Espresso (`androidx.test.*`) | Apache-2.0 | Instrumentation testing (test-only) |
 | Robolectric (`org.robolectric:robolectric`) | MIT | Local JVM Android unit testing (test-only) |
 
-No proprietary blocking SDKs, advertising SDKs, analytics trackers, or closed-source binaries are included.
+No proprietary blocking SDKs, advertising SDKs, analytics trackers, or closed-source binaries are included. This inventory is informational and does not change the terms of the project or third-party licenses.

@@ -252,7 +252,8 @@ fun UsageReportsScreen(
         item {
             CircadianActivityCard(
                 focusSessions = focusSessions,
-                usageSessions = usageSessions
+                usageSessions = usageSessions,
+                timezoneId = commitment?.timezoneId ?: ZoneId.systemDefault().id
             )
         }
 
@@ -999,7 +1000,40 @@ fun ProtectionStatusScreen(
                     Text("About Nerd", style = MaterialTheme.typography.titleMedium)
                     AboutInfoRow("Version", "v${BuildConfig.VERSION_NAME}")
                     AboutInfoRow("Built by", "Bagomwa Raphael")
-                    AboutInfoRow("License", "GPL-3.0-or-later")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "License",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary,
+                            modifier = Modifier.width(72.dp)
+                        )
+                        Text(
+                            text = "PolyForm Noncommercial License 1.0.0",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                textDecoration = TextDecoration.Underline
+                            ),
+                            color = NerdPalette.LimeAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier
+                                .weight(1f)
+                                .basicMarquee()
+                                .clickable {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://polyformproject.org/licenses/noncommercial/1.0.0")
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                        )
+                    }
+                    HorizontalDivider(color = Color(0xFF2F3336))
                     AboutInfoRow("Privacy", "100% Local · Zero Telemetry")
                     Spacer(Modifier.height(6.dp))
                     GlassPillButton(

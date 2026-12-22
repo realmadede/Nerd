@@ -2,7 +2,7 @@
 
 **Effective Date:** December 21, 2026
 
-**Nerd** is a 100% open-source (`GPL-3.0-or-later`), local-first Android application built by Bagomwa Raphael. Your privacy is enforced by architecture, not just by policy.
+**Nerd** is a source-available, local-first Android application built by Bagomwa Raphael. Its source code is licensed under the PolyForm Noncommercial License 1.0.0. Your privacy is enforced by architecture, not just by policy.
 
 ## 1. Data Stored Locally on Your Device
 All information you enter or generate inside Nerd is stored exclusively on your Android device using local Room (SQLite) and DataStore storage:

@@ -1,4 +1,4 @@
-Nerd is a 100% open-source, local-first Android discipline instrument with zero accounts and zero telemetry.
+Nerd is a source-available, local-first Android discipline instrument licensed under the PolyForm Noncommercial License 1.0.0 for noncommercial purposes. It has zero accounts and zero telemetry.
 
 Features:
 - Immutable App Commitments via Android Device Owner (30-120 min independent daily limits, minimum 14 days, managed Chrome URL blocking, lockdown schedules, automatic grayscale).

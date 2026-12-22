@@ -1,7 +1,9 @@
 package org.commitmentblocker.ui.components
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -280,25 +282,17 @@ fun DisciplineHeatmapCard(
 @Composable
 fun CircadianActivityCard(
     focusSessions: List<FocusSessionEntity>,
-    usageSessions: List<UsageSessionSummary>
+    usageSessions: List<UsageSessionSummary>,
+    timezoneId: String
 ) {
     val haptic = LocalHapticFeedback.current
-    val zone = remember { ZoneId.systemDefault() }
-    val focusByHour = remember(focusSessions) {
-        FloatArray(24).also { arr ->
-            focusSessions.forEach { s ->
-                val hr = Instant.ofEpochMilli(s.startedAtEpochMs).atZone(zone).hour
-                if (hr in 0..23) arr[hr] += s.completedMillis / 60_000f
-            }
-        }
+    val zone = remember(timezoneId) { ZoneId.of(timezoneId) }
+    val today = LocalDate.now(zone)
+    val activity = remember(focusSessions, usageSessions, today, zone) {
+        calculateCircadianActivityAverages(focusSessions, usageSessions, today, zone)
     }
-    val appByHour = remember(usageSessions) {
-        FloatArray(24).also { arr ->
-            usageSessions.forEach { s ->
-                if (s.hourOfDay in 0..23) arr[s.hourOfDay] += s.durationMillis / 60_000f
-            }
-        }
-    }
+    val focusByHour = activity.focusMinutesByHour
+    val appByHour = activity.trackedAppMinutesByHour
     var inspectedHour by remember { mutableIntStateOf(-1) }
 
     LiquidGlassSurface(
@@ -312,10 +306,10 @@ fun CircadianActivityCard(
                 Text("24-hour rhythm", style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = if (inspectedHour in 0..23) {
-                        "%02d:00 · Focus ${focusByHour[inspectedHour].roundToInt()}m · Tracked apps ${appByHour[inspectedHour].roundToInt()}m"
+                        "%02d:00 · Focus ${focusByHour[inspectedHour].roundToInt()}m/day · Tracked apps ${appByHour[inspectedHour].roundToInt()}m/day"
                             .format(inspectedHour)
                     } else {
-                        "Focus vs. tracked apps by hour · Tap to inspect"
+                        "Last 7 days · daily average · Tap to inspect"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (inspectedHour >= 0) NerdPalette.LimeAccent else NerdPalette.TextSecondary

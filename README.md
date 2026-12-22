@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/realmadede/Nerd/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/realmadede/Nerd/actions/workflows/ci.yml)
 [![Download APK](https://img.shields.io/github/v/release/realmadede/Nerd?label=Download%20APK&color=2D6A3E)](https://github.com/realmadede/Nerd/releases/latest/download/Nerd-latest.apk)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3--or--later-blue.svg)](LICENSE)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84.svg?logo=android&logoColor=white)](https://developer.android.com)
 
 ### Official Preview — Meet Nerd
@@ -11,13 +11,13 @@ https://github.com/user-attachments/assets/84764634-1094-4fbb-b458-187743726802
 
 ## About This Repository
 
-**Nerd** is a 100% open-source (`GPL-3.0-or-later`), local-first, native Android discipline app built in Kotlin, Jetpack Compose, and optical Liquid Glass (`io.github.kyant0:backdrop`). It helps you lock in digital habits when thinking clearly and keeps all your data strictly on your phone—with **zero accounts, zero ads, and zero telemetry**, packaged into a **~2.3 MB** R8-optimized APK.
+**Nerd** is a source-available, local-first, native Android discipline app built in Kotlin, Jetpack Compose, and optical Liquid Glass (`io.github.kyant0:backdrop`). Its source is licensed under the **PolyForm Noncommercial License 1.0.0**, which permits noncommercial use. Nerd keeps your data strictly on your phone—with **zero accounts, zero ads, and zero telemetry**, packaged into a **~2.3 MB** R8-optimized APK.
 
 Inside one cohesive native app, **Nerd** combines:
 - **Immutable Shield (App, Website, Notification & Schedule Blocking)**: Lock independent daily usage limits (30–120 min) for any installed apps for at least 14 consecutive days, add blocked websites across major browsers, and configure daily lockdown windows. Works on standard phones with **no ADB required** via Usage Access + Accessibility (with instant `TYPE_ACCESSIBILITY_OVERLAY` blocking, optional locked-app notification & quick-reply suppression, and monotonic foreground ticking), and upgrades to OS-level suspension & uninstall lock if optional **Device Owner** is provisioned.
 - **Focus Mode, Automatic Pomodoro & Habits**: Bold **Barlow Condensed** **Timer**, **Stopwatch**, and automatic **Pomodoro cycles** (`5/15m`, `5/10m`, `10/20m` short/long breaks with completion chime + vibration), mode-aware controls, automatic Do Not Disturb (DND), optional 10-second Mindful Pause, linked To-Do tasks, Daily Habits, Quick Settings Tile, and a flagship **4×2 X Lights-Out Home Screen Widget** with live ticking countdown, circular Discipline Score ring, ticked commitment progress meter, and 1-tap Focus toggle.
 - **Private Expenses, Subscriptions & Quantitative Charts**: Multi-currency local ledger (`TZS` default, `USD`, `EUR`, `GBP`, `KES`, `UGX`) with a compact Calendar Period selector (*This Week*, *Last Week*, *This Month*, *Last Month*, *Last 90 Days*), inline Liquid Glass Calendar for logging/editing past dates, searchable date-grouped *All Entries* modal built for 500+ records, editable/deletable monthly budgets across all 6 currencies, **Subscriptions tracker** with offline **7-day & 3-day renewal notifications**, income ledger, instant PIN/Biometric re-lock, quantitative charts (**Catmull-Rom cubic spline + OLS burn-rate projection + ±1σ volatility band**, dual-series Income vs. Spend bars, Shannon entropy category concentration), and **official Nerd-branded PDF statements** sealed with offline SHA-256 + Android Keystore HMAC verification (**Verify PDF**).
-- **Rich Real-Data Insights**: Unified 0–100 Daily Discipline Score, 7-day Focus chart, Tracked App Usage & Opens + 7-day screen-time trend, **8-week (56-day) consistency heatmap**, interactive **24-hour circadian rhythm** (Focus vs. Tracked apps), Habit streaks, Financial Pulse snapshot, and post-Day-14 **Adaptive Analysis**.
+- **Rich Real-Data Insights**: Unified 0–100 Daily Discipline Score, 7-day Focus chart, Tracked App Usage & Opens + 7-day screen-time trend, **8-week (56-day) consistency heatmap**, interactive **24-hour circadian rhythm** (last 7 days' average Focus vs. tracked app minutes by hour), Habit streaks, Financial Pulse snapshot, and post-Day-14 **Adaptive Analysis**.
 - **Encrypted Backup, Scheduled Drive Auto-Sync & Auto-Updater**: AES-256-GCM passphrase-encrypted `.nerdbackup` export/restore (with show/hide eye toggle, passphrase verification, and shake + haptic feedback), automatic provider detection (**Google Drive, OneDrive, Samsung, Nextcloud, Proton Drive, Dropbox**) with scheduled **24h / 7d / 30d Auto-Sync** & brief local sync notifications via Android's native Storage Access Framework, and automatic background GitHub Releases update prefetch with SHA-256 digest verification and one-tap in-app install.
 
 > **Core Product Principle**
@@ -34,13 +34,13 @@ Inside one cohesive native app, **Nerd** combines:
   <img src="docs/images/play-protect-block.png" alt="Google Play Protect blocking sideloaded Nerd APK" width="280" />
 </p>
 
-When installing `Nerd-latest.apk` for the first time from GitHub, you may see a strict **Google Play Protect** block with only an **OK** button (no *"Install anyway"* option). **This is normal when sideloading an open-source app blocker outside the Google Play Store.**
+When installing `Nerd-latest.apk` for the first time from GitHub, you may see a strict **Google Play Protect** block with only an **OK** button (no *"Install anyway"* option). **This can happen when sideloading an app blocker outside the Google Play Store.**
 
 #### Why is it strictly blocked instead of a normal warning?
 Google Play Protect's **Enhanced Fraud Protection** automatically hard-blocks *any* sideloaded APK (downloaded from a browser or file manager) that declares sensitive system permissions—specifically **`BIND_ACCESSIBILITY_SERVICE`** (`AccessibilityService`) or **`BIND_DEVICE_ADMIN`**.
 - **Nerd requires Accessibility** so it can detect when a locked app hits its daily limit (or enters a Focus/Lockdown window) and automatically close it.
 - Play Protect does **not** mean Nerd contains malware—it triggers automatically on every non-Play-Store app with those permissions.
-- **100% verifiable:** Nerd is completely open-source (`GPL-3.0-or-later`) with **zero ads, zero accounts, and zero telemetry**. Every line of code is public in this repository and the APK is built transparently by GitHub Actions (or you can build it yourself from source).
+- **100% verifiable:** Nerd's source code is public in this repository under the **PolyForm Noncommercial License 1.0.0**. The APK is built transparently by GitHub Actions (or you can build it yourself for a permitted noncommercial purpose).
 
 #### How to Install Safely (Step-by-Step)
 1. Open the **Google Play Store** app on your phone.
@@ -64,7 +64,7 @@ Google Play Protect's **Enhanced Fraud Protection** automatically hard-blocks *a
 - **No-ADB Live Accessibility Enforcement + Optional Device Owner**: Standard installs enforce daily limits mid-session, lockdown windows, Focus app-locking, blocked websites (Chrome, Brave, Edge, Firefox, Samsung Internet, Opera), and the 10-second Mindful Pause. Optional Device Owner adds OS-level `setPackagesSuspended()` and `setUninstallBlocked()`.
 - **Tamper-Resistant Timekeeping**: Uses `SystemClock.elapsedRealtime()` deltas and persisted time anchors (`TimeIntegrityEngine`) so changing the phone clock or timezone cannot grant early unlocks or double resets.
 - **Quantitative Expenses & Subscriptions**: Inline Liquid Glass calendar for past-date entries, OLS linear regression burn-rate forecast with `±1σ√Δt` confidence band and $R^2$, Shannon concentration index, and automatic offline 7-day / 3-day subscription renewal alerts.
-- **Insights & Post-Day-14 Adaptive Analysis**: Real-data 0–100 Daily Discipline Score, 8-week (56-day) consistency heatmap, 24-hour Focus vs. distraction circadian curve, Habit streaks, Financial Pulse, and observational post-Day-14 recommendations.
+- **Insights & Post-Day-14 Adaptive Analysis**: Real-data 0–100 Daily Discipline Score, 8-week (56-day) consistency heatmap, 24-hour Focus vs. tracked-app rhythm averaged over the last 7 days, Habit streaks, Financial Pulse, and observational post-Day-14 recommendations.
 - **Official Cryptographically Sealed PDF Statements**: Exports Nerd-branded A4 financial statements with embedded SHA-256 + Android Keystore HMAC seals verifiable offline in **Expenses → Verify PDF**.
 
 ## Module Architecture
@@ -108,7 +108,7 @@ Google Play Protect's **Enhanced Fraud Protection** automatically hard-blocks *a
 - [Licensing & Dependency Audit](docs/LICENSES.md)
 
 ## License
-Licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE) and [docs/LICENSES.md](docs/LICENSES.md).
+Nerd's source code is available under the **PolyForm Noncommercial License 1.0.0**. It is source-available, not an OSI-approved open-source license; use is permitted only for noncommercial purposes under the license terms. See [LICENSE](LICENSE) and [docs/LICENSES.md](docs/LICENSES.md).
 
 ---
 

@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/realmadede/Nerd/releases">
-    <img src="https://img.shields.io/github/v/release/realmadede/Nerd?style=for-the-badge&logo=github&logoColor=white&label=RELEASE&color=00BA7C&labelColor=16181C" alt="Release" />
+    <img src="docs/images/badges/release.svg" alt="Release v5.0.0" />
   </a>
   <a href="https://github.com/realmadede/Nerd/releases/latest/download/Nerd-latest.apk">
     <img src="docs/images/badges/download.svg" alt="Download APK" />

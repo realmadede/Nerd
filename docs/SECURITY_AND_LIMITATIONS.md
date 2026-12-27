@@ -6,7 +6,7 @@
 
 1. **Engine-Enforced Immutability**: All 14 prohibited mutations (editing limits, adding/removing apps, pausing, cancelling, resetting usage, adding extra minutes, temporary unlocks, changing duration/expiration) are rejected at the domain engine (`CommitmentEngine`) and persistence layers, not merely hidden in the UI.
 2. **Two Enforcement Tiers (Honest Separation)**:
-   - **Standard No-ADB Mode (Default)**: Uses `UsageStatsManager` + `CommitmentAccessibilityService` + `ForegroundMonitorService` for live monotonic foreground tracking, instant `TYPE_ACCESSIBILITY_OVERLAY` blocking + `GLOBAL_ACTION_HOME` kick-out, optional `BlockedAppNotificationListenerService` notification & quick-reply suppression, Focus app-locking, lockdown windows, browser URL blocking (Chrome, Brave, Edge, Firefox, Samsung Internet, Opera), and the optional 10-second Mindful Pause.
+   - **Standard No-ADB Mode (Default)**: Uses `UsageStatsManager` + `CommitmentAccessibilityService` ("Nerd Shield") + `ForegroundMonitorService` + Device Admin (`<force-lock />`) for live monotonic foreground tracking, instant `TYPE_ACCESSIBILITY_OVERLAY` blocking + `GLOBAL_ACTION_HOME` kick-out, Uninstall lock + Settings guard (blocking Force stop / Uninstall / Deactivate screens during active commitments), optional Bedtime Lock (`lockNow()`), optional `BlockedAppNotificationListenerService` notification & quick-reply suppression, Focus app-locking, lockdown windows, browser URL blocking (Chrome, Brave, Edge, Firefox, Samsung Internet, Opera), and the optional 10-second Mindful Pause.
    - **Device Owner Mode (Optional Power-User Upgrade)**: Adds OS-level `DevicePolicyManager.setPackagesSuspended()`, `setUninstallBlocked()`, and managed Chrome URL policies. `PolicyVerifier` never reports OS-level Device Owner protection unless Android confirms `isDeviceOwnerApp()`, `isAdminActive()`, and `isUninstallBlocked()`.
 3. **Keystore HMAC Integrity & Fail-Closed Behavior**: Active commitment records are signed with an `HmacSHA256` key in `AndroidKeyStore`. If Room data is missing or fails HMAC verification while the secondary protection marker is active, `EnforcementCoordinator` fails closed by keeping tracked packages locked rather than silently unlocking them.
 4. **Essential System Safety**: Android Settings, emergency calling, dialer/telecom, SystemUI, and the default home launcher are strictly excluded from blocking and suspension.
@@ -15,8 +15,8 @@
 ## Known Android Limitations & Honest Bypass Assessment
 
 ### 1. Standard Mode vs. Device Owner Mode
-- In **Standard Mode** (without ADB Device Owner), Android does not allow an app to block its own uninstallation or prevent a user from turning off its Accessibility Service in Android Settings. Standard Mode protects against impulsive app opens and scrolling while remaining accessible to everyday Android users.
-- In **Device Owner Mode**, Android enforces OS-level package suspension and blocks ordinary uninstallation.
+- In **Standard Mode** (without ADB Device Owner), Nerd requires an active Device Admin (Android greys out *Uninstall* until the commitment ends and releases admin automatically) and Accessibility ("Nerd Shield") to guard Nerd's App info, *Force stop*, and *Deactivate* screens. Because the Settings guard inspects on-screen text, OEM Settings builds and uncommon locales can differ.
+- In **Device Owner Mode**, Android enforces OS-level package suspension and blocks ordinary uninstallation at the system policy layer without relying on UI text guards.
 
 ### 2. System Applications & Unsuspendable Packages
 - Packages running under `SYSTEM_UID`, critical OS components, default dialer/emergency apps, and the active home launcher cannot and must not be suspended.

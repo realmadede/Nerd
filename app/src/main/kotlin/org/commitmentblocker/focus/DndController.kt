@@ -20,6 +20,10 @@ class DndController @Inject constructor(
     private val notificationManager: NotificationManager
         get() = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+    private val prefs by lazy {
+        context.getSharedPreferences("nerd_dnd_state", Context.MODE_PRIVATE)
+    }
+
     @Volatile
     private var previousInterruptionFilter: Int? = null
 
@@ -37,8 +41,13 @@ class DndController @Inject constructor(
     fun enableFocusDnd(): Boolean {
         if (!hasDndPermission()) return false
         return try {
-            if (previousInterruptionFilter == null) {
-                previousInterruptionFilter = notificationManager.currentInterruptionFilter
+            val saved = previousInterruptionFilter ?: readPersistedFilter()
+            if (saved == null) {
+                val current = notificationManager.currentInterruptionFilter
+                previousInterruptionFilter = current
+                prefs.edit().putInt(KEY_PREV_FILTER, current).apply()
+            } else {
+                previousInterruptionFilter = saved
             }
             // Priority-only DND silences distracting notifications while allowing alarms/starred calls
             notificationManager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
@@ -49,17 +58,23 @@ class DndController @Inject constructor(
     }
 
     fun restorePreviousDndState(): Boolean {
-        if (!hasDndPermission()) {
-            previousInterruptionFilter = null
-            return false
-        }
+        val saved = previousInterruptionFilter ?: readPersistedFilter()
+        previousInterruptionFilter = null
+        prefs.edit().remove(KEY_PREV_FILTER).apply()
+        if (!hasDndPermission()) return false
         return try {
-            val target = previousInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL
+            val target = saved ?: NotificationManager.INTERRUPTION_FILTER_ALL
             notificationManager.setInterruptionFilter(target)
-            previousInterruptionFilter = null
             true
         } catch (_: SecurityException) {
             false
         }
+    }
+
+    private fun readPersistedFilter(): Int? =
+        if (prefs.contains(KEY_PREV_FILTER)) prefs.getInt(KEY_PREV_FILTER, NotificationManager.INTERRUPTION_FILTER_ALL) else null
+
+    companion object {
+        private const val KEY_PREV_FILTER = "prev_interruption_filter"
     }
 }

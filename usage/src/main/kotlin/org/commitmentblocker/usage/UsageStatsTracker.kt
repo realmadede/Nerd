@@ -3,20 +3,25 @@ package org.commitmentblocker.usage
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
 import android.os.PowerManager
 import android.os.SystemClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.commitmentblocker.commitment.AppFamilyPolicy
+import org.commitmentblocker.commitment.CommitmentAppRule
 import org.commitmentblocker.commitment.DailyResetEvaluator
 import org.commitmentblocker.commitment.ScheduleEvaluator
 import org.commitmentblocker.commitment.ShieldTimeWindow
 import org.commitmentblocker.enforcement.EnforcementCoordinator
+import org.commitmentblocker.enforcement.ReconciliationOutcome
 import org.commitmentblocker.persistence.AppPreferencesDataStore
 import org.commitmentblocker.persistence.CommitmentLoadResult
 import org.commitmentblocker.persistence.CommitmentRepository
 import org.commitmentblocker.persistence.FocusAndTodoDao
 import org.commitmentblocker.persistence.UsageSessionEntity
+import org.commitmentblocker.persistence.WidgetRefreshSignal
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
@@ -52,53 +57,110 @@ class UsageStatsTracker @Inject constructor(
     @Volatile
     private var lastLiveTickPackage: String? = null
 
-    suspend fun reconcileUsageAndEnforce() = reconcileMutex.withLock {
-        val (trustedNow, _) = enforcementCoordinator.evaluateTrustedClock()
+    suspend fun reconcileUsageAndEnforce(): ReconciliationOutcome = reconcileMutex.withLock {
         val loadResult = repository.loadVerifiedActiveCommitment()
         if (loadResult !is CommitmentLoadResult.Valid) {
-            CommitmentAccessibilityService.clearAllBlockedPackages()
+            val outcome = enforcementCoordinator.reconcile()
+            if (loadResult is CommitmentLoadResult.None) {
+                CommitmentAccessibilityService.clearAllBlockedPackages()
+            } else if (loadResult is CommitmentLoadResult.CorruptedOrMissing) {
+                // Fail closed on standard Android installs too: keep previously protected apps locked.
+                loadResult.fallbackProtectedPackages.forEach { pkg ->
+                    CommitmentAccessibilityService.kickOutIfInForeground(
+                        targetPackage = pkg,
+                        title = "Protection check needed",
+                        subtitle = "Open Nerd to verify your active commitment."
+                    )
+                }
+            }
             lastLiveTickElapsedMs = 0L
             lastLiveTickPackage = null
-            enforcementCoordinator.reconcile()
-            return@withLock
+            return@withLock outcome
         }
 
         val commitment = loadResult.commitment
-        // First ensure daily reset / expiration is up-to-date
+        // First ensure trusted clock, daily reset, and expiration are reconciled in one pass
         val outcome = enforcementCoordinator.reconcile()
+        val trustedNow = outcome.trustedNowEpochMs
         if (outcome.expiredNow) {
             CommitmentAccessibilityService.clearAllBlockedPackages()
             lastLiveTickElapsedMs = 0L
             lastLiveTickPackage = null
-            return@withLock
+            return@withLock outcome
         }
         if (outcome.failClosedTriggered) {
-            return@withLock
+            return@withLock outcome
         }
 
-        val trackedPackages = commitment.apps.map { it.packageName }.toSet()
+        val activeRules = commitment.apps
+            .filterNot { it.isExpiredAt(trustedNow, commitment.expiresAtEpochMs) }
+        val trackedPackages = activeRules.map { it.packageName }.toSet()
+        val installedApps = queryInstalledLauncherApps()
+        val installedLabelMap = installedApps.toMap()
+        val trackedLabels = activeRules.associate { rule ->
+            rule.packageName to (installedLabelMap[rule.packageName] ?: resolveAppLabel(rule.packageName))
+        }
+
+        // Map every installed sibling (e.g., com.instagram.lite) -> its parent tracked package (com.instagram.android)
+        // excluding any independently tracked package so two tracked apps never cancel each other out.
+        val siblingToCanonical = HashMap<String, String>()
+        activeRules.forEach { rule ->
+            siblingToCanonical[rule.packageName] = rule.packageName
+            AppFamilyPolicy.findInstalledSiblings(
+                rule = rule,
+                ruleLabel = trackedLabels[rule.packageName],
+                installedApps = installedApps,
+                allTrackedPackages = trackedPackages
+            ).forEach { siblingPkg -> siblingToCanonical[siblingPkg] = rule.packageName }
+        }
+        fun resolveCanonicalTracked(pkg: String?): String? {
+            if (pkg.isNullOrBlank()) return null
+            siblingToCanonical[pkg]?.let { return it }
+            val matched = AppFamilyPolicy.findMatchingRule(
+                packageName = pkg,
+                appLabel = installedLabelMap[pkg] ?: resolveAppLabelOrNull(pkg),
+                activeRules = activeRules,
+                trackedLabels = trackedLabels
+            )
+            return matched?.packageName
+        }
+
         val nowWall = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
         val todayIso = dailyResetEvaluator.currentLocalDate(trustedNow, commitment.timezoneId).toString()
+        CommitmentAccessibilityService.setBlockedCacheMetadata(commitment.id, todayIso)
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val isScreenInteractive = powerManager.isInteractive
 
         val activeAccessibility = CommitmentAccessibilityService.activeInstance
         var anyReachedLimit = false
+        var usageRecorded = false
 
-        if (activeAccessibility != null) {
+        val elapsedGapMs = if (lastLiveTickElapsedMs > 0L) (nowElapsed - lastLiveTickElapsedMs).coerceAtLeast(0L) else 0L
+        val useLiveAccessibilityPath = activeAccessibility != null && elapsedGapMs <= MAX_SINGLE_TICK_MS
+
+        if (useLiveAccessibilityPath) {
             // Primary path: direct monotonic foreground tick via live AccessibilityService.
-            // Completely immune to Samsung/OEM UsageStatsManager.queryEvents() flush delays.
-            val liveFg = try {
+            // Scans all visible interactive windows (catching split-screen, PiP, and pop-up windows!).
+            val visiblePackages = activeAccessibility.visibleInteractivePackages()
+            val trackedVisible = visiblePackages.firstNotNullOfOrNull { resolveCanonicalTracked(it) }
+            val rawLiveFg = try {
                 activeAccessibility.rootInActiveWindow?.packageName?.toString()
             } catch (_: Exception) {
                 null
             } ?: CommitmentAccessibilityService.currentForegroundPackage
+            // Ignore transient SystemUI notification shade so closing the shade doesn't double-count opens
+            val effectiveLiveFg = when {
+                trackedVisible != null -> trackedVisible
+                rawLiveFg == "com.android.systemui" -> lastLiveTickPackage
+                else -> resolveCanonicalTracked(rawLiveFg) ?: rawLiveFg
+            }
 
             val prevPkg = lastLiveTickPackage
             val prevElapsed = lastLiveTickElapsedMs
 
-            if (isScreenInteractive && prevPkg != null && prevPkg in trackedPackages && prevElapsed > 0L) {
+            // Credit elapsed time to the previously foreground tracked app (including the final slice on screen-off).
+            if (prevPkg != null && prevPkg in trackedPackages && prevElapsed > 0L) {
                 val deltaMs = (nowElapsed - prevElapsed).coerceIn(0L, MAX_SINGLE_TICK_MS)
                 if (deltaMs > 0L) {
                     val zone = ZoneId.of(commitment.timezoneId)
@@ -116,41 +178,44 @@ class UsageStatsTracker @Inject constructor(
                             hourOfDay = hour
                         )
                     )
-                    val isNewOpen = liveFg != prevPkg && liveFg in trackedPackages
                     val updated = repository.recordUsageDelta(
                         commitment = commitment,
                         packageName = prevPkg,
                         localDateIso = todayIso,
                         deltaMillis = deltaMs,
-                        incrementOpens = if (isNewOpen) 1 else 0,
+                        incrementOpens = 0,
                         trustedNowEpochMs = trustedNow
                     )
+                    usageRecorded = true
                     if (updated.isLimitReached) {
                         anyReachedLimit = true
                     }
                 }
-            } else if (isScreenInteractive && liveFg != null && liveFg in trackedPackages && liveFg != prevPkg) {
-                // Record app open immediately when entering a tracked app
+            }
+
+            // Separately credit an app open to the NEW foreground tracked app (never to prevPkg).
+            if (isScreenInteractive && effectiveLiveFg != null && effectiveLiveFg in trackedPackages && effectiveLiveFg != prevPkg) {
                 repository.recordUsageDelta(
                     commitment = commitment,
-                    packageName = liveFg,
+                    packageName = effectiveLiveFg,
                     localDateIso = todayIso,
                     deltaMillis = 0L,
                     incrementOpens = 1,
                     trustedNowEpochMs = trustedNow
                 )
+                usageRecorded = true
             }
 
-            lastLiveTickPackage = if (isScreenInteractive) liveFg else null
+            lastLiveTickPackage = if (isScreenInteractive) effectiveLiveFg else null
             lastLiveTickElapsedMs = nowElapsed
-            lastObservedForegroundPackage = if (isScreenInteractive) liveFg else null
+            lastObservedForegroundPackage = if (isScreenInteractive) effectiveLiveFg else null
             preferences.setLastUsageQueryEpochMs(nowWall)
         } else {
-            // Fallback path when AccessibilityService is off: UsageStatsManager.queryEvents
-            // Advance cursor only to the latest observed event timestamp (or keep a small overlap)
-            // so delayed OEM event flushes are never skipped.
+            // Fallback path when AccessibilityService is off OR after a >60s gap (e.g. ForegroundMonitorService
+            // was killed by OEM battery saver): query real UsageEvents so 15 minutes of continuous scrolling
+            // is NEVER clamped down to 1 minute!
             lastLiveTickPackage = null
-            lastLiveTickElapsedMs = 0L
+            lastLiveTickElapsedMs = if (activeAccessibility != null) nowElapsed else 0L
 
             val lastQueryWall = preferences.getLastUsageQueryEpochMs()
             val windowStart = when {
@@ -160,7 +225,11 @@ class UsageStatsTracker @Inject constructor(
             }
 
             if (nowWall > windowStart) {
-                val events = queryUsageEvents(windowStart, nowWall)
+                val rawEvents = queryUsageEvents(windowStart, nowWall)
+                val events = rawEvents.map { ev ->
+                    val canonical = resolveCanonicalTracked(ev.packageName)
+                    if (canonical != null && canonical != ev.packageName) ev.copy(packageName = canonical) else ev
+                }
                 val result = accumulator.computeUsage(
                     events = events,
                     trackedPackages = trackedPackages,
@@ -172,13 +241,16 @@ class UsageStatsTracker @Inject constructor(
                 )
 
                 lastObservedForegroundPackage = result.activeForegroundPackageAtEnd
+                if (activeAccessibility != null && isScreenInteractive) {
+                    val visibleTracked = activeAccessibility.visibleInteractivePackages()
+                        .firstNotNullOfOrNull { resolveCanonicalTracked(it) }
+                    lastLiveTickPackage = visibleTracked ?: result.activeForegroundPackageAtEnd
+                }
                 val latestEventTs = events.maxOfOrNull { it.timestampEpochMs }
-                val nextCursor = if (latestEventTs != null) {
-                    maxOf(latestEventTs + 1L, nowWall - EVENT_FLUSH_GRACE_MS)
-                } else if (result.activeForegroundPackageAtEnd != null) {
-                    nowWall
-                } else {
-                    maxOf(windowStart, nowWall - EVENT_FLUSH_GRACE_MS)
+                val nextCursor = when {
+                    latestEventTs != null -> maxOf(latestEventTs + 1L, nowWall - EVENT_FLUSH_GRACE_MS)
+                    result.activeForegroundPackageAtEnd != null -> nowWall
+                    else -> maxOf(windowStart, nowWall - EVENT_FLUSH_GRACE_MS)
                 }
                 preferences.setLastUsageQueryEpochMs(nextCursor.coerceAtMost(nowWall))
 
@@ -187,7 +259,7 @@ class UsageStatsTracker @Inject constructor(
                         UsageSessionEntity(
                             commitmentId = commitment.id,
                             packageName = session.packageName,
-                            localDateIso = todayIso,
+                            localDateIso = session.localDateIso,
                             startEpochMs = session.startEpochMs,
                             endEpochMs = session.endEpochMs,
                             durationMillis = session.durationMillis,
@@ -211,6 +283,7 @@ class UsageStatsTracker @Inject constructor(
                             incrementOpens = opens,
                             trustedNowEpochMs = trustedNow
                         )
+                        usageRecorded = true
                         if (updated.isLimitReached) {
                             anyReachedLimit = true
                         }
@@ -221,8 +294,18 @@ class UsageStatsTracker @Inject constructor(
             }
         }
 
-        if (anyReachedLimit) {
+        val finalOutcome = if (anyReachedLimit) {
             enforcementCoordinator.reconcile()
+        } else {
+            outcome
+        }
+
+        // Keep the Home Screen widget's per-app allowances fresh without redrawing every 5-second tick:
+        // a limit being hit is shown almost immediately, ordinary usage at most once a minute.
+        if (anyReachedLimit) {
+            WidgetRefreshSignal.sendThrottled(context, minIntervalMs = LIMIT_REACHED_WIDGET_REFRESH_MS)
+        } else if (usageRecorded) {
+            WidgetRefreshSignal.sendThrottled(context)
         }
 
         // Enforce live mid-session blocking via AccessibilityService on standard Android installs
@@ -235,48 +318,91 @@ class UsageStatsTracker @Inject constructor(
         val inLockdown = ScheduleEvaluator.isAnyWindowActive(schedules, trustedNow, commitment.timezoneId)
         val focusLocked = preferences.isFocusLockActiveNow()
 
+        val lockedRules = mutableListOf<CommitmentAppRule>()
         commitment.apps.forEach { rule ->
+            val siblings = AppFamilyPolicy.findInstalledSiblings(
+                rule = rule,
+                ruleLabel = trackedLabels[rule.packageName],
+                installedApps = installedApps,
+                allTrackedPackages = trackedPackages
+            )
             if (rule.isExpiredAt(trustedNow, commitment.expiresAtEpochMs)) {
                 CommitmentAccessibilityService.clearBlockedPackage(rule.packageName)
+                siblings.forEach { CommitmentAccessibilityService.clearBlockedPackage(it) }
                 return@forEach
             }
             val usage = todayUsages[rule.packageName]
             val limitReached = usage?.isLimitReached == true
             if (focusLocked || inLockdown || limitReached) {
-                val appLabel = try {
-                    val info = context.packageManager.getApplicationInfo(rule.packageName, 0)
-                    context.packageManager.getApplicationLabel(info).toString()
-                } catch (_: Exception) {
-                    "this app"
-                }
+                lockedRules += rule
+                val appLabel = trackedLabels[rule.packageName] ?: resolveAppLabel(rule.packageName)
                 val (title, subtitle) = when {
                     focusLocked -> "Focus mode active" to "$appLabel is locked while your Focus session is running."
                     inLockdown -> "Lockdown active" to "$appLabel is locked during your scheduled lockdown window."
                     else -> "Daily limit reached" to "You reached your ${rule.dailyLimitMinutes}m daily limit for $appLabel."
                 }
                 CommitmentAccessibilityService.kickOutIfInForeground(rule.packageName, title, subtitle)
+                siblings.forEach { siblingPkg ->
+                    CommitmentAccessibilityService.kickOutIfInForeground(siblingPkg, title, subtitle)
+                }
             } else {
                 CommitmentAccessibilityService.clearBlockedPackage(rule.packageName)
+                siblings.forEach { CommitmentAccessibilityService.clearBlockedPackage(it) }
             }
         }
+        CommitmentAccessibilityService.updateAutoBlockedDomains(
+            AppFamilyPolicy.companionDomainsFor(lockedRules, trackedLabels)
+        )
+        finalOutcome
     }
 
-    suspend fun recordSuspendedLaunchAttempt(packageName: String) {
+    suspend fun recordSuspendedLaunchAttempt(packageName: String) = reconcileMutex.withLock {
         val (trustedNow, _) = enforcementCoordinator.evaluateTrustedClock()
         val loadResult = repository.loadVerifiedActiveCommitment()
-        if (loadResult !is CommitmentLoadResult.Valid) return
+        if (loadResult !is CommitmentLoadResult.Valid) return@withLock
         val commitment = loadResult.commitment
-        if (commitment.apps.none { it.packageName == packageName }) return
+        val activeRules = commitment.apps.filterNot { it.isExpiredAt(trustedNow, commitment.expiresAtEpochMs) }
+        val trackedLabels = activeRules.associate { it.packageName to resolveAppLabel(it.packageName) }
+        val activeRule = AppFamilyPolicy.findMatchingRule(
+            packageName = packageName,
+            appLabel = resolveAppLabelOrNull(packageName),
+            activeRules = activeRules,
+            trackedLabels = trackedLabels
+        ) ?: return@withLock
 
         val todayIso = dailyResetEvaluator.currentLocalDate(trustedNow, commitment.timezoneId).toString()
         repository.recordUsageDelta(
             commitment = commitment,
-            packageName = packageName,
+            packageName = activeRule.packageName,
             localDateIso = todayIso,
             deltaMillis = 0L,
             incrementSuspendedAttempts = 1,
             trustedNowEpochMs = trustedNow
         )
+    }
+
+    private fun queryInstalledLauncherApps(): List<Pair<String, String>> = try {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        pm.queryIntentActivities(intent, 0)
+            .mapNotNull { info ->
+                val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+                val label = info.loadLabel(pm)?.toString().orEmpty()
+                pkg to label
+            }
+            .distinctBy { it.first }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private fun resolveAppLabel(pkg: String): String =
+        resolveAppLabelOrNull(pkg) ?: "this app"
+
+    private fun resolveAppLabelOrNull(pkg: String): String? = try {
+        val info = context.packageManager.getApplicationInfo(pkg, 0)
+        context.packageManager.getApplicationLabel(info).toString()
+    } catch (_: Exception) {
+        null
     }
 
     private fun queryUsageEvents(startMs: Long, endMs: Long): List<ForegroundEvent> {
@@ -311,5 +437,6 @@ class UsageStatsTracker @Inject constructor(
         private const val INITIAL_LOOKBACK_MS = 60_000L
         private const val EVENT_FLUSH_GRACE_MS = 15_000L
         private const val MAX_SINGLE_TICK_MS = 60_000L
+        private const val LIMIT_REACHED_WIDGET_REFRESH_MS = 10_000L
     }
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Opt-in via -PnerdTestOnly=true so developer builds can run `adb shell dpm remove-active-admin`,
+         while default debug builds stay normally sideloadable (testOnly=false). -->
+    <application android:testOnly="${nerdTestOnly}" tools:replace="android:testOnly" />
+</manifest>

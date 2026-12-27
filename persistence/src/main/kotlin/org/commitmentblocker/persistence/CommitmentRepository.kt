@@ -275,9 +275,12 @@ class CommitmentRepository @Inject constructor(
         commitment: Commitment,
         trustedNowEpochMs: Long
     ): Pair<Boolean, List<DailyAppUsage>> {
-        val today = dailyResetEvaluator.currentLocalDate(trustedNowEpochMs, commitment.timezoneId)
-        val todayIso = today.toString()
+        val rawToday = dailyResetEvaluator.currentLocalDate(trustedNowEpochMs, commitment.timezoneId)
         val lastResetIso = dao.getLastResetLocalDate(commitment.id)
+        // Defense-in-depth: never initialize fresh 0m rows for a date earlier than the latest recorded reset.
+        val lastResetDate = lastResetIso?.takeIf { it.isNotBlank() }?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        val today = if (lastResetDate != null && rawToday.isBefore(lastResetDate)) lastResetDate else rawToday
+        val todayIso = today.toString()
         val existingToday = dao.getDailyUsageForDate(commitment.id, todayIso)
 
         val resetNeeded = existingToday.isEmpty() && dailyResetEvaluator.shouldResetForDay(

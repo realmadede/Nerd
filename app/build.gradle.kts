@@ -13,13 +13,21 @@ android {
         applicationId = "org.commitmentblocker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 63
-        versionName = "4.8.2"
+        versionCode = 64
+        versionName = "5.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        // Installs NEXT TO the real app (own app id, own data, labelled "Nerd Debug") so testing never
+        // touches a real commitment, and it can be deleted afterwards without affecting the release app.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            manifestPlaceholders["nerdTestOnly"] =
+                (project.findProperty("nerdTestOnly")?.toString()?.toBooleanStrictOrNull() ?: false).toString()
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -55,7 +63,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.work.runtime.ktx)
 
     implementation(platform(libs.androidx.compose.bom))

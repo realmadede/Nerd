@@ -1,6 +1,85 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nerd</string>
-    <string name="device_admin_description">Enforces your immutable personal application commitments using Android Device Owner policies.</string>
-    <string name="accessibility_service_label">Nerd Usage Detector (Optional)</string>
+    <string name="device_admin_description">Protects your active Nerd commitment from uninstall and allows screen locking during Bedtime.</string>
+    <string name="accessibility_service_label">Nerd Shield</string>
+
+    <!-- ===== Home Screen widget ===== -->
+    <string name="widget_description">Your Shield commitment, Discipline Score and one-tap Focus.</string>
+
+    <!-- Kicker line (small caps above the hero) -->
+    <string name="widget_kicker_idle">NERD</string>
+    <string name="widget_kicker_shield">SHIELD · DAY %1$d OF %2$d</string>
+    <string name="widget_kicker_shield_short">DAY %1$d / %2$d</string>
+    <string name="widget_kicker_unverified">SHIELD · CHECK NERD</string>
+    <string name="widget_kicker_focus">FOCUS</string>
+    <string name="widget_kicker_focus_dnd">FOCUS · DND ON</string>
+    <string name="widget_kicker_pomodoro_focus">FOCUS · ROUND %1$d</string>
+    <string name="widget_kicker_short_break">SHORT BREAK · ROUND %1$d</string>
+    <string name="widget_kicker_long_break">LONG BREAK · ROUND %1$d</string>
+    <string name="widget_kicker_stopwatch">STOPWATCH</string>
+
+    <!-- Hero value -->
+    <string name="widget_hero_days">%1$dD</string>
+    <string name="widget_hero_ready">READY</string>
+    <string name="widget_hero_locked">LOCKED</string>
+
+    <!-- Subtitle -->
+    <string name="widget_sub_top_app">%1$s %2$d/%3$dm</string>
+    <string name="widget_sub_top_app_locked">%1$s · limit reached</string>
+    <string name="widget_sub_committed">Commitment locked</string>
+    <string name="widget_sub_idle">Tap play to focus</string>
+    <string name="widget_sub_unverified">Open Nerd to verify · apps stay locked</string>
+    <string name="widget_sub_focus_timer">Deep focus</string>
+    <string name="widget_sub_focus_stopwatch">Counting up</string>
+    <string name="widget_sub_focus_pomodoro">Round %1$d</string>
+    <string name="widget_sub_break">Rest up · next round soon</string>
+
+    <!-- Metrics -->
+    <string name="widget_metric_focus">Focus</string>
+    <string name="widget_metric_spent">Spent</string>
+
+    <!-- Mode chip (two lines: name over value) -->
+    <string name="widget_chip_timer">TIMER</string>
+    <string name="widget_chip_pomodoro">POMODORO</string>
+    <string name="widget_chip_stopwatch">STOPWATCH</string>
+    <string name="widget_chip_value_timer">%1$dm</string>
+    <string name="widget_chip_value_pomodoro">%1$d/%2$dm</string>
+    <string name="widget_chip_value_stopwatch">Count up</string>
+    <string name="widget_chip_phase_focus">FOCUS</string>
+    <string name="widget_chip_phase_short_break">SHORT BREAK</string>
+    <string name="widget_chip_phase_long_break">LONG BREAK</string>
+    <string name="widget_chip_value_round">Round %1$d</string>
+    <string name="widget_chip_value_skip">Skip ›</string>
+    <string name="widget_chip_action_pause">Pause</string>
+    <string name="widget_chip_action_end">End</string>
+    <string name="widget_chip_paused">PAUSED</string>
+    <string name="widget_cd_pause_focus">Pause focus</string>
+    <string name="widget_cd_resume_focus">Resume focus</string>
+    <string name="widget_cd_quick_expense">Log a quick expense</string>
+
+    <!-- Expanded layout -->
+    <string name="widget_resets_in">Resets in %1$s</string>
+    <plurals name="widget_sites_blocked">
+        <item quantity="one">%1$d site blocked</item>
+        <item quantity="other">%1$d sites blocked</item>
+    </plurals>
+    <string name="widget_footer_join">%1$s · %2$s</string>
+    <string name="widget_app_value">%1$d/%2$dm</string>
+    <string name="widget_app_locked">LOCKED</string>
+    <string name="widget_apps_empty">No tracked apps yet</string>
+
+    <!-- Accessibility -->
+    <string name="widget_cd_status_shield">Shield active</string>
+    <string name="widget_cd_status_focus">Focus running</string>
+    <string name="widget_cd_status_idle">No active commitment</string>
+    <string name="widget_cd_status_unverified">Commitment needs verification</string>
+    <string name="widget_cd_score">Discipline score %1$d out of 100</string>
+    <string name="widget_cd_progress">Commitment day %1$d of %2$d</string>
+    <string name="widget_cd_start_focus">Start %1$s focus</string>
+    <string name="widget_cd_stop_focus">Stop focus</string>
+    <string name="widget_cd_cycle_mode">Change focus mode. Currently %1$s</string>
+    <string name="widget_cd_skip_break">Skip break</string>
+    <string name="widget_cd_app_row">%1$s: %2$d of %3$d minutes used</string>
+    <string name="widget_cd_app_row_locked">%1$s: daily limit reached, locked until midnight</string>
 </resources>

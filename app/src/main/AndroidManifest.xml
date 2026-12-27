@@ -25,9 +25,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!--
-        Package visibility: request ONLY launcher-visible applications and default
-        home/dialer resolution needed for dynamic app selection and safety exclusions.
-        No INTERNET permission is requested; the application is strictly offline.
+        Package visibility: request ONLY launcher-visible applications, default home/dialer/alarm
+        handlers, and Settings/package-installer packages needed to load localized Settings guard terms.
     -->
     <queries>
         <intent>
@@ -41,6 +40,22 @@
         <intent>
             <action android:name="android.intent.action.DIAL" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
+        </intent>
+        <package android:name="com.android.settings" />
+        <package android:name="com.android.packageinstaller" />
+        <package android:name="com.google.android.packageinstaller" />
+        <package android:name="com.samsung.android.packageinstaller" />
+        <package android:name="com.miui.securitycenter" />
+        <package android:name="com.miui.packageinstaller" />
+        <package android:name="com.coloros.safecenter" />
+        <package android:name="com.oplus.safecenter" />
+        <package android:name="com.huawei.systemmanager" />
+        <package android:name="com.oplus.appdetail" />
+        <package android:name="com.coloros.appdetail" />
+        <package android:name="com.oneplus.packageinstaller" />
+        <package android:name="com.vivo.packageinstaller" />
     </queries>
 
     <application
@@ -142,11 +157,43 @@
                 android:value="Runs active Focus Mode countdown timer and Do Not Disturb lock." />
         </service>
 
-        <!-- Android Quick Settings Tile for 1-tap 25m DND Focus -->
+        <!-- Exact Doze wakeup alarm for Focus completion & Pomodoro transitions -->
+        <receiver
+            android:name="org.commitmentblocker.focus.FocusPhaseAlarmReceiver"
+            android:exported="false" />
+
+        <!-- Internal exact 1h & 30m Timetable reminders + Habit cues (not exported to prevent spoofing) -->
+        <receiver
+            android:name="org.commitmentblocker.focus.TimetableAlarmReceiver"
+            android:exported="false" />
+
+        <!-- Re-arms Timetable & Habit alarms on device boot, update, or clock/timezone changes -->
+        <receiver
+            android:name="org.commitmentblocker.focus.TimetableBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- WorkManager SystemForegroundService specialUse declaration required on Android 14-16 (targetSdk 36) -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="specialUse"
+            tools:node="merge">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Reconciles active commitment limits and daily midnight resets." />
+        </service>
+
+        <!-- Android Quick Settings Tile for 1-tap Focus -->
         <service
             android:name="org.commitmentblocker.focus.NerdFocusTileService"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@drawable/ic_qs_nerd_focus"
             android:label="Nerd Focus"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -170,13 +217,21 @@
             android:launchMode="singleTask"
             android:taskAffinity="" />
 
-        <!-- Flagship Home Screen Widget (Nerd 4x2 Smoked Glass Command) -->
+        <!-- Nerd Home Screen widget (responsive compact / 4x2 / 4x3 / 4x4).
+             Not exported: the launcher/system reach it through AppWidget broadcasts, and its own
+             refresh + mode-chip actions only ever come from Nerd itself. -->
         <receiver
             android:name="org.commitmentblocker.widget.NerdWidgetProvider"
-            android:exported="true"
+            android:exported="false"
             android:label="Nerd">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <!-- Midnight / clock changes: redraw so the day count, allowances and "today" metrics roll over -->
+            <intent-filter>
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

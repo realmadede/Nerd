@@ -1,6 +1,9 @@
 package org.commitmentblocker.security
 
+import android.Manifest
 import android.app.AppOpsManager
+import android.app.NotificationManager
+import android.app.admin.DeviceAdminInfo
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -55,7 +58,9 @@ class PolicyVerifier @Inject constructor(
 
     fun isAdminActive(): Boolean =
         try {
-            dpm.isAdminActive(adminComponent())
+            val admin = adminComponent()
+            isDeviceOwner() ||
+                (dpm.isAdminActive(admin) && dpm.hasGrantedPolicy(admin, DeviceAdminInfo.USES_POLICY_FORCE_LOCK))
         } catch (_: Exception) {
             false
         }
@@ -83,7 +88,32 @@ class PolicyVerifier @Inject constructor(
                 context.packageName
             )
         }
-        return mode == AppOpsManager.MODE_ALLOWED
+        return mode == AppOpsManager.MODE_ALLOWED ||
+            (
+                mode == AppOpsManager.MODE_DEFAULT &&
+                    context.checkCallingOrSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS) ==
+                    PackageManager.PERMISSION_GRANTED
+                )
+    }
+
+    fun isDndPermissionGranted(): Boolean = try {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.isNotificationPolicyAccessGranted
+    } catch (_: Exception) {
+        false
+    }
+
+    fun areNotificationsEnabled(): Boolean = try {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val runtimeGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        runtimeGranted && nm.areNotificationsEnabled()
+    } catch (_: Exception) {
+        false
     }
 
     fun isPackageEligibleForSuspension(packageName: String): Pair<Boolean, String?> {
@@ -149,11 +179,14 @@ class PolicyVerifier @Inject constructor(
     fun runPreActivationValidation(
         selectedPackages: List<String>,
         storageOperational: Boolean,
-        rebootRecoveryConfigured: Boolean
+        rebootRecoveryConfigured: Boolean,
+        settingsGuardEnabled: Boolean
     ): ValidationReport {
         val deviceOwner = isDeviceOwner()
         val adminActive = isAdminActive()
         val usageGranted = isUsageStatsPermissionGranted()
+        val dndGranted = isDndPermissionGranted()
+        val notificationsGranted = areNotificationsEnabled()
 
         val ineligible = selectedPackages.mapNotNull { pkg ->
             val (eligible, reason) = isPackageEligibleForSuspension(pkg)
@@ -191,9 +224,37 @@ class PolicyVerifier @Inject constructor(
             CapabilityCheckResult(
                 id = CapabilityCheckId.USAGE_MONITORING_OPERATIONAL,
                 passed = usageGranted,
-                summary = if (usageGranted) "Usage Access ready" else "Usage Access needed",
+                summary = if (usageGranted) "Usage Access on" else "Usage Access required",
                 failureReason = if (usageGranted) null else
-                    "Allow Usage Access in System → Permissions"
+                    "Required to track daily app minutes accurately"
+            ),
+            CapabilityCheckResult(
+                id = CapabilityCheckId.SETTINGS_GUARD_ENABLED,
+                passed = settingsGuardEnabled,
+                summary = if (settingsGuardEnabled) "Accessibility on" else "Accessibility required",
+                failureReason = if (settingsGuardEnabled) null else
+                    "Required for app, Lite/sibling, website, and force-stop blocking"
+            ),
+            CapabilityCheckResult(
+                id = CapabilityCheckId.DEVICE_ADMIN_PROTECTION,
+                passed = deviceOwner || adminActive,
+                summary = if (deviceOwner || adminActive) "Uninstall lock on" else "Uninstall lock required",
+                failureReason = if (deviceOwner || adminActive) null else
+                    "Required so Nerd cannot be uninstalled until your commitment ends"
+            ),
+            CapabilityCheckResult(
+                id = CapabilityCheckId.DND_PERMISSION,
+                passed = dndGranted,
+                summary = if (dndGranted) "Do Not Disturb on" else "Do Not Disturb required",
+                failureReason = if (dndGranted) null else
+                    "Required so Focus Mode silences distractions reliably"
+            ),
+            CapabilityCheckResult(
+                id = CapabilityCheckId.NOTIFICATIONS_PERMISSION,
+                passed = notificationsGranted,
+                summary = if (notificationsGranted) "Notifications on" else "Notifications required",
+                failureReason = if (notificationsGranted) null else
+                    "Required so background protection stays active"
             ),
             CapabilityCheckResult(
                 id = CapabilityCheckId.PERSISTENT_STORAGE_OPERATIONAL,

@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import org.commitmentblocker.persistence.WidgetRefreshSignal
 
 /**
  * DeviceAdminReceiver used for Device Owner provisioning.
@@ -25,7 +26,13 @@ class CommitmentDeviceAdminReceiver : DeviceAdminReceiver() {
     }
 
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
-        return "Disabling Commitment Blocker administrator is restricted during an active commitment."
+        return "Disabling Nerd's device admin removes uninstall protection and Bedtime screen lock for any active commitment."
+    }
+
+    override fun onDisabled(context: Context, intent: Intent) {
+        super.onDisabled(context, intent)
+        Log.w(TAG, "Device admin disabled for Nerd.")
+        WidgetRefreshSignal.send(context)
     }
 
     companion object {

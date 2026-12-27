@@ -166,4 +166,32 @@ class TimeIntegrityAndDailyResetTest {
         assertEquals(ClockTamperType.NONE, eval.tamperType)
         assertEquals(realWall + 5_000L, eval.trustedNowEpochMs)
     }
+
+    @Test
+    fun `backward wall-clock tampering cannot self-heal or rewind trusted time on subsequent ticks`() {
+        val zone = ZoneId.of("UTC")
+        val startWall = ZonedDateTime.of(2026, 12, 27, 22, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val anchor0 = timeEngine.initializeAnchor(bootId = 5L, nowElapsedRealtimeMs = 100_000L, nowWallClockMs = startWall)
+
+        // Tick 1: user sets phone clock back 3 hours (outside Bedtime window)
+        val tamperedWall1 = startWall - 3L * 3_600_000L
+        val eval1 = timeEngine.evaluate(
+            previousAnchor = anchor0,
+            currentBootId = 5L,
+            nowElapsedRealtimeMs = 105_000L,
+            nowWallClockMs = tamperedWall1
+        )
+        assertEquals(ClockTamperType.BACKWARD_JUMP_DETECTED, eval1.tamperType)
+        assertEquals(startWall + 5_000L, eval1.trustedNowEpochMs)
+
+        // Tick 2 (5 seconds later): tampered wall clock ticks +5s forward — must NOT self-heal to tampered past!
+        val eval2 = timeEngine.evaluate(
+            previousAnchor = eval1.updatedAnchor,
+            currentBootId = 5L,
+            nowElapsedRealtimeMs = 110_000L,
+            nowWallClockMs = tamperedWall1 + 5_000L
+        )
+        assertEquals(ClockTamperType.BACKWARD_JUMP_DETECTED, eval2.tamperType)
+        assertEquals(startWall + 10_000L, eval2.trustedNowEpochMs)
+    }
 }

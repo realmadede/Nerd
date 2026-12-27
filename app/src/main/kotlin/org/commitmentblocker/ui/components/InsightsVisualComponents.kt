@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -53,23 +52,15 @@ import kotlinx.coroutines.delay
 import org.commitmentblocker.analytics.UsageSessionSummary
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.DailyAppUsage
-import org.commitmentblocker.expenses.NerdPdfExporter
-import org.commitmentblocker.expenses.SubscriptionReminderMath
-import org.commitmentblocker.expenses.SupportedCurrency
+import org.commitmentblocker.focus.HabitGrowthMath
 import org.commitmentblocker.persistence.DailyHabitEntity
-import org.commitmentblocker.persistence.ExpenseBudgetEntity
-import org.commitmentblocker.persistence.ExpenseEntity
 import org.commitmentblocker.persistence.FocusSessionEntity
-import org.commitmentblocker.persistence.IncomeEntity
-import org.commitmentblocker.persistence.RecurringExpenseEntity
+import org.commitmentblocker.persistence.HabitLogEntity
 import org.commitmentblocker.ui.theme.NerdPalette
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
-import java.time.temporal.ChronoUnit
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -80,9 +71,9 @@ fun TrackedAppUsageInsightsCard(
     commitment: Commitment,
     todayUsage: List<DailyAppUsage>,
     historicalUsage: List<DailyAppUsage>,
+    today: LocalDate = LocalDate.now(),
     resolveLabel: (String) -> String
 ) {
-    val today = remember { LocalDate.now() }
     val usageByPkg = remember(todayUsage) { todayUsage.associateBy { it.packageName } }
     val last7Bars = remember(historicalUsage, today) {
         (6 downTo 0).map { offset ->
@@ -173,15 +164,32 @@ fun TrackedAppUsageInsightsCard(
 fun DisciplineHeatmapCard(
     focusSessions: List<FocusSessionEntity>,
     historicalUsage: List<DailyAppUsage>,
-    habits: List<DailyHabitEntity>
+    habits: List<DailyHabitEntity>,
+    habitLogs: List<HabitLogEntity> = emptyList(),
+    today: LocalDate = LocalDate.now()
 ) {
-    val today = remember { LocalDate.now() }
-    val days = remember(today, focusSessions, historicalUsage, habits) {
+    val habitTargets = remember(habits) {
+        habits.associate { it.id to it.targetValue.coerceAtLeast(1) }
+    }
+    val completedHabitDates = remember(habits, habitLogs, habitTargets) {
+        val dates = HashSet<String>()
+        habitLogs.forEach { log ->
+            val target = habitTargets[log.habitId] ?: 1
+            if (log.completedValue >= target) {
+                dates.add(log.localDateIso)
+            }
+        }
+        habits.forEach { h ->
+            if (h.lastCompletedDateIso.isNotBlank()) dates.add(h.lastCompletedDateIso)
+        }
+        dates
+    }
+    val days = remember(today, focusSessions, historicalUsage, completedHabitDates) {
         (55 downTo 0).map { offset ->
             val d = today.minusDays(offset.toLong())
             val iso = d.toString()
             val focusMins = (focusSessions.filter { it.localDateIso == iso }.sumOf { it.completedMillis } / 60_000L).toInt()
-            val habitHit = habits.any { it.lastCompletedDateIso == iso }
+            val habitHit = iso in completedHabitDates
             val shieldDay = historicalUsage.filter { it.localDateIso == iso }
             val shieldClean = shieldDay.isNotEmpty() && shieldDay.none { it.isLimitReached }
 
@@ -487,18 +495,20 @@ fun CircadianActivityCard(
  * Card 4: Habit Streaks & Today's Progress
  */
 @Composable
-fun HabitStreaksInsightsCard(habits: List<DailyHabitEntity>) {
-    val today = remember { LocalDate.now() }
-    val todayIso = remember(today) { today.toString() }
-    val yesterdayIso = remember(today) { today.minusDays(1).toString() }
-    fun liveStreak(habit: DailyHabitEntity): Int =
-        if (habit.lastCompletedDateIso == todayIso || habit.lastCompletedDateIso == yesterdayIso) {
-            habit.currentStreak
-        } else {
-            0
+fun HabitStreaksInsightsCard(
+    habits: List<DailyHabitEntity>,
+    habitLogs: List<HabitLogEntity> = emptyList(),
+    today: LocalDate = LocalDate.now()
+) {
+    val habitStatsList = remember(habits, habitLogs, today) {
+        val logsByHabit = habitLogs.groupBy { it.habitId }
+        habits.map { habit ->
+            habit to HabitGrowthMath.computeStats(habit, logsByHabit[habit.id].orEmpty(), today)
         }
-    val doneToday = remember(habits, todayIso) { habits.count { it.lastCompletedDateIso == todayIso } }
-    val bestStreak = remember(habits, todayIso, yesterdayIso) { habits.maxOfOrNull { liveStreak(it) } ?: 0 }
+    }
+    val scheduledToday = remember(habitStatsList) { habitStatsList.filter { it.second.isScheduledToday } }
+    val doneToday = remember(scheduledToday) { scheduledToday.count { it.second.isDoneToday } }
+    val bestStreak = remember(habitStatsList) { habitStatsList.maxOfOrNull { it.second.bestStreak } ?: 0 }
 
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
@@ -515,7 +525,11 @@ fun HabitStreaksInsightsCard(habits: List<DailyHabitEntity>) {
                 Column {
                     Text("Habit streaks", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = if (habits.isEmpty()) "Add daily habits on the Focus tab" else "$doneToday of ${habits.size} done today",
+                        text = when {
+                            habits.isEmpty() -> "Add daily habits on the Focus tab"
+                            scheduledToday.isEmpty() -> "Rest day · ${habits.size} tracked"
+                            else -> "$doneToday of ${scheduledToday.size} done today"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = NerdPalette.TextSecondary
                     )
@@ -528,10 +542,10 @@ fun HabitStreaksInsightsCard(habits: List<DailyHabitEntity>) {
                 }
             }
 
-            if (habits.isNotEmpty()) {
-                habits.sortedByDescending { liveStreak(it) }.take(5).forEach { habit ->
-                    val completedToday = habit.lastCompletedDateIso == todayIso
-                    val streak = liveStreak(habit)
+            if (habitStatsList.isNotEmpty()) {
+                habitStatsList.sortedByDescending { it.second.currentStreak }.take(5).forEach { (habit, stats) ->
+                    val completedToday = stats.isDoneToday
+                    val streak = stats.currentStreak
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -556,125 +570,6 @@ fun HabitStreaksInsightsCard(habits: List<DailyHabitEntity>) {
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * Card 5: Financial Pulse Snapshot (Monthly Budget Pace, Net Cashflow, Upcoming Renewals)
- */
-@Composable
-fun FinancialPulseInsightsCard(
-    selectedCurrency: SupportedCurrency,
-    expenses: List<ExpenseEntity>,
-    incomes: List<IncomeEntity>,
-    budgets: List<ExpenseBudgetEntity>,
-    subscriptions: List<RecurringExpenseEntity>
-) {
-    val today = remember { LocalDate.now() }
-    val monthPrefix = remember(today) { today.toString().substring(0, 7) }
-
-    val monthSpend = remember(expenses, selectedCurrency, monthPrefix) {
-        expenses.filter {
-            it.currencyCode.equals(selectedCurrency.code, true) && it.localDateIso.startsWith(monthPrefix)
-        }.sumOf { it.amountMinorUnits }
-    }
-    val monthIncome = remember(incomes, selectedCurrency, monthPrefix) {
-        incomes.filter {
-            it.currencyCode.equals(selectedCurrency.code, true) && it.localDateIso.startsWith(monthPrefix)
-        }.sumOf { it.amountMinorUnits }
-    }
-    val monthBudget = remember(budgets, selectedCurrency) {
-        budgets.firstOrNull {
-            it.currencyCode.equals(selectedCurrency.code, true) && it.category == NerdPdfExporter.TOTAL_BUDGET_KEY
-        }?.monthlyLimitMinorUnits
-    }
-    val upcomingSubs = remember(subscriptions, selectedCurrency, today) {
-        subscriptions
-            .filter { it.currencyCode.equals(selectedCurrency.code, true) }
-            .mapNotNull { sub ->
-                val next = runCatching { LocalDate.parse(sub.nextRenewalDateIso) }.getOrNull()
-                    ?: SubscriptionReminderMath.computeNextRenewalDate(
-                        startDate = runCatching { LocalDate.parse(sub.startDateIso) }.getOrDefault(today),
-                        cycleDays = sub.billingCycleDays,
-                        today = today
-                    )
-                val days = ChronoUnit.DAYS.between(today, next)
-                if (days in 0L..7L) sub to days else null
-            }
-            .sortedBy { it.second }
-    }
-    val net = monthIncome - monthSpend
-
-    LiquidGlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 22.dp,
-        tintColor = NerdPalette.AmberGlassTint,
-        tintStrength = 0.32f
-    ) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(18.dp), tint = NerdPalette.LimeAccent)
-                    Text("Financial pulse", style = MaterialTheme.typography.titleMedium)
-                }
-                Text(selectedCurrency.code, style = MaterialTheme.typography.labelMedium, color = NerdPalette.TextSecondary)
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text("Month spend", style = MaterialTheme.typography.labelSmall, color = NerdPalette.TextSecondary)
-                    Text(selectedCurrency.formatMinorUnits(monthSpend), style = MaterialTheme.typography.titleMedium)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        if (monthIncome > 0L) "Net cashflow" else "Budget cap",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NerdPalette.TextSecondary
-                    )
-                    Text(
-                        text = when {
-                            monthIncome > 0L -> "${if (net < 0) "-" else "+"}${selectedCurrency.formatMinorUnits(abs(net))}"
-                            monthBudget != null -> selectedCurrency.formatMinorUnits(monthBudget)
-                            else -> "Not set"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (monthIncome > 0L && net < 0) NerdPalette.Danger else NerdPalette.LimeAccent
-                    )
-                }
-            }
-
-            if (monthBudget != null && monthBudget > 0L) {
-                val ratio = (monthSpend.toFloat() / monthBudget.toFloat()).coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { ratio },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(CircleShape),
-                    color = if (monthSpend > monthBudget) NerdPalette.Danger else NerdPalette.LimeAccent,
-                    trackColor = Color(0x1EFFFFFF),
-                    gapSize = 0.dp,
-                    drawStopIndicator = {}
-                )
-            }
-
-            val renewalLine = if (upcomingSubs.isNotEmpty()) {
-                val (soonest, days) = upcomingSubs.first()
-                val whenText = if (days == 0L) "today" else "in ${days}d"
-                "Upcoming: ${soonest.title} renews $whenText (${selectedCurrency.formatMinorUnits(soonest.amountMinorUnits)})"
-            } else {
-                "No subscription renewals in the next 7 days"
-            }
-            Text(
-                text = renewalLine,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (upcomingSubs.isNotEmpty()) Color(0xFFFBBF24) else NerdPalette.TextSecondary
-            )
         }
     }
 }

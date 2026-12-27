@@ -17,6 +17,28 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses WHERE currencyCode = :currencyCode ORDER BY timestampEpochMs DESC")
     fun observeExpensesByCurrency(currencyCode: String): Flow<List<ExpenseEntity>>
 
+    /** Aggregated spend for one local date (cheap alternative to loading every expense row). */
+    @Query(
+        "SELECT COALESCE(SUM(amountMinorUnits), 0) FROM expenses " +
+            "WHERE currencyCode = :currencyCode COLLATE NOCASE AND localDateIso = :localDateIso"
+    )
+    suspend fun sumSpendForDate(currencyCode: String, localDateIso: String): Long
+
+    /** Aggregated spend for a `yyyy-MM` month prefix. */
+    @Query(
+        "SELECT COALESCE(SUM(amountMinorUnits), 0) FROM expenses " +
+            "WHERE currencyCode = :currencyCode COLLATE NOCASE AND localDateIso LIKE :monthPrefix || '%'"
+    )
+    suspend fun sumSpendForMonth(currencyCode: String, monthPrefix: String): Long
+
+    /** Month-to-date spend as of the end of [localDateIso] (inclusive) within the `yyyy-MM` month [monthPrefix]. */
+    @Query(
+        "SELECT COALESCE(SUM(amountMinorUnits), 0) FROM expenses " +
+            "WHERE currencyCode = :currencyCode COLLATE NOCASE AND localDateIso LIKE :monthPrefix || '%' " +
+            "AND localDateIso <= :localDateIso"
+    )
+    suspend fun sumSpendThroughDate(currencyCode: String, monthPrefix: String, localDateIso: String): Long
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExpense(expense: ExpenseEntity): Long
 
@@ -61,6 +83,19 @@ interface ExpenseDao {
 
     @Query("DELETE FROM recurring_expenses WHERE id = :id")
     suspend fun deleteRecurringExpense(id: Long)
+
+    // Loans (money lent to friends)
+    @Query("SELECT * FROM loans ORDER BY status ASC, createdAtEpochMs DESC")
+    fun observeLoans(): Flow<List<LoanEntity>>
+
+    @Query("SELECT * FROM loans ORDER BY createdAtEpochMs DESC")
+    suspend fun getLoansSnapshot(): List<LoanEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLoan(loan: LoanEntity): Long
+
+    @Query("DELETE FROM loans WHERE id = :id")
+    suspend fun deleteLoan(id: Long)
 }
 
 @Dao
@@ -86,10 +121,17 @@ interface FocusAndTodoDao {
     @Query("SELECT * FROM focus_sessions ORDER BY startedAtEpochMs DESC")
     suspend fun getFocusSessionsSnapshot(): List<FocusSessionEntity>
 
+    /** Total completed focus time for one local date (cheap alternative to loading every session). */
+    @Query("SELECT COALESCE(SUM(completedMillis), 0) FROM focus_sessions WHERE localDateIso = :localDateIso")
+    suspend fun sumFocusMillisForDate(localDateIso: String): Long
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFocusSession(session: FocusSessionEntity): Long
 
-    // Daily Habits
+    @Query("UPDATE focus_sessions SET focusQuality = :quality, completionNote = :note WHERE id = :id")
+    suspend fun updateFocusSessionFeedback(id: Long, quality: String, note: String)
+
+    // Daily Habits & Historical Logs
     @Query("SELECT * FROM daily_habits ORDER BY createdAtEpochMs ASC")
     fun observeHabits(): Flow<List<DailyHabitEntity>>
 
@@ -101,6 +143,34 @@ interface FocusAndTodoDao {
 
     @Query("DELETE FROM daily_habits WHERE id = :id")
     suspend fun deleteHabit(id: Long)
+
+    @Query("SELECT * FROM habit_logs ORDER BY localDateIso DESC")
+    fun observeHabitLogs(): Flow<List<HabitLogEntity>>
+
+    @Query("SELECT * FROM habit_logs")
+    suspend fun getHabitLogsSnapshot(): List<HabitLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHabitLog(log: HabitLogEntity)
+
+    @Query("DELETE FROM habit_logs WHERE habitId = :habitId AND localDateIso = :localDateIso")
+    suspend fun deleteHabitLog(habitId: Long, localDateIso: String)
+
+    @Query("DELETE FROM habit_logs WHERE habitId = :habitId")
+    suspend fun deleteLogsForHabit(habitId: Long)
+
+    // Weekly School / Personal Timetable
+    @Query("SELECT * FROM timetable_entries ORDER BY startHour ASC, startMinute ASC")
+    fun observeTimetableEntries(): Flow<List<TimetableEntryEntity>>
+
+    @Query("SELECT * FROM timetable_entries ORDER BY startHour ASC, startMinute ASC")
+    suspend fun getTimetableEntriesSnapshot(): List<TimetableEntryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTimetableEntry(entry: TimetableEntryEntity): Long
+
+    @Query("DELETE FROM timetable_entries WHERE id = :id")
+    suspend fun deleteTimetableEntry(id: Long)
 
     // Shield Blocked Domains & Schedules
     @Query("SELECT * FROM blocked_domains WHERE commitmentId = :commitmentId")

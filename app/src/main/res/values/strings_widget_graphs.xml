@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings for the widget charts (score trend sparkline, analysis panel, focus bars). -->
+<resources>
+    <!-- Chart captions drawn into the bitmaps -->
+    <string name="widget_trend_building">Building trend</string>
+    <string name="widget_trend_headline">%1$s/day</string>
+    <string name="widget_trend_subline">7-day trend · tomorrow ~%1$d</string>
+    <string name="widget_focus_week_headline">Focus 7d · %1$s</string>
+    <string name="widget_goal_label">%1$dm</string>
+
+    <!-- Footer pieces for the 4x3 / 4x4 subtitle -->
+    <string name="widget_footer_more_apps">+%1$d more apps</string>
+
+    <!-- Accessibility: charts summarised in words -->
+    <string name="widget_cd_trend_none">Discipline score trend: not enough days yet</string>
+    <string name="widget_cd_trend">Discipline score trend over %1$d days, from %2$d to %3$d, %4$s points per day, projected %5$d tomorrow</string>
+    <string name="widget_cd_focus_week_none">Focus minutes for the last seven days</string>
+    <string name="widget_cd_focus_week">Focus over the last seven days: %1$s in total, %2$s today, goal %3$s a day</string>
+</resources>

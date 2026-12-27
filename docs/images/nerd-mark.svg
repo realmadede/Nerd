@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 108 108" role="img" aria-label="Nerd">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#16181C" />
+      <stop offset="55%" stop-color="#07080A" />
+      <stop offset="100%" stop-color="#000000" />
+    </linearGradient>
+    <radialGradient id="glow" cx="82%" cy="18%" r="70%">
+      <stop offset="0%" stop-color="#1D9BF0" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#1D9BF0" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect x="2" y="2" width="104" height="104" rx="26" fill="url(#bg)" />
+  <rect x="2" y="2" width="104" height="104" rx="26" fill="url(#glow)" />
+  <rect x="2.5" y="2.5" width="103" height="103" rx="25.5" fill="none" stroke="#2F3336" stroke-width="1.4" />
+  <rect x="4" y="4" width="100" height="100" rx="24" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+  <!-- Exact Nerd double-struck ℕ monogram from ic_launcher_foreground.xml -->
+  <path fill="#FFFFFF" d="M36,35 L40,35 L40,73 L36,73 Z" />
+  <path fill="#FFFFFF" d="M68,35 L72,35 L72,73 L68,73 Z" />
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M36,35 L47.5,35 L72,73 L60.5,73 Z M41.0,38.4 L46.9,38.4 L67.0,69.6 L61.1,69.6 Z" />
+</svg>

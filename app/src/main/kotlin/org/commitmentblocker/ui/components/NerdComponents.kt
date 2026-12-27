@@ -577,7 +577,8 @@ fun LiquidGlassIconButton(
  */
 data class GlassTabItem(
     val label: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val animatedKind: DockIconKind? = null
 )
 
 @Composable
@@ -591,11 +592,17 @@ fun LiquidGlassBottomDock(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val animatedIndex = remember { Animatable(selectedIndex.toFloat()) }
+    val iconTriggers = remember(tabs.size) { androidx.compose.runtime.mutableStateListOf(*Array(tabs.size) { 0 }) }
+    var lastTriggeredIndex by remember { mutableStateOf(selectedIndex) }
     var isDragging by remember { mutableStateOf(false) }
     var dragVelocityStretch by remember { mutableFloatStateOf(0f) }
     var overscrollPull by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(selectedIndex) {
+        if (selectedIndex != lastTriggeredIndex && selectedIndex in iconTriggers.indices) {
+            lastTriggeredIndex = selectedIndex
+            iconTriggers[selectedIndex] = iconTriggers[selectedIndex] + 1
+        }
         if (!isDragging) {
             animatedIndex.animateTo(
                 targetValue = selectedIndex.toFloat(),
@@ -631,6 +638,8 @@ fun LiquidGlassBottomDock(
         animationSpec = spring(dampingRatio = 0.45f, stiffness = 300f),
         label = "dockOverscrollPx"
     )
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+    val currentOnSelectTab by rememberUpdatedState(onSelectTab)
     val lensScaleX = 1f + smoothStretch
     val lensScaleY = (1f - smoothStretch * 0.28f).coerceAtLeast(0.84f)
 
@@ -667,7 +676,7 @@ fun LiquidGlassBottomDock(
                             dragVelocityStretch = 0f
                             overscrollPull = 0f
                             val snapped = animatedIndex.value.roundToInt().coerceIn(0, tabs.lastIndex)
-                            onSelectTab(snapped)
+                            currentOnSelectTab(snapped)
                             scope.launch {
                                 animatedIndex.animateTo(
                                     snapped.toFloat(),
@@ -680,7 +689,7 @@ fun LiquidGlassBottomDock(
                             dragVelocityStretch = 0f
                             overscrollPull = 0f
                             scope.launch {
-                                animatedIndex.animateTo(selectedIndex.toFloat())
+                                animatedIndex.animateTo(currentSelectedIndex.toFloat())
                             }
                         },
                         onHorizontalDrag = { change, dragAmount ->
@@ -697,9 +706,9 @@ fun LiquidGlassBottomDock(
                                 }
                                 scope.launch { animatedIndex.snapTo(clamped) }
                                 val nearest = clamped.roundToInt().coerceIn(0, tabs.lastIndex)
-                                if (nearest != selectedIndex) {
+                                if (nearest != currentSelectedIndex) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelectTab(nearest)
+                                    currentOnSelectTab(nearest)
                                 }
                             }
                         }
@@ -746,25 +755,44 @@ fun LiquidGlassBottomDock(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (idx in iconTriggers.indices) {
+                                    lastTriggeredIndex = idx
+                                    iconTriggers[idx] = iconTriggers[idx] + 1
+                                }
                                 if (selectedIndex != idx) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelectTab(idx)
                                 }
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            modifier = Modifier
-                                .size(19.dp)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                },
-                            tint = if (proximity > 0.5f) Color.White else NerdPalette.TextSecondary
-                        )
+                        val iconTint = if (proximity > 0.5f) Color.White else NerdPalette.TextSecondary
+                        if (tab.animatedKind != null) {
+                            AnimatedDockIcon(
+                                kind = tab.animatedKind,
+                                trigger = iconTriggers.getOrElse(idx) { 0 },
+                                tint = iconTint,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                            )
+                        } else {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    },
+                                tint = iconTint
+                            )
+                        }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = tab.label,
@@ -821,6 +849,8 @@ fun LiquidGlassSegmentedControl(
         }
     }
 
+    val currentSelected by rememberUpdatedState(clampedSelected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
     val distanceToTarget = abs(animatedIndex.value - clampedSelected.toFloat())
     val stretchFactor = (distanceToTarget * 0.34f + if (isDragging) 0.14f else 0f + dragVelocityStretch)
         .coerceIn(0f, 0.32f)
@@ -855,7 +885,7 @@ fun LiquidGlassSegmentedControl(
                             isDragging = false
                             dragVelocityStretch = 0f
                             val snapped = animatedIndex.value.roundToInt().coerceIn(0, options.lastIndex)
-                            onSelect(snapped)
+                            currentOnSelect(snapped)
                             scope.launch {
                                 animatedIndex.animateTo(
                                     snapped.toFloat(),
@@ -867,7 +897,7 @@ fun LiquidGlassSegmentedControl(
                             isDragging = false
                             dragVelocityStretch = 0f
                             scope.launch {
-                                animatedIndex.animateTo(clampedSelected.toFloat())
+                                animatedIndex.animateTo(currentSelected.toFloat())
                             }
                         },
                         onHorizontalDrag = { change, dragAmount ->
@@ -879,9 +909,9 @@ fun LiquidGlassSegmentedControl(
                                     .coerceIn(0f, options.lastIndex.toFloat())
                                 scope.launch { animatedIndex.snapTo(nextVal) }
                                 val nearest = nextVal.roundToInt().coerceIn(0, options.lastIndex)
-                                if (nearest != clampedSelected) {
+                                if (nearest != currentSelected) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelect(nearest)
+                                    currentOnSelect(nearest)
                                 }
                             }
                         }
@@ -1053,27 +1083,34 @@ fun <T> LiquidGlassMenuPopup(
 }
 
 /**
- * Geometric Nerd brand mark (matches the custom launcher icon).
+ * Nerd brand mark: the same double-struck "ℕ" as the launcher icon. The coordinates are copied from
+ * `ic_launcher_foreground.xml` (glyph box x 36..72, y 35..73 of its 108 viewport) so the two can't drift.
  */
 @Composable
 fun NerdBrandMark(modifier: Modifier = Modifier, size: Dp = 22.dp) {
     Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val top = Path().apply {
-            moveTo(w * 0.14f, h * 0.08f)
-            lineTo(w * 0.86f, h * 0.08f)
-            lineTo(w * 0.50f, h * 0.48f)
-            close()
+        val glyphW = 36f
+        val glyphH = 38f
+        val scale = minOf(this.size.width / glyphW, this.size.height / glyphH)
+        val dx = (this.size.width - glyphW * scale) / 2f
+        val dy = (this.size.height - glyphH * scale) / 2f
+        fun x(v: Float) = dx + (v - 36f) * scale
+        fun y(v: Float) = dy + (v - 35f) * scale
+
+        val leftBar = Path().apply {
+            moveTo(x(36f), y(35f)); lineTo(x(40f), y(35f)); lineTo(x(40f), y(73f)); lineTo(x(36f), y(73f)); close()
         }
-        val bottom = Path().apply {
-            moveTo(w * 0.50f, h * 0.52f)
-            lineTo(w * 0.86f, h * 0.92f)
-            lineTo(w * 0.14f, h * 0.92f)
-            close()
+        val rightBar = Path().apply {
+            moveTo(x(68f), y(35f)); lineTo(x(72f), y(35f)); lineTo(x(72f), y(73f)); lineTo(x(68f), y(73f)); close()
         }
-        drawPath(top, color = NerdPalette.TextPrimary)
-        drawPath(bottom, color = NerdPalette.LimeAccent)
+        val diagonal = Path().apply {
+            fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+            moveTo(x(36f), y(35f)); lineTo(x(47.5f), y(35f)); lineTo(x(72f), y(73f)); lineTo(x(60.5f), y(73f)); close()
+            moveTo(x(41.0f), y(38.4f)); lineTo(x(46.9f), y(38.4f)); lineTo(x(67.0f), y(69.6f)); lineTo(x(61.1f), y(69.6f)); close()
+        }
+        drawPath(leftBar, color = NerdPalette.TextPrimary)
+        drawPath(rightBar, color = NerdPalette.TextPrimary)
+        drawPath(diagonal, color = NerdPalette.TextPrimary)
     }
 }
 

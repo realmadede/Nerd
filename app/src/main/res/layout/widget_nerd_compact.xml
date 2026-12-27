@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  COMPACT layout for 3x1 / 4x1 / 3x2 sizes: a single row.
+    ● HERO  KICKER                          (▶)
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/widget_root"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_background"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="14dp"
+        android:paddingTop="4dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="4dp">
+
+        <ImageView
+            android:id="@+id/widget_status_dot"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:contentDescription="@string/widget_cd_status_idle"
+            android:src="@drawable/widget_dot_neutral" />
+
+        <TextView
+            android:id="@+id/widget_hero_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
+            android:fontFamily="@font/barlow_condensed_bold"
+            android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/widget_hero_ready"
+            android:textColor="@color/nerd_text_primary"
+            android:textSize="26sp" />
+
+        <Chronometer
+            android:id="@+id/widget_hero_chronometer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
+            android:fontFamily="@font/barlow_condensed_bold"
+            android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/nerd_text_primary"
+            android:textSize="26sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/widget_kicker"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="@font/plus_jakarta_sans_semibold"
+            android:letterSpacing="0.06"
+            android:maxLines="1"
+            android:text="@string/widget_kicker_idle"
+            android:textColor="@color/nerd_text_secondary"
+            android:textSize="10sp" />
+
+        <FrameLayout
+            android:id="@+id/widget_focus_button"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginLeft="8dp"
+            android:background="@drawable/widget_circle_accent">
+
+            <ImageView
+                android:id="@+id/widget_focus_icon"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_widget_play" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

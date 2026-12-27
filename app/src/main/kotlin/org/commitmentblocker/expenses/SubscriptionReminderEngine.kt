@@ -45,7 +45,10 @@ data class SubscriptionCheckOutcome(
     val updatedEntity: RecurringExpenseEntity,
     val daysRemaining: Long,
     val alertKind: ReminderAlertKind,
-    val shouldAutoLogRenewal: Boolean
+    val shouldAutoLogRenewal: Boolean,
+    val autoLogDateIso: String = "",
+    val autoLogDatesIso: List<String> = emptyList(),
+    val isInitialCycleLog: Boolean = false
 )
 
 /**
@@ -53,26 +56,55 @@ data class SubscriptionCheckOutcome(
  */
 object SubscriptionReminderMath {
 
+    private const val MAX_CATCHUP_CYCLES = 12
+
+    /**
+     * Advances [cycles] billing cycles directly from [startDate] so month-end billing dates
+     * like Jan 31 -> Feb 28 -> Mar 31 never permanently drift down to the 28th.
+     */
+    fun advanceCycles(startDate: LocalDate, cycleDays: Int, cycles: Int): LocalDate {
+        val safeCycles = cycles.coerceAtLeast(0).toLong()
+        return when (cycleDays) {
+            30 -> startDate.plusMonths(safeCycles)
+            90 -> startDate.plusMonths(safeCycles * 3L)
+            365 -> startDate.plusYears(safeCycles)
+            else -> startDate.plusDays(safeCycles * cycleDays.coerceAtLeast(1).toLong())
+        }
+    }
+
+    fun computeCurrentCycleDate(
+        startDate: LocalDate,
+        cycleDays: Int,
+        today: LocalDate = LocalDate.now()
+    ): LocalDate {
+        if (startDate.isAfter(today)) return startDate
+        var current = startDate
+        var cycle = 1
+        while (cycle <= 1200) {
+            val next = advanceCycles(startDate, cycleDays, cycle)
+            if (next.isAfter(today)) break
+            current = next
+            cycle++
+        }
+        return current
+    }
+
     fun computeNextRenewalDate(
         startDate: LocalDate,
         cycleDays: Int,
         today: LocalDate = LocalDate.now()
     ): LocalDate {
-        var next = advanceOneCycle(startDate, cycleDays)
-        var guard = 0
-        while (next.isBefore(today) && guard < 1200) {
-            next = advanceOneCycle(next, cycleDays)
-            guard++
+        var cycle = 1
+        var next = advanceCycles(startDate, cycleDays, cycle)
+        while (next.isBefore(today) && cycle < 1200) {
+            cycle++
+            next = advanceCycles(startDate, cycleDays, cycle)
         }
         return next
     }
 
-    fun advanceOneCycle(date: LocalDate, cycleDays: Int): LocalDate = when (cycleDays) {
-        30 -> date.plusMonths(1)
-        90 -> date.plusMonths(3)
-        365 -> date.plusYears(1)
-        else -> date.plusDays(cycleDays.coerceAtLeast(1).toLong())
-    }
+    fun advanceOneCycle(date: LocalDate, cycleDays: Int): LocalDate =
+        advanceCycles(date, cycleDays, 1)
 
     fun monthlyEquivalentMinorUnits(amountMinorUnits: Long, cycleDays: Int): Long = when (cycleDays) {
         7 -> (amountMinorUnits * 52L) / 12L
@@ -88,20 +120,57 @@ object SubscriptionReminderMath {
     ): SubscriptionCheckOutcome {
         val parsedStart = runCatching { LocalDate.parse(sub.startDateIso) }.getOrNull()
             ?: today.withDayOfMonth(sub.dayOfMonth.coerceIn(1, today.lengthOfMonth()))
+        val currentCycleDate = computeCurrentCycleDate(parsedStart, sub.billingCycleDays, today)
         var nextRenewal = runCatching { LocalDate.parse(sub.nextRenewalDateIso) }.getOrNull()
             ?: computeNextRenewalDate(parsedStart, sub.billingCycleDays, today)
 
-        var shouldAutoLog = false
-        val monthIso = today.toString().substring(0, 7)
+        val datesToLog = mutableListOf<String>()
+        var isInitialLog = false
+        var updatedLastLogged = sub.lastLoggedMonthIso
+        val lastLoggedDate = runCatching { LocalDate.parse(sub.lastLoggedMonthIso) }.getOrNull()
+        val legacyMonthIso = if (sub.billingCycleDays >= 28 && sub.lastLoggedMonthIso.length == 7) {
+            sub.lastLoggedMonthIso
+        } else {
+            ""
+        }
 
         if (!nextRenewal.isAfter(today)) {
-            if (sub.lastLoggedMonthIso != nextRenewal.toString() && sub.lastLoggedMonthIso != monthIso) {
-                shouldAutoLog = true
+            // Collect every due cycle from nextRenewal through today (anchored to parsedStart, capped to avoid floods).
+            var cycle = 1
+            while (cycle <= 1200) {
+                val d = advanceCycles(parsedStart, sub.billingCycleDays, cycle)
+                if (d.isAfter(today)) break
+                if (!d.isBefore(nextRenewal)) {
+                    val dIso = d.toString()
+                    val alreadyCoveredByDate = lastLoggedDate != null && !d.isAfter(lastLoggedDate)
+                    val alreadyCoveredByLegacyMonth = legacyMonthIso.isNotEmpty() && dIso.startsWith(legacyMonthIso)
+                    if (!alreadyCoveredByDate && !alreadyCoveredByLegacyMonth && sub.lastLoggedMonthIso != dIso) {
+                        datesToLog += dIso
+                    }
+                }
+                cycle++
             }
-            if (nextRenewal.isBefore(today)) {
-                nextRenewal = computeNextRenewalDate(parsedStart, sub.billingCycleDays, today)
+            if (datesToLog.size > MAX_CATCHUP_CYCLES) {
+                val trimmed = datesToLog.takeLast(MAX_CATCHUP_CYCLES)
+                datesToLog.clear()
+                datesToLog.addAll(trimmed)
             }
+            if (datesToLog.isNotEmpty()) {
+                updatedLastLogged = datesToLog.last()
+            }
+            if (!nextRenewal.isAfter(today)) {
+                nextRenewal = computeNextRenewalDate(parsedStart, sub.billingCycleDays, today.plusDays(1))
+            }
+        } else if (sub.lastLoggedMonthIso.isBlank() && !currentCycleDate.isAfter(today)) {
+            // Count the current active billing cycle immediately in Spending & monthly budgets
+            isInitialLog = true
+            val currentIso = currentCycleDate.toString()
+            datesToLog += currentIso
+            updatedLastLogged = currentIso
         }
+
+        val shouldAutoLog = datesToLog.isNotEmpty()
+        val autoLogDateIso = datesToLog.lastOrNull().orEmpty()
 
         val nextIso = nextRenewal.toString()
         val daysRemaining = ChronoUnit.DAYS.between(today, nextRenewal).coerceAtLeast(0L)
@@ -117,7 +186,7 @@ object SubscriptionReminderMath {
         val updated = sub.copy(
             startDateIso = parsedStart.toString(),
             nextRenewalDateIso = nextIso,
-            lastLoggedMonthIso = if (shouldAutoLog) nextIso else sub.lastLoggedMonthIso,
+            lastLoggedMonthIso = updatedLastLogged,
             lastNotified7dRenewalIso = if (alertKind == ReminderAlertKind.SEVEN_DAYS) nextIso else sub.lastNotified7dRenewalIso,
             lastNotified3dRenewalIso = if (alertKind == ReminderAlertKind.THREE_DAYS) nextIso else sub.lastNotified3dRenewalIso
         )
@@ -126,7 +195,10 @@ object SubscriptionReminderMath {
             updatedEntity = updated,
             daysRemaining = daysRemaining,
             alertKind = alertKind,
-            shouldAutoLogRenewal = shouldAutoLog
+            shouldAutoLogRenewal = shouldAutoLog,
+            autoLogDateIso = autoLogDateIso,
+            autoLogDatesIso = datesToLog,
+            isInitialCycleLog = isInitialLog
         )
     }
 }
@@ -151,6 +223,7 @@ object SubscriptionNotifier {
 
         ensureChannel(context)
         val dateFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+        val existingExpenses = expenseDao.getAllExpensesSnapshot().toMutableList()
 
         subs.forEach { sub ->
             val outcome = SubscriptionReminderMath.evaluate(sub, today)
@@ -158,17 +231,39 @@ object SubscriptionNotifier {
                 expenseDao.upsertRecurringExpense(outcome.updatedEntity)
             }
             if (outcome.shouldAutoLogRenewal) {
-                expenseDao.insertExpense(
-                    ExpenseEntity(
-                        title = sub.title,
-                        amountMinorUnits = sub.amountMinorUnits,
-                        currencyCode = sub.currencyCode,
-                        category = sub.category,
-                        note = "Subscription renewal",
-                        timestampEpochMs = System.currentTimeMillis(),
-                        localDateIso = today.toString()
-                    )
-                )
+                val datesToLog = outcome.autoLogDatesIso.ifEmpty {
+                    listOf(outcome.autoLogDateIso.ifBlank { today.toString() })
+                }
+                datesToLog.forEach { logDateIso ->
+                    val alreadyLogged = existingExpenses.any { exp ->
+                        exp.title.equals(sub.title, ignoreCase = true) &&
+                            exp.amountMinorUnits == sub.amountMinorUnits &&
+                            exp.currencyCode.equals(sub.currencyCode, ignoreCase = true) &&
+                            exp.localDateIso == logDateIso
+                    }
+                    if (!alreadyLogged) {
+                        val logDate = runCatching { LocalDate.parse(logDateIso) }.getOrDefault(today)
+                        val entryTimestamp = if (logDate == today) {
+                            System.currentTimeMillis()
+                        } else {
+                            logDate.atTime(12, 0)
+                                .atZone(java.time.ZoneId.systemDefault())
+                                .toInstant()
+                                .toEpochMilli()
+                        }
+                        val expense = ExpenseEntity(
+                            title = sub.title,
+                            amountMinorUnits = sub.amountMinorUnits,
+                            currencyCode = sub.currencyCode,
+                            category = sub.category,
+                            note = if (outcome.isInitialCycleLog) "Subscription" else "Subscription renewal",
+                            timestampEpochMs = entryTimestamp,
+                            localDateIso = logDateIso
+                        )
+                        expenseDao.insertExpense(expense)
+                        existingExpenses.add(expense)
+                    }
+                }
             }
             if (outcome.alertKind != ReminderAlertKind.NONE) {
                 val currency = SupportedCurrency.fromCode(sub.currencyCode)

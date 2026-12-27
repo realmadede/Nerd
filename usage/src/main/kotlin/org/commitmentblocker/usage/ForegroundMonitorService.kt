@@ -11,9 +11,11 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.AndroidEntryPoint
+import org.commitmentblocker.enforcement.BedtimeLockController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +39,9 @@ class ForegroundMonitorService : Service() {
     @Inject
     lateinit var usageStatsTracker: UsageStatsTracker
 
+    @Inject
+    lateinit var bedtimeLockController: BedtimeLockController
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var monitorJob: Job? = null
 
@@ -50,17 +55,45 @@ class ForegroundMonitorService : Service() {
                     screenInteractive = false
                     serviceScope.launch { usageStatsTracker.reconcileUsageAndEnforce() }
                 }
-                Intent.ACTION_SCREEN_ON,
+                Intent.ACTION_SCREEN_ON -> {
+                    screenInteractive = true
+                    restartMonitorLoop()
+                    serviceScope.launch {
+                        usageStatsTracker.reconcileUsageAndEnforce()
+                        // Short grace so an alarm / incoming-call screen can claim the foreground first.
+                        delay(BEDTIME_WAKE_GRACE_MS)
+                        enforceBedtime()
+                    }
+                }
                 Intent.ACTION_USER_PRESENT -> {
                     screenInteractive = true
-                    serviceScope.launch { usageStatsTracker.reconcileUsageAndEnforce() }
+                    restartMonitorLoop()
+                    serviceScope.launch {
+                        usageStatsTracker.reconcileUsageAndEnforce()
+                        enforceBedtime()
+                    }
                 }
+            }
+        }
+    }
+
+    private val packageInstallReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_PACKAGE_ADDED ||
+                intent?.action == Intent.ACTION_PACKAGE_REPLACED
+            ) {
+                serviceScope.launch { usageStatsTracker.reconcileUsageAndEnforce() }
             }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
+        screenInteractive = try {
+            (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
+        } catch (_: Exception) {
+            true
+        }
         createNotificationChannel()
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -68,6 +101,12 @@ class ForegroundMonitorService : Service() {
             addAction(Intent.ACTION_USER_PRESENT)
         }
         ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        val pkgFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(this, packageInstallReceiver, pkgFilter, ContextCompat.RECEIVER_EXPORTED)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -83,19 +122,30 @@ class ForegroundMonitorService : Service() {
         }
 
         if (monitorJob?.isActive != true) {
-            monitorJob = serviceScope.launch {
-                while (isActive) {
-                    try {
-                        usageStatsTracker.reconcileUsageAndEnforce()
-                    } catch (_: Exception) {
-                        // Never crash the monitoring loop; WorkManager will also reconcile.
-                    }
-                    val pollDelayMs = if (screenInteractive) ACTIVE_POLL_INTERVAL_MS else IDLE_POLL_INTERVAL_MS
-                    delay(pollDelayMs)
-                }
-            }
+            restartMonitorLoop()
         }
         return START_STICKY
+    }
+
+    private fun restartMonitorLoop() {
+        monitorJob?.cancel()
+        monitorJob = serviceScope.launch {
+            while (isActive) {
+                try {
+                    val outcome = usageStatsTracker.reconcileUsageAndEnforce()
+                    if (outcome.expiredNow || outcome.commitmentStatus == null) {
+                        bedtimeLockController.invalidateCache()
+                        stopSelf()
+                        return@launch
+                    }
+                    if (screenInteractive) enforceBedtime()
+                } catch (_: Exception) {
+                    // Never crash the monitoring loop; WorkManager will also reconcile.
+                }
+                val pollDelayMs = if (screenInteractive) ACTIVE_POLL_INTERVAL_MS else IDLE_POLL_INTERVAL_MS
+                delay(pollDelayMs)
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -103,11 +153,23 @@ class ForegroundMonitorService : Service() {
             unregisterReceiver(screenReceiver)
         } catch (_: Exception) {
         }
+        try {
+            unregisterReceiver(packageInstallReceiver)
+        } catch (_: Exception) {
+        }
         serviceScope.cancel()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private suspend fun enforceBedtime() {
+        try {
+            bedtimeLockController.enforceIfNeeded(CommitmentAccessibilityService.currentForegroundPackage)
+        } catch (_: Exception) {
+            // Bedtime must never take the monitor down.
+        }
+    }
 
     private fun createNotificationChannel() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -137,6 +199,7 @@ class ForegroundMonitorService : Service() {
         private const val NOTIFICATION_ID = 4101
         private const val ACTIVE_POLL_INTERVAL_MS = 5_000L
         private const val IDLE_POLL_INTERVAL_MS = 30_000L
+        private const val BEDTIME_WAKE_GRACE_MS = 1_200L
 
         fun start(context: Context) {
             val intent = Intent(context, ForegroundMonitorService::class.java)

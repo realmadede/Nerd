@@ -54,7 +54,9 @@ class AdaptiveAnalysisEngine {
         sessions: List<UsageSessionSummary>,
         trustedNowEpochMs: Long
     ): AdaptiveAnalysisReport {
-        val elapsedDays = commitment.elapsedDaysAt(trustedNowEpochMs)
+        val effectiveNow = minOf(trustedNowEpochMs, commitment.expiresAtEpochMs)
+        val elapsedDays = commitment.elapsedDaysAt(effectiveNow)
+            .coerceAtMost(commitment.originalDurationDays.toLong())
         val isUnlocked = elapsedDays >= CommitmentConstraints.ADAPTIVE_ANALYSIS_UNLOCK_DAYS
         val daysUntilUnlock = (CommitmentConstraints.ADAPTIVE_ANALYSIS_UNLOCK_DAYS - elapsedDays).coerceAtLeast(0L)
 
@@ -94,6 +96,7 @@ class AdaptiveAnalysisEngine {
             }
 
             val peakHour = appSessions
+                .filter { it.hourOfDay in 0..23 }
                 .groupBy { it.hourOfDay }
                 .maxByOrNull { (_, list) -> list.sumOf { it.durationMillis } }
                 ?.key
@@ -135,23 +138,32 @@ class AdaptiveAnalysisEngine {
         return when {
             stats.exhaustionRate >= 0.70 && stats.totalSuspendedAttempts >= 5 -> {
                 val tighter = (current - 10).coerceAtLeast(CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES)
+                val advice = if (tighter < current) {
+                    "Consider tightening to $tighter min in your next commitment."
+                } else {
+                    "Already at the ${CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES} min floor — consider adding lockdown windows or Mindful Pause next time."
+                }
                 AdaptiveRecommendation(
                     packageName = stats.packageName,
                     currentLimitMinutes = current,
                     suggestedNextCommitmentLimitMinutes = tighter,
                     rationale = "Frequently reached the $current min limit (${(stats.exhaustionRate * 100).toInt()}% of days) " +
-                        "with ${stats.totalSuspendedAttempts} blocked launch attempts. Consider tightening to $tighter min in your next commitment."
+                        "with ${stats.totalSuspendedAttempts} blocked launch attempts. $advice"
                 )
             }
             stats.daysTracked >= 7 && stats.averageDailyMinutes < current * 0.5 && stats.exhaustionRate < 0.15 -> {
                 val lower = (stats.averageDailyMinutes.toInt() + 10)
                     .coerceIn(CommitmentConstraints.MIN_DAILY_LIMIT_MINUTES, current)
+                val advice = if (lower < current) {
+                    "You can comfortably lock in a $lower min limit next time."
+                } else {
+                    "Keeping the $current min floor is recommended next time."
+                }
                 AdaptiveRecommendation(
                     packageName = stats.packageName,
                     currentLimitMinutes = current,
                     suggestedNextCommitmentLimitMinutes = lower,
-                    rationale = "Average usage (${stats.averageDailyMinutes.toInt()} min/day) stayed well below $current min. " +
-                        "You can comfortably lock in a $lower min limit next time."
+                    rationale = "Average usage (${stats.averageDailyMinutes.toInt()} min/day) stayed well below $current min. $advice"
                 )
             }
             else -> {

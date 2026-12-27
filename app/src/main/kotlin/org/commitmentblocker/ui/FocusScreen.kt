@@ -1,53 +1,89 @@
 package org.commitmentblocker.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.commitmentblocker.focus.HabitDayState
+import org.commitmentblocker.focus.HabitGrowthMath
+import org.commitmentblocker.focus.TimetableMath
 import org.commitmentblocker.persistence.DailyHabitEntity
+import org.commitmentblocker.persistence.HabitLogEntity
+import org.commitmentblocker.persistence.TimetableEntryEntity
 import org.commitmentblocker.persistence.TodoTaskEntity
-import org.commitmentblocker.ui.components.DotMatrixText
 import org.commitmentblocker.ui.components.FocusRulerScrubber
 import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
@@ -58,44 +94,135 @@ import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSegmentedControl
 import org.commitmentblocker.ui.components.LiquidGlassSurface
-import org.commitmentblocker.ui.components.liquidVerticalOverscrollStretch
 import org.commitmentblocker.ui.components.NerdEmptyStateCard
 import org.commitmentblocker.ui.components.RadialFocusDial
+import org.commitmentblocker.ui.components.liquidVerticalOverscrollStretch
+import org.commitmentblocker.ui.theme.BarlowCondensed
 import org.commitmentblocker.ui.theme.NerdPalette
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZonedDateTime
 
+private val FOCUS_TOP_SEGMENTS = listOf("Session", "Habits", "Timetable")
 private val FOCUS_MODES = listOf("Timer", "Pomodoro", "Stopwatch")
-private val FOCUS_PRESETS = listOf(15, 25, 45, 60, 90)
+private val DAY_LETTERS = listOf("M", "T", "W", "T", "F", "S", "S")
+private val QUALITY_OPTIONS = listOf("Deep", "Steady", "Scattered")
 
 @Composable
 fun FocusAndTodoScreen(
     focusState: ActiveFocusState,
     tasks: List<TodoTaskEntity>,
     habits: List<DailyHabitEntity>,
+    habitLogs: List<HabitLogEntity>,
+    timetableEntries: List<TimetableEntryEntity>,
     hasDndPermission: Boolean,
+    breathArrivalEnabled: Boolean,
+    currentDate: LocalDate = LocalDate.now(),
+    onToggleBreathArrival: (Boolean) -> Unit,
     onSelectMode: (String) -> Unit,
     onEditTitle: (String) -> Unit,
     onSelectDuration: (Int) -> Unit,
     onSelectPomodoroBreaks: (shortBreak: Int, longBreak: Int) -> Unit,
     onLinkTask: (TodoTaskEntity?) -> Unit,
     onStartFocus: () -> Unit,
+    onPauseFocus: () -> Unit,
+    onResumeFocus: () -> Unit,
+    onExtendFiveMinutes: () -> Unit,
     onStopFocus: (String) -> Unit,
     onSkipBreak: () -> Unit,
+    onSaveFocusCompletionFeedback: (sessionId: Long, quality: String, note: String, linkedTaskId: Long?, markTaskDone: Boolean) -> Unit,
+    onDismissFocusCompletionSummary: () -> Unit,
+    onContinueFocusTenMinutes: () -> Unit,
     onOpenDndSettings: () -> Unit,
     onAddTask: (title: String, category: String, estimatedMinutes: Int) -> Unit,
     onToggleTask: (TodoTaskEntity) -> Unit,
     onDeleteTask: (Long) -> Unit,
-    onAddHabit: (String) -> Unit,
+    onSaveHabit: (
+        existingId: Long,
+        title: String,
+        habitType: String,
+        targetValue: Int,
+        unitLabel: String,
+        scheduledDaysMask: Int,
+        reminderHour: Int,
+        reminderMinute: Int
+    ) -> Unit,
     onToggleHabit: (DailyHabitEntity) -> Unit,
-    onDeleteHabit: (Long) -> Unit
+    onIncrementHabitCount: (DailyHabitEntity) -> Unit,
+    onStartHabitFocus: (DailyHabitEntity) -> Unit,
+    onDeleteHabit: (Long) -> Unit,
+    onSaveTimetableEntry: (
+        existingId: Long,
+        title: String,
+        location: String,
+        daysMask: Int,
+        startHour: Int,
+        startMinute: Int,
+        endHour: Int,
+        endMinute: Int,
+        notify60: Boolean,
+        notify30: Boolean
+    ) -> Unit,
+    onDeleteTimetableEntry: (Long) -> Unit,
+    onStartTimetableFocus: (TimetableEntryEntity) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+    val today = currentDate
+    var selectedSegment by remember { mutableIntStateOf(0) } // 0 = Session, 1 = Habits, 2 = Timetable
+    var selectedTimetableDay by remember { mutableStateOf(today.dayOfWeek) }
+
+    // Session modals & states
+    var showTasksSheet by remember { mutableStateOf(false) }
     var showAddTaskDialog by remember { mutableStateOf(false) }
-    var showAddHabitDialog by remember { mutableStateOf(false) }
     var showEditTitleDialog by remember { mutableStateOf(false) }
-    var showStopNoteDialog by remember { mutableStateOf(false) }
+    var zenModeActive by remember { mutableStateOf(false) }
+    var breathPhaseActive by remember { mutableStateOf(false) }
+    var breathSecondsLeft by remember { mutableIntStateOf(10) }
+
+    // Habit & Timetable editors
+    var editingHabit by remember { mutableStateOf<DailyHabitEntity?>(null) }
+    var showHabitEditor by remember { mutableStateOf(false) }
+    var editingTimetable by remember { mutableStateOf<TimetableEntryEntity?>(null) }
+    var showTimetableEditor by remember { mutableStateOf(false) }
+
     var pendingDeleteTask by remember { mutableStateOf<TodoTaskEntity?>(null) }
     var pendingDeleteHabit by remember { mutableStateOf<DailyHabitEntity?>(null) }
-    val todayIso = remember { LocalDate.now().toString() }
+    var pendingDeleteTimetable by remember { mutableStateOf<TimetableEntryEntity?>(null) }
+
+    val openTasksCount = tasks.count { !it.isCompleted }
+
+    // Auto-exit Zen Mode if session stops
+    LaunchedEffect(focusState.isRunning) {
+        if (!focusState.isRunning) zenModeActive = false
+    }
+
+    // 10-second Breath Arrival (Inhale 4s · Exhale 6s) before starting Focus
+    LaunchedEffect(breathPhaseActive) {
+        if (!breathPhaseActive) return@LaunchedEffect
+        for (sec in 10 downTo 1) {
+            breathSecondsLeft = sec
+            if (sec == 10 || sec == 6) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            delay(1_000L)
+        }
+        breathPhaseActive = false
+        onStartFocus()
+    }
+
+    // Live timetable minute ticker while viewing Timetable segment; cancel breath arrival if user switches tabs
+    var nowZoned by remember { mutableStateOf(ZonedDateTime.now()) }
+    LaunchedEffect(selectedSegment) {
+        if (selectedSegment != 0) {
+            breathPhaseActive = false
+        }
+        if (selectedSegment == 2) {
+            while (true) {
+                nowZoned = ZonedDateTime.now()
+                delay(30_000L)
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -104,9 +231,10 @@ fun FocusAndTodoScreen(
             .statusBarsPadding()
             .padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Header row matching reference screen
+        // Minimal Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -118,452 +246,873 @@ fun FocusAndTodoScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     color = NerdPalette.TextPrimary
                 )
-                LiquidGlassIconButton(
-                    size = 40.dp,
-                    onClick = { if (!hasDndPermission) onOpenDndSettings() }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.DoNotDisturbOn,
-                        contentDescription = "Do Not Disturb status",
-                        modifier = Modifier.size(18.dp),
-                        tint = if (focusState.dndActive || hasDndPermission) {
-                            NerdPalette.LimeAccent
-                        } else {
-                            NerdPalette.TextSecondary
+                    if (selectedSegment == 0) {
+                        if (!focusState.isRunning) {
+                            LiquidGlassIconButton(
+                                size = 40.dp,
+                                onClick = { onToggleBreathArrival(!breathArrivalEnabled) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Air,
+                                    contentDescription = "Breath arrival",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = if (breathArrivalEnabled) NerdPalette.LimeAccent else NerdPalette.TextSecondary
+                                )
+                            }
                         }
-                    )
+                        LiquidGlassIconButton(
+                            size = 40.dp,
+                            onClick = onOpenDndSettings
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DoNotDisturbOn,
+                                contentDescription = "Do Not Disturb settings",
+                                modifier = Modifier.size(18.dp),
+                                tint = if (focusState.dndActive || hasDndPermission) {
+                                    NerdPalette.LimeAccent
+                                } else {
+                                    NerdPalette.TextSecondary
+                                }
+                            )
+                        }
+                    } else {
+                        GlassPillButton(
+                            text = "Add",
+                            accent = true,
+                            onClick = {
+                                if (selectedSegment == 1) {
+                                    editingHabit = null
+                                    showHabitEditor = true
+                                } else {
+                                    editingTimetable = null
+                                    showTimetableEditor = true
+                                }
+                            },
+                            leading = {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                            }
+                        )
+                    }
                 }
             }
         }
 
-        // Dynamic stretching Liquid Glass segmented mode selector: Timer | Pomodoro | Stopwatch
+        // Top 3-segment Liquid Glass Switcher: Session | Habits | Timetable
         item {
-            val selectedModeIndex = FOCUS_MODES.indexOf(focusState.mode).coerceAtLeast(0)
             LiquidGlassSegmentedControl(
-                options = FOCUS_MODES,
-                selectedIndex = selectedModeIndex,
-                enabled = !focusState.isRunning,
-                onSelect = { idx -> onSelectMode(FOCUS_MODES[idx]) }
+                options = FOCUS_TOP_SEGMENTS,
+                selectedIndex = selectedSegment,
+                onSelect = { selectedSegment = it }
             )
         }
 
-        // Main refractive indigo Liquid Glass Focus card (matches reference image right)
-        item {
-            LiquidGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 26.dp,
-                tintColor = if (focusState.isRunning && focusState.isBreakPhase) {
-                    Color(0xFF17352B)
-                } else {
-                    NerdPalette.IndigoGlassTint
-                },
-                tintStrength = 0.56f
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Card top row: editable session title + lime DND pill
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.clickable(enabled = !focusState.isRunning) {
-                                showEditTitleDialog = true
-                            },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit session label",
-                                modifier = Modifier.size(14.dp),
-                                tint = NerdPalette.TextSecondary
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = focusState.linkedTaskTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = NerdPalette.TextPrimary
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(
-                                    if (hasDndPermission) Color(0x2CFFFFFF) else Color(0x18FFFFFF)
-                                )
-                                .clickable { if (!hasDndPermission) onOpenDndSettings() }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(12.dp),
-                                    tint = if (focusState.dndActive) NerdPalette.LimeAccent else NerdPalette.TextPrimary
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = if (focusState.dndActive) {
-                                        "DND On"
-                                    } else if (hasDndPermission) {
-                                        "DND Ready"
-                                    } else {
-                                        "Allow DND"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = NerdPalette.TextPrimary
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(22.dp))
-
-                    if (focusState.isRunning) {
-                        RadialFocusDial(
-                            progress = focusState.progress,
-                            timeLabel = focusState.formattedRemaining,
-                            subtitle = when {
-                                focusState.mode == "Stopwatch" -> "elapsed · DND active"
-                                focusState.mode == "Pomodoro" && focusState.isBreakPhase -> {
-                                    val breakLabel = if (focusState.isLongBreak) "Long break" else "Short break"
-                                    "$breakLabel · Round ${focusState.pomodoroRound}"
-                                }
-                                focusState.mode == "Pomodoro" -> {
-                                    "Round ${focusState.pomodoroRound} · focus · ${focusState.plannedMinutes}m"
-                                }
-                                else -> "remaining of ${focusState.plannedMinutes} min"
-                            }
-                        )
-                    } else {
-                        DotMatrixText(
-                            text = focusState.formattedRemaining,
-                            dotSize = 5.5.dp,
-                            dotGap = 2.5.dp,
-                            charGap = 8.dp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = when (focusState.mode) {
-                                "Stopwatch" -> "stopwatch"
-                                "Pomodoro" -> "${focusState.plannedMinutes}m focus · ${focusState.pomodoroShortBreakMinutes}m break · ${focusState.pomodoroLongBreakMinutes}m long break (4th)"
-                                else -> "minutes"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NerdPalette.TextSecondary
-                        )
-
-                        if (focusState.mode != "Stopwatch") {
-                            Spacer(Modifier.height(18.dp))
-                            FocusRulerScrubber(
-                                valueMinutes = focusState.plannedMinutes,
-                                onValueChange = onSelectDuration
-                            )
-                            Spacer(Modifier.height(14.dp))
-
-                            // - [ 25 min ] + sleek glass pill stepper
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                LiquidGlassIconButton(
-                                    size = 38.dp,
-                                    onClick = { onSelectDuration(focusState.plannedMinutes - 5) }
-                                ) {
-                                    Icon(Icons.Default.Remove, contentDescription = "-5 min", modifier = Modifier.size(16.dp))
-                                }
-
-                                LiquidGlassSurface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(horizontal = 12.dp)
-                                        .height(38.dp),
-                                    cornerRadius = 19.dp
-                                ) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "${focusState.plannedMinutes} min",
-                                            style = MaterialTheme.typography.labelLarge
-                                        )
-                                    }
-                                }
-
-                                LiquidGlassIconButton(
-                                    size = 38.dp,
-                                    onClick = { onSelectDuration(focusState.plannedMinutes + 5) }
-                                ) {
-                                    Icon(Icons.Default.Add, contentDescription = "+5 min", modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Presets pill row (matching reference screen)
-        if (!focusState.isRunning && focusState.mode != "Stopwatch") {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Presets",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = NerdPalette.TextSecondary
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FOCUS_PRESETS.forEach { preset ->
-                            GlassStretchChip(
-                                text = "${preset}m",
-                                selected = focusState.plannedMinutes == preset,
-                                onClick = { onSelectDuration(preset) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    if (focusState.mode == "Pomodoro") {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Break lengths (short / long)",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = NerdPalette.TextSecondary
-                        )
+        when (selectedSegment) {
+            // ======================== 1. SESSION ========================
+            0 -> {
+                if (!focusState.isRunning && !breathPhaseActive) {
+                    item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf(5 to 15, 5 to 10, 10 to 20).forEach { (shortB, longB) ->
-                                val selected = focusState.pomodoroShortBreakMinutes == shortB &&
-                                    focusState.pomodoroLongBreakMinutes == longB
+                            FOCUS_MODES.forEach { mode ->
                                 GlassStretchChip(
-                                    text = "${shortB}m / ${longB}m",
-                                    selected = selected,
-                                    onClick = { onSelectPomodoroBreaks(shortB, longB) },
+                                    text = mode,
+                                    selected = focusState.mode == mode,
+                                    onClick = { onSelectMode(mode) },
+                                    modifier = Modifier.weight(1f),
+                                    height = 36.dp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Glowing Radial Focus Dial directly on pure OLED #000000
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        val dialProgress = when {
+                            breathPhaseActive -> if (breathSecondsLeft > 6) {
+                                (10 - breathSecondsLeft + 1) / 4f
+                            } else {
+                                breathSecondsLeft / 6f
+                            }
+                            focusState.isRunning -> focusState.progress
+                            focusState.mode == "Stopwatch" -> 0.25f
+                            else -> (focusState.plannedMinutes.toFloat() / 120f).coerceIn(0.12f, 1f)
+                        }
+                        val animatedBreathProgress by animateFloatAsState(
+                            targetValue = dialProgress.coerceIn(0.08f, 1f),
+                            animationSpec = tween(durationMillis = if (breathPhaseActive) 900 else 300),
+                            label = "dialProgress"
+                        )
+                        val dialTimeLabel = if (breathPhaseActive) {
+                            "%02d".format(breathSecondsLeft)
+                        } else {
+                            focusState.formattedRemaining
+                        }
+                        val dialSubtitle = when {
+                            breathPhaseActive && breathSecondsLeft > 6 -> "Inhale slowly · Tap to skip"
+                            breathPhaseActive -> "Exhale & settle · Tap to skip"
+                            focusState.isRunning && focusState.isPaused -> "Paused · ${focusState.linkedTaskTitle}"
+                            focusState.isRunning && focusState.mode == "Stopwatch" -> "Elapsed · Tap for Zen Mode"
+                            focusState.isRunning && focusState.mode == "Pomodoro" && focusState.isBreakPhase -> {
+                                val breakLabel = if (focusState.isLongBreak) "Long break" else "Short break"
+                                "$breakLabel · Round ${focusState.pomodoroRound}"
+                            }
+                            focusState.isRunning && focusState.mode == "Pomodoro" ->
+                                "Round ${focusState.pomodoroRound} · Tap for Zen Mode"
+                            focusState.isRunning -> "${focusState.linkedTaskTitle} · Tap for Zen"
+                            focusState.mode == "Stopwatch" -> "${focusState.linkedTaskTitle} · Count up"
+                            focusState.mode == "Pomodoro" ->
+                                "${focusState.linkedTaskTitle} · ${focusState.pomodoroShortBreakMinutes}/${focusState.pomodoroLongBreakMinutes}m"
+                            else -> focusState.linkedTaskTitle
+                        }
+
+                        Box(
+                            modifier = Modifier.clickable {
+                                when {
+                                    breathPhaseActive -> {
+                                        breathPhaseActive = false
+                                        onStartFocus()
+                                    }
+                                    focusState.isRunning -> zenModeActive = true
+                                    else -> showEditTitleDialog = true
+                                }
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            RadialFocusDial(
+                                progress = if (breathPhaseActive) animatedBreathProgress else dialProgress,
+                                timeLabel = dialTimeLabel,
+                                subtitle = dialSubtitle
+                            )
+                        }
+
+                        if (!focusState.isRunning && !breathPhaseActive) {
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { showEditTitleDialog = true }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Edit intention",
+                                    modifier = Modifier.size(12.dp),
+                                    tint = NerdPalette.TextMuted
+                                )
+                                Text(
+                                    text = if (breathArrivalEnabled) "10s breath on · Edit intention" else "Edit intention",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.TextMuted
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Precision tick-ruler scrubber
+                if (!focusState.isRunning && !breathPhaseActive && focusState.mode != "Stopwatch") {
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            FocusRulerScrubber(
+                                valueMinutes = focusState.plannedMinutes,
+                                onValueChange = onSelectDuration
+                            )
+
+                            if (focusState.mode == "Pomodoro") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(5 to 15, 5 to 10, 10 to 20).forEach { (shortB, longB) ->
+                                        val selected = focusState.pomodoroShortBreakMinutes == shortB &&
+                                            focusState.pomodoroLongBreakMinutes == longB
+                                        GlassStretchChip(
+                                            text = "${shortB}m / ${longB}m break",
+                                            selected = selected,
+                                            onClick = { onSelectPomodoroBreaks(shortB, longB) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Primary Controls (Start | Pause/Resume +5m | Hold-to-End 3s)
+                item {
+                    val startLabel = when (focusState.mode) {
+                        "Pomodoro" -> "Start Pomodoro"
+                        "Stopwatch" -> "Start Stopwatch"
+                        else -> "Start Focus"
+                    }
+                    when {
+                        breathPhaseActive -> {
+                            GlassOutlinedPillButton(
+                                text = "Skip breath",
+                                onClick = {
+                                    breathPhaseActive = false
+                                    onStartFocus()
+                                },
+                                modifier = Modifier.fillMaxWidth(0.65f)
+                            )
+                        }
+                        !focusState.isRunning -> {
+                            GlassPillButton(
+                                text = startLabel,
+                                accent = true,
+                                onClick = {
+                                    if (breathArrivalEnabled) {
+                                        breathPhaseActive = true
+                                    } else {
+                                        onStartFocus()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(0.74f),
+                                leading = {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                            )
+                        }
+                        focusState.mode == "Pomodoro" && focusState.isBreakPhase -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                GlassOutlinedPillButton(
+                                    text = "End",
+                                    onClick = { onStopFocus("") },
                                     modifier = Modifier.weight(1f)
                                 )
+                                GlassPillButton(
+                                    text = "Skip break",
+                                    accent = true,
+                                    onClick = onSkipBreak,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        else -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    GlassPillButton(
+                                        text = if (focusState.isPaused) "Resume" else "Pause",
+                                        accent = focusState.isPaused,
+                                        onClick = {
+                                            if (focusState.isPaused) onResumeFocus() else onPauseFocus()
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        leading = {
+                                            Icon(
+                                                imageVector = if (focusState.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    )
+                                    if (focusState.mode != "Stopwatch") {
+                                        GlassOutlinedPillButton(
+                                            text = "+5m",
+                                            onClick = onExtendFiveMinutes,
+                                            modifier = Modifier.weight(0.62f)
+                                        )
+                                    }
+                                }
+                                HoldToEndFocusButton(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onCompletedHold = { onStopFocus("") }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Quiet Tasks intention strip above dock
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFF111317))
+                            .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(18.dp))
+                            .clickable { showTasksSheet = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tasks ($openTasksCount)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = NerdPalette.TextPrimary
+                            )
+                            Text(
+                                text = focusState.linkedTaskTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NerdPalette.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Open Tasks",
+                            tint = NerdPalette.TextMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            // ======================== 2. HABITS (GROWTH TRACKER) ========================
+            1 -> {
+                val logsByHabit = habitLogs.groupBy { it.habitId }
+                val habitStatsPairs = habits.map { h ->
+                    h to HabitGrowthMath.computeStats(h, logsByHabit[h.id].orEmpty(), today)
+                }
+                val scheduledToday = habitStatsPairs.filter { it.second.isScheduledToday }
+                val doneTodayCount = scheduledToday.count { it.second.isDoneToday }
+                val avgConsistency = if (habitStatsPairs.isNotEmpty()) {
+                    habitStatsPairs.sumOf { it.second.consistency30dPct } / habitStatsPairs.size
+                } else {
+                    0
+                }
+
+                item {
+                    LiquidGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 24.dp,
+                        tintColor = NerdPalette.PlumGlassTint,
+                        tintStrength = 0.46f
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                Text(
+                                    text = "$doneTodayCount / ${scheduledToday.size}",
+                                    fontFamily = BarlowCondensed,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 38.sp,
+                                    lineHeight = 40.sp,
+                                    color = NerdPalette.TextPrimary
+                                )
+                                Text(
+                                    text = "$avgConsistency%",
+                                    fontFamily = BarlowCondensed,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 26.sp,
+                                    color = NerdPalette.LimeAccent
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Completed today",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NerdPalette.TextSecondary
+                                )
+                                Text(
+                                    text = "30d consistency",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NerdPalette.TextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (habitStatsPairs.isEmpty()) {
+                    item {
+                        NerdEmptyStateCard(
+                            icon = Icons.Default.SelfImprovement,
+                            title = "No habits yet",
+                            subtitle = "Tap Add to build a daily Check, Count, or Timed habit"
+                        )
+                    }
+                } else {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xFF111317))
+                                .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
+                        ) {
+                            habitStatsPairs.forEachIndexed { idx, (habit, stats) ->
+                                HabitGrowthRow(
+                                    habit = habit,
+                                    stats = stats,
+                                    onToggleCheck = { onToggleHabit(habit) },
+                                    onIncrementCount = { onIncrementHabitCount(habit) },
+                                    onStartTimedFocus = {
+                                        selectedSegment = 0
+                                        onStartHabitFocus(habit)
+                                    },
+                                    onEdit = {
+                                        editingHabit = habit
+                                        showHabitEditor = true
+                                    }
+                                )
+                                if (idx < habitStatsPairs.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        thickness = 0.6.dp,
+                                        color = Color(0xFF22252A)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ======================== 3. TIMETABLE ========================
+            2 -> {
+                val status = TimetableMath.findCurrentAndNext(timetableEntries, nowZoned)
+                val dayEntries = TimetableMath.entriesForDay(timetableEntries, selectedTimetableDay)
+
+                // Compact M-S day strip
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DayOfWeek.entries.forEachIndexed { idx, day ->
+                            val isSelected = day == selectedTimetableDay
+                            val isToday = day == today.dayOfWeek
+                            val hasClasses = timetableEntries.any { HabitGrowthMath.isScheduledOn(it.daysMask, day) }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        when {
+                                            isSelected -> NerdPalette.PrimaryCtaBg
+                                            isToday -> Color(0xFF1C222B)
+                                            else -> Color(0xFF111317)
+                                        }
+                                    )
+                                    .border(
+                                        width = 0.8.dp,
+                                        color = if (isSelected) NerdPalette.PrimaryCtaBg else Color(0xFF25282D),
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable { selectedTimetableDay = day }
+                                    .padding(vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = DAY_LETTERS[idx],
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isSelected) NerdPalette.PrimaryCtaFg else NerdPalette.TextPrimary
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                !hasClasses -> Color.Transparent
+                                                isSelected -> NerdPalette.LimeAccent
+                                                else -> NerdPalette.LimeAccent.copy(alpha = 0.85f)
+                                            }
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Hero "Up Next" Liquid Glass Card
+                if (status.currentEntry != null || status.nextEntry != null) {
+                    item {
+                        val activeNow = status.currentEntry
+                        val upcoming = status.nextEntry
+                        val minsUntil = status.minutesUntilNext
+                        val focusTarget = activeNow ?: upcoming
+
+                        LiquidGlassSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 24.dp,
+                            tintColor = NerdPalette.PlumGlassTint,
+                            tintStrength = 0.46f
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = if (activeNow != null) "NOW" else "UP NEXT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (activeNow != null) NerdPalette.Success else NerdPalette.LimeAccent
+                                    )
+                                    Text(
+                                        text = (activeNow ?: upcoming)!!.title,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = NerdPalette.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val meta = buildString {
+                                        val entry = (activeNow ?: upcoming)!!
+                                        append(TimetableMath.formatTimeRange(entry))
+                                        if (entry.location.isNotBlank()) append(" · ${entry.location}")
+                                        if (activeNow == null && minsUntil != null) {
+                                            val h = minsUntil / 60L
+                                            val m = minsUntil % 60L
+                                            val eta = when {
+                                                h >= 24L -> "${h / 24L}d"
+                                                h > 0L -> "${h}h ${m}m"
+                                                else -> "${m}m"
+                                            }
+                                            append(" · in $eta")
+                                        }
+                                    }
+                                    Text(
+                                        text = meta,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = NerdPalette.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (focusTarget != null && !focusState.isRunning) {
+                                    Spacer(Modifier.width(10.dp))
+                                    GlassOutlinedPillButton(
+                                        text = "Focus",
+                                        onClick = {
+                                            selectedSegment = 0
+                                            onStartTimetableFocus(focusTarget)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Selected Day's Timeline
+                if (dayEntries.isEmpty()) {
+                    item {
+                        NerdEmptyStateCard(
+                            icon = Icons.Default.Schedule,
+                            title = "No classes on ${selectedTimetableDay.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                            subtitle = "Tap Add to set your timetable with 1h & 30m alerts"
+                        )
+                    }
+                } else {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xFF111317))
+                                .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
+                        ) {
+                            dayEntries.forEachIndexed { idx, entry ->
+                                val isLive = selectedTimetableDay == today.dayOfWeek && status.currentEntry?.id == entry.id
+                                TimetableRow(
+                                    entry = entry,
+                                    isLiveNow = isLive,
+                                    onClick = {
+                                        editingTimetable = entry
+                                        showTimetableEditor = true
+                                    }
+                                )
+                                if (idx < dayEntries.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        thickness = 0.6.dp,
+                                        color = Color(0xFF22252A)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
 
-        // Sleek mode-aware off-white pill Start / Stop CTA
-        item {
-            val startLabel = when (focusState.mode) {
-                "Pomodoro" -> "Start Pomodoro"
-                "Stopwatch" -> "Start stopwatch"
-                else -> "Start timer"
+    // ---- Full-Screen OLED Zen Mode Dialog (tap anywhere to exit) ----
+    if (zenModeActive && focusState.isRunning) {
+        Dialog(
+            onDismissRequest = { zenModeActive = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            val view = LocalView.current
+            DisposableEffect(view) {
+                val prev = view.keepScreenOn
+                view.keepScreenOn = true
+                onDispose { view.keepScreenOn = prev }
             }
-            val stopLabel = when (focusState.mode) {
-                "Pomodoro" -> "End Pomodoro"
-                "Stopwatch" -> "Stop stopwatch"
-                else -> "Stop timer"
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .clickable { zenModeActive = false },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    RadialFocusDial(
+                        progress = focusState.progress,
+                        timeLabel = focusState.formattedRemaining,
+                        subtitle = if (focusState.isPaused) "Paused" else focusState.linkedTaskTitle
+                    )
+                    Text(
+                        text = "Tap anywhere to exit Zen Mode",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NerdPalette.TextMuted
+                    )
+                }
             }
+        }
+    }
 
-            if (!focusState.isRunning) {
-                GlassPillButton(
-                    text = startLabel,
-                    accent = true,
-                    onClick = onStartFocus,
-                    modifier = Modifier.fillMaxWidth(),
-                    leading = {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
+    // ---- Calm 3-Second Session Completion Modal ----
+    val completedSummary = focusState.lastCompletedSummary
+    if (completedSummary != null) {
+        var selectedQuality by remember(completedSummary.sessionId) { mutableStateOf("Deep") }
+        var note by remember(completedSummary.sessionId) { mutableStateOf("") }
+        var markTaskDone by remember(completedSummary.sessionId) {
+            mutableStateOf(completedSummary.completedFully && completedSummary.linkedTaskId != null)
+        }
+
+        LiquidGlassModal(
+            title = if (completedSummary.completedFully) "Session complete" else "Session saved",
+            onDismiss = {
+                onSaveFocusCompletionFeedback(
+                    completedSummary.sessionId,
+                    selectedQuality,
+                    note,
+                    completedSummary.linkedTaskId,
+                    markTaskDone
                 )
-            } else if (focusState.mode == "Pomodoro" && focusState.isBreakPhase) {
+                onDismissFocusCompletionSummary()
+            },
+            confirmText = "Done",
+            confirmAccent = true,
+            cancelText = null,
+            onConfirm = {
+                onSaveFocusCompletionFeedback(
+                    completedSummary.sessionId,
+                    selectedQuality,
+                    note,
+                    completedSummary.linkedTaskId,
+                    markTaskDone
+                )
+                onDismissFocusCompletionSummary()
+            }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "${completedSummary.completedMinutes}m",
+                    fontFamily = BarlowCondensed,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 44.sp,
+                    color = NerdPalette.TextPrimary
+                )
+                Text(
+                    text = "${completedSummary.title} · ${completedSummary.distractionAttempts} distractions",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NerdPalette.TextSecondary
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    GlassOutlinedPillButton(
-                        text = stopLabel,
-                        onClick = { showStopNoteDialog = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                    GlassPillButton(
-                        text = "Skip break",
-                        accent = true,
-                        onClick = onSkipBreak,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            } else {
-                GlassOutlinedPillButton(
-                    text = stopLabel,
-                    onClick = { showStopNoteDialog = true },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        // Integrated To-Do list (no hardcoded categories)
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val openCount = tasks.count { !it.isCompleted }
-                Text(
-                    text = "Tasks · $openCount open",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                GlassOutlinedPillButton(
-                    text = "Add task",
-                    onClick = { showAddTaskDialog = true }
-                )
-            }
-        }
-
-        if (tasks.isEmpty()) {
-            item {
-                NerdEmptyStateCard(
-                    icon = Icons.Default.Checklist,
-                    title = "No tasks yet",
-                    subtitle = "Tap Add task to link one to your next focus session"
-                )
-            }
-        } else {
-            items(tasks, key = { it.id }) { task ->
-                val isLinked = focusState.linkedTaskId == task.id
-                LiquidGlassSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !focusState.isRunning && !task.isCompleted) {
-                            onLinkTask(if (isLinked) null else task)
-                        },
-                    cornerRadius = 18.dp,
-                    tintColor = if (isLinked) NerdPalette.AmberGlassTint else Color(0xFF222428),
-                    tintStrength = if (isLinked) 0.48f else 0.25f
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { onToggleTask(task) }) {
-                            Icon(
-                                imageVector = if (task.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                contentDescription = "Toggle task",
-                                modifier = Modifier.size(20.dp),
-                                tint = if (task.isCompleted) NerdPalette.LimeAccent else NerdPalette.TextSecondary
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = task.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (task.isCompleted) NerdPalette.TextMuted else NerdPalette.TextPrimary
-                            )
-                            val meta = buildList {
-                                if (task.category.isNotBlank()) add(task.category)
-                                add("${task.estimatedMinutes}m")
-                                if (isLinked) add("Linked")
-                            }.joinToString(" · ")
-                            Text(
-                                text = meta,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isLinked) NerdPalette.LimeAccent else NerdPalette.TextSecondary
-                            )
-                        }
-                        LiquidGlassIconButton(
-                            size = 34.dp,
-                            onClick = { pendingDeleteTask = task }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = "Delete task",
-                                modifier = Modifier.size(16.dp),
-                                tint = NerdPalette.TextMuted
-                            )
-                        }
+                    QUALITY_OPTIONS.forEach { q ->
+                        GlassStretchChip(
+                            text = q,
+                            selected = selectedQuality == q,
+                            onClick = { selectedQuality = q },
+                            modifier = Modifier.weight(1f),
+                            height = 34.dp
+                        )
                     }
                 }
-            }
-        }
-
-        // Daily Non-Negotiable Habits
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val doneToday = habits.count { it.lastCompletedDateIso == todayIso }
-                Text(
-                    text = "Daily habits · $doneToday/${habits.size}",
-                    style = MaterialTheme.typography.titleMedium
+                GlisseGlassTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    placeholder = "One-line reflection (optional)"
                 )
-                GlassOutlinedPillButton(
-                    text = "Add habit",
-                    onClick = { showAddHabitDialog = true }
-                )
-            }
-        }
-
-        if (habits.isEmpty()) {
-            item {
-                NerdEmptyStateCard(
-                    icon = Icons.Default.Repeat,
-                    title = "No daily habits yet",
-                    subtitle = "Add a daily non-negotiable to build your streak"
-                )
-            }
-        } else {
-            val yesterdayIso = LocalDate.now().minusDays(1).toString()
-            items(habits, key = { it.id }) { habit ->
-                val done = habit.lastCompletedDateIso == todayIso
-                val liveStreak = if (done || habit.lastCompletedDateIso == yesterdayIso) habit.currentStreak else 0
-                LiquidGlassSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onToggleHabit(habit) },
-                    cornerRadius = 18.dp,
-                    tintColor = if (done) Color(0xFF1E3325) else Color(0xFF222428),
-                    tintStrength = if (done) 0.42f else 0.24f
-                ) {
+                if (completedSummary.linkedTaskId != null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { markTaskDone = !markTaskDone }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                            imageVector = if (markTaskDone) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = if (done) NerdPalette.LimeAccent else NerdPalette.TextSecondary
+                            tint = if (markTaskDone) NerdPalette.LimeAccent else NerdPalette.TextSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(habit.title, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = "$liveStreak day streak",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (done) NerdPalette.LimeAccent else NerdPalette.TextSecondary
-                            )
-                        }
-                        LiquidGlassIconButton(
-                            size = 34.dp,
-                            onClick = { pendingDeleteHabit = habit }
+                        Text("Mark linked task complete", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                GlassOutlinedPillButton(
+                    text = "+10m Continue",
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onSaveFocusCompletionFeedback(
+                            completedSummary.sessionId,
+                            selectedQuality,
+                            note,
+                            completedSummary.linkedTaskId,
+                            false
+                        )
+                        onDismissFocusCompletionSummary()
+                        onContinueFocusTenMinutes()
+                    }
+                )
+            }
+        }
+    }
+
+    // ---- Tasks Modal ----
+    if (showTasksSheet) {
+        LiquidGlassModal(
+            title = "Tasks",
+            onDismiss = { showTasksSheet = false },
+            confirmText = "Add task",
+            cancelText = "Done",
+            onConfirm = {
+                showTasksSheet = false
+                showAddTaskDialog = true
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (tasks.isEmpty()) {
+                    Text(
+                        text = "No tasks yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NerdPalette.TextSecondary,
+                        modifier = Modifier.padding(vertical = 10.dp)
+                    )
+                } else {
+                    tasks.forEachIndexed { idx, task ->
+                        val isLinked = focusState.linkedTaskId == task.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = !focusState.isRunning && !task.isCompleted) {
+                                    onLinkTask(if (isLinked) null else task)
+                                    showTasksSheet = false
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = "Delete habit",
-                                modifier = Modifier.size(16.dp),
-                                tint = NerdPalette.TextMuted
-                            )
+                            IconButton(
+                                onClick = { onToggleTask(task) },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (task.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                    contentDescription = "Toggle task",
+                                    modifier = Modifier.size(19.dp),
+                                    tint = if (task.isCompleted) NerdPalette.LimeAccent else NerdPalette.TextSecondary
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = task.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (task.isCompleted) NerdPalette.TextMuted else NerdPalette.TextPrimary
+                                )
+                                val meta = buildList {
+                                    if (task.category.isNotBlank()) add(task.category)
+                                    add("${task.estimatedMinutes}m")
+                                    if (isLinked) add("Linked")
+                                }.joinToString(" · ")
+                                Text(
+                                    text = meta,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isLinked) NerdPalette.LimeAccent else NerdPalette.TextSecondary
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    showTasksSheet = false
+                                    pendingDeleteTask = task
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = "Delete task",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = NerdPalette.TextMuted
+                                )
+                            }
+                        }
+                        if (idx < tasks.lastIndex) {
+                            HorizontalDivider(color = Color(0x18FFFFFF))
                         }
                     }
                 }
@@ -571,34 +1120,96 @@ fun FocusAndTodoScreen(
         }
     }
 
-    if (showStopNoteDialog) {
-        var note by remember { mutableStateOf("") }
-        val stopDialogTitle = when (focusState.mode) {
-            "Pomodoro" -> "End Pomodoro session"
-            "Stopwatch" -> "Stop stopwatch"
-            else -> "Stop timer"
-        }
+    if (showAddTaskDialog) {
+        var title by remember { mutableStateOf("") }
+        var category by remember { mutableStateOf("Study") }
+        var mins by remember { mutableStateOf("25") }
         LiquidGlassModal(
-            title = stopDialogTitle,
-            onDismiss = { showStopNoteDialog = false },
-            confirmText = "Finish",
-            cancelText = "Keep going",
+            title = "New task",
+            onDismiss = { showAddTaskDialog = false },
+            confirmText = "Add",
+            confirmAccent = true,
+            confirmEnabled = title.isNotBlank(),
             onConfirm = {
-                onStopFocus(note)
-                showStopNoteDialog = false
+                onAddTask(title, category, mins.toIntOrNull() ?: 25)
+                showAddTaskDialog = false
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlisseGlassTextField(value = title, onValueChange = { title = it }, placeholder = "Task title")
+                GlisseGlassTextField(value = category, onValueChange = { category = it }, placeholder = "Category")
+                GlisseGlassTextField(
+                    value = mins,
+                    onValueChange = { mins = it.filter { c -> c.isDigit() } },
+                    placeholder = "Minutes (e.g. 25)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+            }
+        }
+    }
+
+    if (showEditTitleDialog) {
+        var draftTitle by remember(focusState.linkedTaskTitle) { mutableStateOf(focusState.linkedTaskTitle) }
+        LiquidGlassModal(
+            title = "Session intention",
+            onDismiss = { showEditTitleDialog = false },
+            confirmText = "Save",
+            confirmAccent = true,
+            onConfirm = {
+                onEditTitle(draftTitle)
+                showEditTitleDialog = false
             }
         ) {
             GlisseGlassTextField(
-                value = note,
-                onValueChange = { note = it },
-                placeholder = "What did you finish? (optional)"
+                value = draftTitle,
+                onValueChange = { draftTitle = it },
+                placeholder = "Deep Focus"
             )
         }
     }
 
+    // ---- Habit Add / Edit Modal ----
+    if (showHabitEditor) {
+        HabitEditorModal(
+            existing = editingHabit,
+            onDismiss = { showHabitEditor = false },
+            onSave = { id, title, type, target, unit, mask, remH, remM ->
+                onSaveHabit(id, title, type, target, unit, mask, remH, remM)
+                showHabitEditor = false
+            },
+            onRequestDelete = editingHabit?.let { h ->
+                {
+                    showHabitEditor = false
+                    pendingDeleteHabit = h
+                }
+            }
+        )
+    }
+
+    // ---- Timetable Add / Edit Modal ----
+    if (showTimetableEditor) {
+        TimetableEditorModal(
+            existing = editingTimetable,
+            defaultDay = selectedTimetableDay,
+            onDismiss = { showTimetableEditor = false },
+            onSave = { id, title, loc, mask, sH, sM, eH, eM, n60, n30 ->
+                onSaveTimetableEntry(id, title, loc, mask, sH, sM, eH, eM, n60, n30)
+                showTimetableEditor = false
+            },
+            onRequestDelete = editingTimetable?.let { t ->
+                {
+                    showTimetableEditor = false
+                    pendingDeleteTimetable = t
+                }
+            }
+        )
+    }
+
     pendingDeleteTask?.let { task ->
         LiquidGlassDestructiveDialog(
-            title = "Delete “${task.title}”?",
+            title = "Delete task?",
+            description = "\"${task.title}\" will be removed.",
+            confirmText = "Delete",
             onDismiss = { pendingDeleteTask = null },
             onConfirm = {
                 onDeleteTask(task.id)
@@ -609,7 +1220,9 @@ fun FocusAndTodoScreen(
 
     pendingDeleteHabit?.let { habit ->
         LiquidGlassDestructiveDialog(
-            title = "Delete “${habit.title}”?",
+            title = "Delete habit?",
+            description = "\"${habit.title}\" and its history will be removed.",
+            confirmText = "Delete",
             onDismiss = { pendingDeleteHabit = null },
             onConfirm = {
                 onDeleteHabit(habit.id)
@@ -618,96 +1231,705 @@ fun FocusAndTodoScreen(
         )
     }
 
-    if (showAddHabitDialog) {
-        var habitTitle by remember { mutableStateOf("") }
-        LiquidGlassModal(
-            title = "New daily habit",
-            onDismiss = { showAddHabitDialog = false },
-            confirmText = "Save",
-            confirmEnabled = habitTitle.trim().isNotEmpty(),
+    pendingDeleteTimetable?.let { entry ->
+        LiquidGlassDestructiveDialog(
+            title = "Delete class?",
+            description = "\"${entry.title}\" will be removed from your timetable.",
+            confirmText = "Delete",
+            onDismiss = { pendingDeleteTimetable = null },
             onConfirm = {
-                onAddHabit(habitTitle)
-                showAddHabitDialog = false
-            }
-        ) {
-            GlisseGlassTextField(
-                value = habitTitle,
-                onValueChange = { habitTitle = it },
-                placeholder = "Habit (e.g. Read 30m, Workout)"
-            )
-        }
-    }
-
-    if (showEditTitleDialog) {
-        var titleDraft by remember { mutableStateOf(focusState.linkedTaskTitle) }
-        LiquidGlassModal(
-            title = "Focus label",
-            onDismiss = { showEditTitleDialog = false },
-            confirmText = "Save",
-            onConfirm = {
-                onEditTitle(titleDraft)
-                showEditTitleDialog = false
-            }
-        ) {
-            GlisseGlassTextField(
-                value = titleDraft,
-                onValueChange = { titleDraft = it },
-                placeholder = "What are you working on"
-            )
-        }
-    }
-
-    if (showAddTaskDialog) {
-        AddTodoDialog(
-            onDismiss = { showAddTaskDialog = false },
-            onConfirm = { title, tag, minutes ->
-                onAddTask(title, tag, minutes)
-                showAddTaskDialog = false
+                onDeleteTimetableEntry(entry.id)
+                pendingDeleteTimetable = null
             }
         )
     }
 }
 
+/**
+ * 3-second Press-and-Hold pill that fills smoothly with Electric Blue to stop impulsive quitting.
+ */
 @Composable
-private fun AddTodoDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (String, String, Int) -> Unit
+private fun HoldToEndFocusButton(
+    modifier: Modifier = Modifier,
+    onCompletedHold: () -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var customTag by remember { mutableStateOf("") }
-    var minutes by remember { mutableIntStateOf(25) }
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val currentOnCompleted by rememberUpdatedState(onCompletedHold)
+    var holdProgress by remember { mutableFloatStateOf(0f) }
+    var isHolding by remember { mutableStateOf(false) }
 
-    LiquidGlassModal(
-        title = "New task",
-        onDismiss = onDismiss,
-        confirmText = "Create",
-        confirmEnabled = title.trim().isNotEmpty(),
-        onConfirm = { onConfirm(title, customTag.trim(), minutes) }
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF14171C))
+            .border(0.9.dp, Color(0xFF2B3038), RoundedCornerShape(24.dp))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    isHolding = true
+                    holdProgress = 0f
+                    val job = scope.launch {
+                        val totalMs = 3_000L
+                        val stepMs = 30L
+                        var elapsed = 0L
+                        while (elapsed < totalMs) {
+                            delay(stepMs)
+                            elapsed += stepMs
+                            holdProgress = (elapsed.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+                        }
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        isHolding = false
+                        holdProgress = 0f
+                        currentOnCompleted()
+                    }
+                    waitForUpOrCancellation()
+                    job.cancel()
+                    isHolding = false
+                    holdProgress = 0f
+                }
+            },
+        contentAlignment = Alignment.Center
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            GlisseGlassTextField(
-                value = title,
-                onValueChange = { title = it },
-                placeholder = "Task title"
+        if (holdProgress > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(holdProgress)
+                    .align(Alignment.CenterStart)
+                    .background(NerdPalette.Danger.copy(alpha = 0.32f))
             )
-            GlisseGlassTextField(
-                value = customTag,
-                onValueChange = { customTag = it },
-                placeholder = "Tag (optional)"
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(15, 25, 45, 60).forEach { mins ->
-                    GlassStretchChip(
-                        text = "${mins}m",
-                        selected = minutes == mins,
-                        onClick = { minutes = mins },
-                        modifier = Modifier.weight(1f)
+        }
+        Text(
+            text = if (isHolding) "Keep holding to end…" else "Hold 3s to end focus",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (isHolding) NerdPalette.TextPrimary else NerdPalette.TextSecondary
+        )
+    }
+}
+
+@Composable
+private fun HabitGrowthRow(
+    habit: DailyHabitEntity,
+    stats: org.commitmentblocker.focus.HabitStats,
+    onToggleCheck: () -> Unit,
+    onIncrementCount: () -> Unit,
+    onStartTimedFocus: () -> Unit,
+    onEdit: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onEdit)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Type-specific 1-tap action button
+        when (habit.habitType) {
+            DailyHabitEntity.TYPE_COUNT -> {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (stats.isDoneToday) NerdPalette.LimeAccent else Color(0xFF1D222B))
+                        .border(
+                            0.9.dp,
+                            if (stats.isDoneToday) NerdPalette.LimeAccent else Color(0xFF333A46),
+                            CircleShape
+                        )
+                        .clickable(onClick = onIncrementCount),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (stats.isDoneToday) Icons.Default.CheckCircle else Icons.Default.Add,
+                        contentDescription = "Log count",
+                        tint = if (stats.isDoneToday) Color.White else NerdPalette.TextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            DailyHabitEntity.TYPE_TIMED -> {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (stats.isDoneToday) NerdPalette.Success else NerdPalette.LimeAccent.copy(alpha = 0.2f))
+                        .border(
+                            0.9.dp,
+                            if (stats.isDoneToday) NerdPalette.Success else NerdPalette.LimeAccent,
+                            CircleShape
+                        )
+                        .clickable {
+                            if (stats.isDoneToday) onToggleCheck() else onStartTimedFocus()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (stats.isDoneToday) Icons.Default.CheckCircle else Icons.Default.PlayArrow,
+                        contentDescription = "Start timed habit",
+                        tint = if (stats.isDoneToday) Color.White else NerdPalette.LimeAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleCheck),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (stats.isDoneToday) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                        contentDescription = "Toggle habit",
+                        tint = if (stats.isDoneToday) NerdPalette.LimeAccent else NerdPalette.TextSecondary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
         }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = habit.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = NerdPalette.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = when (habit.habitType) {
+                        DailyHabitEntity.TYPE_COUNT -> {
+                            val unit = habit.unitLabel.ifBlank { "" }.let { if (it.isNotEmpty()) " $it" else "" }
+                            "${stats.todayValue}/${stats.targetValue}$unit"
+                        }
+                        DailyHabitEntity.TYPE_TIMED -> "${habit.targetValue}m"
+                        else -> "${stats.currentStreak}d"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (stats.isDoneToday) NerdPalette.LimeAccent else NerdPalette.TextSecondary
+                )
+            }
+
+            if (habit.habitType == DailyHabitEntity.TYPE_COUNT && stats.targetValue > 1) {
+                LinearProgressIndicator(
+                    progress = { (stats.todayValue.toFloat() / stats.targetValue.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.5.dp)
+                        .clip(CircleShape),
+                    color = NerdPalette.LimeAccent,
+                    trackColor = Color(0xFF232730),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {}
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 7-day consistency dot strip
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    stats.last7Days.forEach { state ->
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    when (state) {
+                                        HabitDayState.DONE -> Modifier.background(NerdPalette.LimeAccent)
+                                        HabitDayState.MISSED -> Modifier.background(Color(0xFF2A2F38))
+                                        HabitDayState.REST -> Modifier.border(0.8.dp, Color(0xFF282D36), CircleShape)
+                                        HabitDayState.TODAY_PENDING -> Modifier.border(1.1.dp, NerdPalette.LimeAccent, CircleShape)
+                                    }
+                                )
+                        )
+                    }
+                }
+
+                val metaText = buildString {
+                    if (stats.neverMissTwiceNudge) {
+                        append("Don't miss twice")
+                    } else {
+                        append("${stats.consistency30dPct}% · Best ${stats.bestStreak}d")
+                    }
+                }
+                Text(
+                    text = metaText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (stats.neverMissTwiceNudge) NerdPalette.LimeAccent else NerdPalette.TextMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimetableRow(
+    entry: TimetableEntryEntity,
+    isLiveNow: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(36.dp)
+                .clip(CircleShape)
+                .background(if (isLiveNow) NerdPalette.Success else NerdPalette.LimeAccent)
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = NerdPalette.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val subtitle = buildList {
+                add(TimetableMath.formatTimeRange(entry))
+                if (entry.location.isNotBlank()) add(entry.location)
+            }.joinToString(" · ")
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = NerdPalette.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        val alerts = buildList {
+            if (entry.notify60MinBefore) add("1h")
+            if (entry.notify30MinBefore) add("30m")
+        }
+        if (alerts.isNotEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.NotificationsActive,
+                    contentDescription = null,
+                    tint = NerdPalette.TextMuted,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = alerts.joinToString("·"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NerdPalette.TextMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HabitEditorModal(
+    existing: DailyHabitEntity?,
+    onDismiss: () -> Unit,
+    onSave: (Long, String, String, Int, String, Int, Int, Int) -> Unit,
+    onRequestDelete: (() -> Unit)?
+) {
+    var title by remember(existing) { mutableStateOf(existing?.title.orEmpty()) }
+    var habitType by remember(existing) { mutableStateOf(existing?.habitType ?: DailyHabitEntity.TYPE_CHECK) }
+    var targetInput by remember(existing) { mutableStateOf((existing?.targetValue ?: 1).toString()) }
+    var unitInput by remember(existing) { mutableStateOf(existing?.unitLabel.orEmpty()) }
+    var daysMask by remember(existing) {
+        mutableIntStateOf(existing?.scheduledDaysMask?.takeIf { it > 0 } ?: DailyHabitEntity.DAYS_EVERY_DAY)
+    }
+    var reminderEnabled by remember(existing) { mutableStateOf((existing?.reminderHour ?: -1) in 0..23) }
+    var reminderHour by remember(existing) { mutableIntStateOf(existing?.reminderHour?.takeIf { it in 0..23 } ?: 8) }
+    var reminderMinute by remember(existing) { mutableIntStateOf(existing?.reminderMinute?.takeIf { it in 0..59 } ?: 0) }
+
+    val types = listOf(
+        DailyHabitEntity.TYPE_CHECK to "Check",
+        DailyHabitEntity.TYPE_COUNT to "Count",
+        DailyHabitEntity.TYPE_TIMED to "Timed"
+    )
+
+    LiquidGlassModal(
+        title = if (existing == null) "New habit" else "Edit habit",
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        confirmAccent = true,
+        confirmEnabled = title.trim().isNotEmpty(),
+        onConfirm = {
+            val target = when (habitType) {
+                DailyHabitEntity.TYPE_CHECK -> 1
+                DailyHabitEntity.TYPE_TIMED -> (targetInput.toIntOrNull() ?: 15).coerceIn(5, 180)
+                else -> (targetInput.toIntOrNull() ?: 5).coerceIn(1, 500)
+            }
+            onSave(
+                existing?.id ?: 0L,
+                title,
+                habitType,
+                target,
+                if (habitType == DailyHabitEntity.TYPE_COUNT) unitInput.trim() else "",
+                daysMask,
+                if (reminderEnabled) reminderHour else -1,
+                if (reminderEnabled) reminderMinute else -1
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            GlisseGlassTextField(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = "e.g. Meditate, Read, Gym"
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                types.forEach { (key, label) ->
+                    GlassStretchChip(
+                        text = label,
+                        selected = habitType == key,
+                        onClick = {
+                            habitType = key
+                            if (key == DailyHabitEntity.TYPE_TIMED && (targetInput.toIntOrNull() ?: 0) < 5) {
+                                targetInput = "15"
+                            } else if (key == DailyHabitEntity.TYPE_COUNT && (targetInput.toIntOrNull() ?: 0) <= 1) {
+                                targetInput = "8"
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        height = 34.dp
+                    )
+                }
+            }
+
+            if (habitType == DailyHabitEntity.TYPE_COUNT) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GlisseGlassTextField(
+                        value = targetInput,
+                        onValueChange = { targetInput = it.filter { c -> c.isDigit() } },
+                        placeholder = "Target (e.g. 8)",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlisseGlassTextField(
+                        value = unitInput,
+                        onValueChange = { unitInput = it },
+                        placeholder = "Unit (optional)",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else if (habitType == DailyHabitEntity.TYPE_TIMED) {
+                GlisseGlassTextField(
+                    value = targetInput,
+                    onValueChange = { targetInput = it.filter { c -> c.isDigit() } },
+                    placeholder = "Duration in minutes (e.g. 15)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Days · ${HabitGrowthMath.formatDaysSummary(daysMask)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NerdPalette.TextSecondary
+                )
+                DayMaskPickerRow(daysMask = daysMask, onChange = { daysMask = it })
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GlassStretchChip(
+                    text = if (reminderEnabled) "Cue ${TimetableMath.formatTime(reminderHour, reminderMinute)}" else "Add cue reminder",
+                    selected = reminderEnabled,
+                    onClick = { reminderEnabled = !reminderEnabled },
+                    height = 34.dp
+                )
+                if (reminderEnabled) {
+                    TimeStepperCompact(
+                        hour = reminderHour,
+                        minute = reminderMinute,
+                        onChange = { h, m ->
+                            reminderHour = h
+                            reminderMinute = m
+                        }
+                    )
+                }
+            }
+
+            if (onRequestDelete != null) {
+                GlassOutlinedPillButton(
+                    text = "Delete habit",
+                    onClick = onRequestDelete,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimetableEditorModal(
+    existing: TimetableEntryEntity?,
+    defaultDay: DayOfWeek,
+    onDismiss: () -> Unit,
+    onSave: (Long, String, String, Int, Int, Int, Int, Int, Boolean, Boolean) -> Unit,
+    onRequestDelete: (() -> Unit)?
+) {
+    var title by remember(existing) { mutableStateOf(existing?.title.orEmpty()) }
+    var location by remember(existing) { mutableStateOf(existing?.location.orEmpty()) }
+    var daysMask by remember(existing) {
+        mutableIntStateOf(existing?.daysMask?.takeIf { it > 0 } ?: HabitGrowthMath.bitFor(defaultDay))
+    }
+    var startHour by remember(existing) { mutableIntStateOf(existing?.startHour ?: 9) }
+    var startMinute by remember(existing) { mutableIntStateOf(existing?.startMinute ?: 0) }
+    var endHour by remember(existing) { mutableIntStateOf(existing?.endHour ?: 10) }
+    var endMinute by remember(existing) { mutableIntStateOf(existing?.endMinute ?: 0) }
+    var notify60 by remember(existing) { mutableStateOf(existing?.notify60MinBefore ?: true) }
+    var notify30 by remember(existing) { mutableStateOf(existing?.notify30MinBefore ?: true) }
+
+    val startTotal = startHour * 60 + startMinute
+    val endTotal = endHour * 60 + endMinute
+    val validTime = endTotal > startTotal
+
+    LiquidGlassModal(
+        title = if (existing == null) "New class" else "Edit class",
+        onDismiss = onDismiss,
+        confirmText = "Save",
+        confirmAccent = true,
+        confirmEnabled = title.trim().isNotEmpty() && validTime,
+        onConfirm = {
+            onSave(
+                existing?.id ?: 0L,
+                title,
+                location,
+                daysMask,
+                startHour,
+                startMinute,
+                endHour,
+                endMinute,
+                notify60,
+                notify30
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 430.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            GlisseGlassTextField(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = "Subject (e.g. Calculus II)"
+            )
+            GlisseGlassTextField(
+                value = location,
+                onValueChange = { location = it },
+                placeholder = "Room / Location (optional)"
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Days · ${HabitGrowthMath.formatDaysSummary(daysMask)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NerdPalette.TextSecondary
+                )
+                DayMaskPickerRow(daysMask = daysMask, onChange = { daysMask = it })
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Starts", style = MaterialTheme.typography.labelLarge, color = NerdPalette.TextSecondary)
+                TimeStepperCompact(
+                    hour = startHour,
+                    minute = startMinute,
+                    onChange = { h, m ->
+                        startHour = h
+                        startMinute = m
+                        if (endHour * 60 + endMinute <= h * 60 + m) {
+                            val nextEnd = (h * 60 + m + 60).coerceAtMost(23 * 60 + 55)
+                            endHour = nextEnd / 60
+                            endMinute = nextEnd % 60
+                        }
+                    }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Ends", style = MaterialTheme.typography.labelLarge, color = NerdPalette.TextSecondary)
+                TimeStepperCompact(
+                    hour = endHour,
+                    minute = endMinute,
+                    onChange = { h, m ->
+                        endHour = h
+                        endMinute = m
+                    }
+                )
+            }
+
+            if (!validTime) {
+                Text(
+                    text = "End time must be after start time",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NerdPalette.Danger
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GlassStretchChip(
+                    text = "1h before",
+                    selected = notify60,
+                    onClick = { notify60 = !notify60 },
+                    modifier = Modifier.weight(1f),
+                    height = 34.dp
+                )
+                GlassStretchChip(
+                    text = "30m before",
+                    selected = notify30,
+                    onClick = { notify30 = !notify30 },
+                    modifier = Modifier.weight(1f),
+                    height = 34.dp
+                )
+            }
+
+            if (onRequestDelete != null) {
+                GlassOutlinedPillButton(
+                    text = "Delete class",
+                    onClick = onRequestDelete,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayMaskPickerRow(
+    daysMask: Int,
+    onChange: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        DayOfWeek.entries.forEachIndexed { idx, day ->
+            val selected = HabitGrowthMath.isScheduledOn(daysMask, day)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) NerdPalette.LimeAccent else Color(0xFF1A1E25))
+                    .border(
+                        0.8.dp,
+                        if (selected) NerdPalette.LimeAccent else Color(0xFF2B3038),
+                        RoundedCornerShape(10.dp)
+                    )
+                    .clickable { onChange(HabitGrowthMath.toggleDay(daysMask, day)) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = DAY_LETTERS[idx],
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) Color.White else NerdPalette.TextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeStepperCompact(
+    hour: Int,
+    minute: Int,
+    onChange: (Int, Int) -> Unit
+) {
+    fun adjust(deltaMinutes: Int) {
+        val clamped = (hour * 60 + minute + deltaMinutes).coerceIn(0, 23 * 60 + 55)
+        onChange(clamped / 60, clamped % 60)
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        GlassStretchChip(
+            text = "−15",
+            selected = false,
+            onClick = { adjust(-15) },
+            height = 32.dp
+        )
+        GlassStretchChip(
+            text = "−5",
+            selected = false,
+            onClick = { adjust(-5) },
+            height = 32.dp
+        )
+        Text(
+            text = TimetableMath.formatTime(hour, minute),
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontFamily = BarlowCondensed,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp
+            ),
+            color = NerdPalette.TextPrimary,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        GlassStretchChip(
+            text = "+5",
+            selected = false,
+            onClick = { adjust(5) },
+            height = 32.dp
+        )
+        GlassStretchChip(
+            text = "+15",
+            selected = false,
+            onClick = { adjust(15) },
+            height = 32.dp
+        )
     }
 }

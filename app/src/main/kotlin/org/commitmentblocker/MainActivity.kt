@@ -10,6 +10,7 @@ import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -50,7 +51,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
+import androidx.core.app.ActivityCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.AndroidEntryPoint
+import org.commitmentblocker.focus.FocusTimerService
 import org.commitmentblocker.ui.ActiveCommitmentDashboard
 import org.commitmentblocker.ui.AppSelectionScreen
 import org.commitmentblocker.ui.DurationConfigScreen
@@ -73,10 +79,12 @@ import org.commitmentblocker.ui.ExpirationScreen
 import org.commitmentblocker.ui.FocusAndTodoScreen
 import org.commitmentblocker.ui.LimitConfigScreen
 import org.commitmentblocker.ui.MainViewModel
+import org.commitmentblocker.ui.ProtectionActions
 import org.commitmentblocker.ui.ProtectionStatusScreen
 import org.commitmentblocker.ui.ReviewAndConfirmScreen
 import org.commitmentblocker.ui.UsageReportsScreen
 import org.commitmentblocker.ui.WelcomeAndOnboardingFlow
+import org.commitmentblocker.ui.components.DockIconKind
 import org.commitmentblocker.ui.components.GlassTabItem
 import org.commitmentblocker.ui.components.LiquidGlassBottomDock
 import org.commitmentblocker.ui.components.LocalScrollingContentBackdrop
@@ -123,12 +131,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class NerdTab(val label: String, val icon: ImageVector) {
-    SHIELD("Shield", Icons.Default.Shield),
-    FOCUS("Focus", Icons.Default.Timer),
-    EXPENSES("Expenses", Icons.Default.AccountBalanceWallet),
-    INSIGHTS("Insights", Icons.Default.Insights),
-    SYSTEM("System", Icons.Default.Tune)
+private enum class NerdTab(val label: String, val icon: ImageVector, val animatedKind: DockIconKind) {
+    SHIELD("Shield", Icons.Default.Shield, DockIconKind.SHIELD),
+    FOCUS("Focus", Icons.Default.Timer, DockIconKind.FOCUS),
+    EXPENSES("Expenses", Icons.Default.AccountBalanceWallet, DockIconKind.EXPENSES),
+    INSIGHTS("Insights", Icons.Default.Insights, DockIconKind.INSIGHTS),
+    SYSTEM("System", Icons.Default.Tune, DockIconKind.SYSTEM)
 }
 
 @Composable
@@ -138,11 +146,17 @@ private fun NerdAppRoot(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val tabBackStack = remember { mutableStateListOf(0) }
-    var setupStep by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val tabBackStack = rememberSaveable(
+        saver = listSaver(
+            save = { it.toList() },
+            restore = { it.toMutableStateList() }
+        )
+    ) { mutableStateListOf(0) }
+    var setupStep by rememberSaveable { mutableIntStateOf(0) }
     var expensesUnlocked by remember { mutableStateOf(false) }
     var pendingQuickExpenseDialog by remember { mutableStateOf(false) }
+    var hasRequestedNotificationsOnce by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(quickExpenseTrigger) {
         if (quickExpenseTrigger > 0) {
@@ -189,7 +203,11 @@ private fun NerdAppRoot(
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* User responded to notification permission prompt */ }
+    ) {
+        hasRequestedNotificationsOnce = true
+        viewModel.refreshSystemState()
+        viewModel.runPreActivationChecks()
+    }
 
     LaunchedEffect(state.onboardingCompleted) {
         if (state.onboardingCompleted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -197,15 +215,19 @@ private fun NerdAppRoot(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
+            if (!granted && !hasRequestedNotificationsOnce) {
+                hasRequestedNotificationsOnce = true
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
     }
 
-    // Automatically refresh Usage Access and DND checks whenever returning to Nerd
+    // Automatically refresh Usage Access, DND, midnight rollover, and re-attach Focus FGS if hydrated
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshSystemState()
+        if (state.focusState.isRunning) {
+            FocusTimerService.recoverIfNeeded(context)
+        }
     }
 
     // Re-lock Expenses immediately when leaving Nerd or switching away from the Expenses tab
@@ -215,6 +237,7 @@ private fun NerdAppRoot(
     LaunchedEffect(selectedTab) {
         if (selectedTab != 2) {
             expensesUnlocked = false
+            pendingQuickExpenseDialog = false
         }
     }
 
@@ -238,7 +261,7 @@ private fun NerdAppRoot(
 
     val scrollingContentBackdrop = rememberLayerBackdrop()
     val dockTabs = remember {
-        NerdTab.entries.map { GlassTabItem(label = it.label, icon = it.icon) }
+        NerdTab.entries.map { GlassTabItem(label = it.label, icon = it.icon, animatedKind = it.animatedKind) }
     }
 
     CompositionLocalProvider(LocalScrollingContentBackdrop provides scrollingContentBackdrop) {
@@ -261,7 +284,9 @@ private fun NerdAppRoot(
                             blockedDomains = state.activeBlockedDomains,
                             schedules = state.activeSchedules,
                             protectionStatus = state.protectionStatus,
+                            bedtimeStatus = state.bedtimeStatus,
                             trustedNowEpochMs = state.trustedNowEpochMs,
+                            errorMessage = state.errorMessage,
                             installedApps = state.installedApps,
                             resolveLabel = viewModel::resolveLabel,
                             onAddAppsToActive = viewModel::addAppsToActiveCommitment,
@@ -285,8 +310,7 @@ private fun NerdAppRoot(
                                 installedApps = state.installedApps,
                                 selectedPackages = state.draft.apps.keys,
                                 onToggleApp = viewModel::toggleDraftApp,
-                                onContinue = { setupStep = 1 },
-                                onRefreshApps = viewModel::refreshSystemState
+                                onContinue = { setupStep = 1 }
                             )
                             1 -> LimitConfigScreen(
                                 draft = state.draft,
@@ -299,11 +323,15 @@ private fun NerdAppRoot(
                                 durationDays = state.draft.durationDays,
                                 blockedDomains = state.draftBlockedDomains,
                                 schedules = state.draftSchedules,
+                                bedtime = state.draftBedtime,
+                                blockAppInstalls = state.draftBlockAppInstalls,
                                 onUpdateDuration = viewModel::updateDraftDurationDays,
                                 onAddBlockedDomain = viewModel::addDraftBlockedDomain,
                                 onRemoveBlockedDomain = viewModel::removeDraftBlockedDomain,
                                 onAddSchedule = viewModel::addDraftSchedule,
                                 onRemoveSchedule = viewModel::removeDraftSchedule,
+                                onSetBedtime = viewModel::setDraftBedtime,
+                                onSetBlockAppInstalls = viewModel::setDraftBlockAppInstalls,
                                 onBack = { setupStep = 1 },
                                 onContinue = { setupStep = 3 }
                             )
@@ -314,7 +342,60 @@ private fun NerdAppRoot(
                                 resolveLabel = viewModel::resolveLabel,
                                 onRunChecks = viewModel::runPreActivationChecks,
                                 onActivate = viewModel::activateDraftCommitment,
-                                onBack = { setupStep = 2 }
+                                onBack = { setupStep = 2 },
+                                blockedDomains = state.draftBlockedDomains,
+                                schedules = state.draftSchedules,
+                                bedtime = state.draftBedtime,
+                                blockAppInstalls = state.draftBlockAppInstalls,
+                                onEnableUsageAccess = {
+                                    try {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    } catch (_: Exception) {
+                                    }
+                                },
+                                onEnableDeviceAdmin = { ProtectionActions.requestDeviceAdmin(context) },
+                                onEnableSettingsGuard = { ProtectionActions.openAccessibilitySettings(context) },
+                                onEnableDnd = {
+                                    try {
+                                        context.startActivity(viewModel.openDndSettingsIntent())
+                                    } catch (_: Exception) {
+                                    }
+                                },
+                                onEnableNotifications = {
+                                    val activity = context as? Activity
+                                    val needsRuntimePrompt = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        ) != PackageManager.PERMISSION_GRANTED &&
+                                        (
+                                            !hasRequestedNotificationsOnce ||
+                                                (
+                                                    activity != null &&
+                                                        ActivityCompat.shouldShowRequestPermissionRationale(
+                                                            activity,
+                                                            Manifest.permission.POST_NOTIFICATIONS
+                                                        )
+                                                    )
+                                            )
+                                    if (needsRuntimePrompt) {
+                                        hasRequestedNotificationsOnce = true
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        try {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                            )
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                }
                             )
                         }
                     }
@@ -325,22 +406,38 @@ private fun NerdAppRoot(
                 focusState = state.focusState,
                 tasks = state.tasks,
                 habits = state.habits,
+                habitLogs = state.habitLogs,
+                timetableEntries = state.timetableEntries,
                 hasDndPermission = state.hasDndPermission,
+                breathArrivalEnabled = state.breathArrivalEnabled,
+                currentDate = state.currentDate,
+                onToggleBreathArrival = viewModel::toggleBreathArrival,
                 onSelectMode = viewModel::setFocusMode,
                 onEditTitle = viewModel::setFocusSessionTitle,
                 onSelectDuration = viewModel::setFocusDurationMinutes,
                 onSelectPomodoroBreaks = viewModel::setPomodoroBreakLengths,
                 onLinkTask = viewModel::linkFocusTask,
                 onStartFocus = viewModel::startFocusSession,
+                onPauseFocus = viewModel::pauseFocusSession,
+                onResumeFocus = viewModel::resumeFocusSession,
+                onExtendFiveMinutes = viewModel::extendFocusFiveMinutes,
                 onStopFocus = viewModel::stopFocusSession,
                 onSkipBreak = viewModel::skipPomodoroBreak,
+                onSaveFocusCompletionFeedback = viewModel::saveFocusCompletionFeedback,
+                onDismissFocusCompletionSummary = viewModel::dismissFocusCompletionSummary,
+                onContinueFocusTenMinutes = viewModel::continueFocusTenMinutes,
                 onOpenDndSettings = { context.startActivity(viewModel.openDndSettingsIntent()) },
                 onAddTask = viewModel::addTodoTask,
                 onToggleTask = viewModel::toggleTodoTask,
                 onDeleteTask = viewModel::deleteTodoTask,
-                onAddHabit = viewModel::addHabit,
+                onSaveHabit = viewModel::saveHabit,
                 onToggleHabit = viewModel::toggleHabitToday,
-                onDeleteHabit = viewModel::deleteHabit
+                onIncrementHabitCount = viewModel::incrementHabitCountToday,
+                onStartHabitFocus = viewModel::startTimedHabitFocus,
+                onDeleteHabit = viewModel::deleteHabit,
+                onSaveTimetableEntry = viewModel::saveTimetableEntry,
+                onDeleteTimetableEntry = viewModel::deleteTimetableEntry,
+                onStartTimetableFocus = viewModel::startTimetablePrepFocus
             )
 
             2 -> {
@@ -369,6 +466,8 @@ private fun NerdAppRoot(
                         budgets = state.budgets,
                         incomes = state.incomes,
                         recurringExpenses = state.recurringExpenses,
+                        loans = state.loans,
+                        today = state.currentDate,
                         lastPdfExportResult = state.lastPdfExportResult,
                         lastPdfVerificationResult = state.lastPdfVerificationResult,
                         openQuickAddOnLaunch = pendingQuickExpenseDialog,
@@ -383,6 +482,11 @@ private fun NerdAppRoot(
                         onDeleteMonthlyBudget = viewModel::deleteMonthlyBudget,
                         onSaveSubscription = viewModel::upsertSubscription,
                         onDeleteRecurringExpense = viewModel::deleteRecurringExpense,
+                        onSaveLoan = viewModel::upsertLoan,
+                        onRecordLoanRepayment = viewModel::recordLoanRepayment,
+                        onMarkLoanSettled = viewModel::markLoanSettled,
+                        onWriteOffLoanAsExpense = viewModel::writeOffLoanAsExpense,
+                        onDeleteLoan = viewModel::deleteLoan,
                         onExportPdf = viewModel::exportMonthPdf,
                         onClearPdfExportResult = viewModel::clearPdfExportResult,
                         onVerifyPdf = { verifyPdfLauncher.launch(arrayOf("application/pdf")) },
@@ -398,11 +502,13 @@ private fun NerdAppRoot(
                 usageSessions = state.usageSessions,
                 focusSessions = state.focusSessions,
                 habits = state.habits,
+                habitLogs = state.habitLogs,
+                today = state.currentDate,
                 selectedCurrency = state.selectedCurrency,
                 expenses = state.expenses,
                 incomes = state.incomes,
                 budgets = state.budgets,
-                subscriptions = state.recurringExpenses,
+                loans = state.loans,
                 adaptiveReport = state.adaptiveReport,
                 disciplineScore = state.disciplineScore,
                 usageTrackingAvailable = state.protectionStatus?.let {
@@ -416,7 +522,6 @@ private fun NerdAppRoot(
                 onUpdateUserName = viewModel::updateUserDisplayName,
                 protectionStatus = state.protectionStatus,
                 hasDndPermission = state.hasDndPermission,
-                auditEvents = state.auditEvents,
                 grayscaleDuringFocus = state.grayscaleDuringFocus,
                 isSystemGrayscaleActive = state.isSystemGrayscaleActive,
                 focusSuspendTrackedApps = state.focusSuspendTrackedApps,
@@ -430,10 +535,10 @@ private fun NerdAppRoot(
                 lastBackupResult = state.lastBackupResult,
                 cloudSyncUri = state.cloudSyncUri,
                 cloudSyncProviderName = state.cloudSyncProviderName,
-                cloudSyncFileName = state.cloudSyncFileName,
                 lastCloudSyncEpochMs = state.lastCloudSyncEpochMs,
                 lastCloudSyncError = state.lastCloudSyncError,
-                autoSyncInterval = state.autoSyncInterval,
+                autoBackupEnabled = state.autoBackupEnabled,
+                cloudSyncPending = state.cloudSyncPending,
                 hasAutoSyncPassphrase = state.hasAutoSyncPassphrase,
                 isCheckingUpdates = state.isCheckingUpdates,
                 updateCheckResult = state.updateCheckResult,
@@ -448,13 +553,15 @@ private fun NerdAppRoot(
                 onExportBackup = viewModel::exportEncryptedBackup,
                 onImportBackup = { content, pass, cb -> viewModel.importEncryptedBackup(content, pass, cb) },
                 onLinkCloudSyncUri = viewModel::linkCloudSyncUri,
+                onBackupNow = { onNeedPass, cb -> viewModel.backupToDriveNow(onNeedPass, cb) },
                 onSyncToDrive = { uri, pass, cb -> viewModel.syncEncryptedBackupToDrive(uri, pass, cb) },
-                onUpdateAutoSyncInterval = { interval, pass, cb -> viewModel.updateAutoSyncInterval(interval, pass, cb) },
+                onToggleAutoBackup = { enabled, pass, cb -> viewModel.setAutoBackupEnabled(enabled, pass, cb) },
                 onClearBackupResult = viewModel::clearBackupResult,
                 onOpenDndSettings = { context.startActivity(viewModel.openDndSettingsIntent()) },
                 onCheckForUpdates = viewModel::checkForUpdates,
                 onInstallUpdateInApp = viewModel::downloadAndInstallUpdate,
-                onClearUpdateStatus = viewModel::clearTransientUpdateStatus
+                onClearUpdateStatus = viewModel::clearTransientUpdateStatus,
+                onStarredOnGitHub = viewModel::confirmStarredOnGitHub
             )
             }
             }

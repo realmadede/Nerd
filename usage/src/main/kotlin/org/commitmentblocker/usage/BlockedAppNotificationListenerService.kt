@@ -5,6 +5,7 @@ import android.service.notification.StatusBarNotification
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
@@ -25,15 +26,17 @@ class BlockedAppNotificationListenerService : NotificationListenerService() {
     @Inject lateinit var preferences: AppPreferencesDataStore
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var prefJob: Job? = null
 
     @Volatile
-    private var suppressionEnabled: Boolean = true
+    private var suppressionEnabled: Boolean = false
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         activeInstance = this
         CommitmentAccessibilityService.hydrateBlockedCache(applicationContext)
-        scope.launch {
+        prefJob?.cancel()
+        prefJob = scope.launch {
             preferences.suppressBlockedNotifications.collectLatest { enabled ->
                 suppressionEnabled = enabled
                 if (enabled) {
@@ -82,6 +85,8 @@ class BlockedAppNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        prefJob?.cancel()
+        prefJob = null
         if (activeInstance === this) {
             activeInstance = null
         }

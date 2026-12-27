@@ -133,6 +133,9 @@ class UpdateHandler @Inject constructor() {
         var conn: HttpURLConnection? = null
         var partFile: File? = null
         try {
+            if (update.releaseUrl.isBlank()) {
+                return@withContext InAppDownloadResult.Failed("No downloadable APK found in this release.")
+            }
             requireHttpsUrl(update.releaseUrl)
 
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -185,13 +188,14 @@ class UpdateHandler @Inject constructor() {
                 expectedSha = expectedLine?.trim()?.substringBefore(" ")?.lowercase().orEmpty()
             }
 
-            var verified = false
-            if (expectedSha.isNotBlank()) {
-                if (expectedSha != actualSha) {
-                    tempPart.delete()
-                    return@withContext InAppDownloadResult.Failed("SHA-256 verification failed. Update aborted.")
-                }
-                verified = true
+            // Mandatory SHA-256 verification: never install an unverified APK.
+            if (expectedSha.isBlank()) {
+                tempPart.delete()
+                return@withContext InAppDownloadResult.Failed("Missing SHA-256 checksum for this release. Update aborted.")
+            }
+            if (expectedSha != actualSha) {
+                tempPart.delete()
+                return@withContext InAppDownloadResult.Failed("SHA-256 verification failed. Update aborted.")
             }
 
             // Atomic promotion: only becomes .apk after full download + checksum verification
@@ -200,7 +204,7 @@ class UpdateHandler @Inject constructor() {
                 tempPart.delete()
             }
 
-            InAppDownloadResult.ReadyToInstall(targetFile, verified)
+            InAppDownloadResult.ReadyToInstall(targetFile, sha256Verified = true)
         } catch (e: Exception) {
             partFile?.delete()
             InAppDownloadResult.Failed("Download failed: ${e.message ?: "unknown error"}")
@@ -280,44 +284,36 @@ class UpdateHandler @Inject constructor() {
             val tagName = obj.optString("tag_name", "")
             val latest = SemVer.parse(tagName)
                 ?: return UpdateCheckResult.Failed("Could not parse release tag '$tagName'.")
-            val htmlUrl = obj.optString("html_url", "")
-            val assets = obj.optJSONArray("assets")
-            var directApkUrl = ""
-            var apkName = "Nerd-latest.apk"
-            var apkDigestSha256 = ""
-            var checksumUrl = ""
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name", "")
-                    val url = asset.optString("browser_download_url", "")
-                    if (name.equals("SHA256SUMS.txt", ignoreCase = true) && url.isNotBlank()) {
-                        checksumUrl = url
-                    }
-                    if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
-                        directApkUrl = url
-                        apkName = name
-                        apkDigestSha256 = extractSha256Digest(asset.optString("digest", ""))
-                        if (name.equals("Nerd-latest.apk", ignoreCase = true)) {
-                            // Keep scanning in case SHA256SUMS.txt is later in the array
-                            continue
-                        }
+            val assetsJson = obj.optJSONArray("assets")
+            val parsedAssets = buildList {
+                if (assetsJson != null) {
+                    for (i in 0 until assetsJson.length()) {
+                        val asset = assetsJson.optJSONObject(i) ?: continue
+                        add(
+                            ReleaseAsset(
+                                name = asset.optString("name", ""),
+                                downloadUrl = asset.optString("browser_download_url", ""),
+                                rawDigest = asset.optString("digest", "")
+                            )
+                        )
                     }
                 }
             }
-            val downloadUrl = directApkUrl.ifBlank { htmlUrl }
-            val notes = obj.optString("body", "").take(600)
+            val selected = selectReleaseAssets(parsedAssets)
+            val notes = obj.optString("body", "").take(4_000)
 
-            if (latest > current) {
+            if (latest > current && selected.directApkUrl.isNotBlank()) {
                 UpdateCheckResult.UpdateAvailable(
                     currentVersion = currentVersionName,
                     latestVersion = tagName,
                     releaseNotes = notes,
-                    releaseUrl = downloadUrl,
-                    apkAssetName = apkName,
-                    checksumUrl = checksumUrl,
-                    expectedSha256 = apkDigestSha256
+                    releaseUrl = selected.directApkUrl,
+                    apkAssetName = selected.apkName,
+                    checksumUrl = selected.checksumUrl,
+                    expectedSha256 = selected.apkDigestSha256
                 )
+            } else if (latest > current) {
+                UpdateCheckResult.Failed("Release $tagName has no APK asset yet.")
             } else {
                 UpdateCheckResult.UpToDate(currentVersionName)
             }
@@ -326,8 +322,49 @@ class UpdateHandler @Inject constructor() {
         }
     }
 
+    internal data class ReleaseAsset(
+        val name: String,
+        val downloadUrl: String,
+        val rawDigest: String = ""
+    )
+
+    internal data class SelectedReleaseAssets(
+        val directApkUrl: String,
+        val apkName: String,
+        val apkDigestSha256: String,
+        val checksumUrl: String
+    )
+
     companion object {
         const val DEFAULT_GITHUB_REPO = "realmadede/Nerd"
+
+        internal fun selectReleaseAssets(assets: List<ReleaseAsset>): SelectedReleaseAssets {
+            var directApkUrl = ""
+            var apkName = "Nerd-latest.apk"
+            var apkDigestSha256 = ""
+            var checksumUrl = ""
+            var preferredApkFound = false
+            for (asset in assets) {
+                if (asset.name.equals("SHA256SUMS.txt", ignoreCase = true) && asset.downloadUrl.isNotBlank()) {
+                    checksumUrl = asset.downloadUrl
+                }
+                if (asset.name.endsWith(".apk", ignoreCase = true) && asset.downloadUrl.isNotBlank()) {
+                    val isPreferred = asset.name.equals("Nerd-latest.apk", ignoreCase = true)
+                    if (isPreferred || !preferredApkFound) {
+                        directApkUrl = asset.downloadUrl
+                        apkName = asset.name
+                        apkDigestSha256 = extractSha256Digest(asset.rawDigest)
+                        if (isPreferred) preferredApkFound = true
+                    }
+                }
+            }
+            return SelectedReleaseAssets(
+                directApkUrl = directApkUrl,
+                apkName = apkName,
+                apkDigestSha256 = apkDigestSha256,
+                checksumUrl = checksumUrl
+            )
+        }
 
         fun requireHttpsUrl(url: String) {
             val trimmed = url.trim()

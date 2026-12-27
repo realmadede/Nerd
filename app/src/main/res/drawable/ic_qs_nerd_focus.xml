@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="44"
+    android:viewportHeight="44">
+    <!-- Monochrome double-struck ℕ for Android Quick Settings Tile -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4,3 L8,3 L8,41 L4,41 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M36,3 L40,3 L40,41 L36,41 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M4,3 L15.5,3 L40,41 L28.5,41 Z M9.0,6.4 L14.9,6.4 L35.0,37.6 L29.1,37.6 Z" />
+</vector>

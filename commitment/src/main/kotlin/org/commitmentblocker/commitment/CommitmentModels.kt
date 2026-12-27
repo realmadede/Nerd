@@ -141,7 +141,19 @@ enum class CapabilityCheckId {
     PACKAGES_ELIGIBLE_FOR_SUSPENSION,
     USAGE_MONITORING_OPERATIONAL,
     PERSISTENT_STORAGE_OPERATIONAL,
-    RECOVERY_AND_REBOOT_CONFIGURED
+    RECOVERY_AND_REBOOT_CONFIGURED,
+
+    /** Uninstall lock: Nerd is an active Device Admin (or Device Owner), so Android greys out Uninstall. */
+    DEVICE_ADMIN_PROTECTION,
+
+    /** Force-stop / admin-deactivation guard & live app/sibling/web blocking via Accessibility service. */
+    SETTINGS_GUARD_ENABLED,
+
+    /** Do Not Disturb access so Focus Mode silences distractions reliably. */
+    DND_PERMISSION,
+
+    /** Notification permission so monitoring & renewal alerts stay active. */
+    NOTIFICATIONS_PERMISSION
 }
 
 data class CapabilityCheckResult(

@@ -5,10 +5,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -35,18 +33,6 @@ class CommitmentScheduler @Inject constructor(
         )
     }
 
-    fun triggerImmediateReconciliation() {
-        val request = OneTimeWorkRequestBuilder<ReconciliationWorker>()
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            .build()
-
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            UNIQUE_IMMEDIATE_WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
-            request
-        )
-    }
-
     fun cancelPeriodicReconciliation() {
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_PERIODIC_WORK_NAME)
     }
@@ -54,6 +40,8 @@ class CommitmentScheduler @Inject constructor(
     fun scheduleNextMidnightReset(trustedNowEpochMs: Long, commitmentTimezoneId: String) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val nextMidnightMs = dailyResetEvaluator.nextMidnightEpochMs(trustedNowEpochMs, commitmentTimezoneId)
+        val delayMs = (nextMidnightMs - trustedNowEpochMs).coerceAtLeast(1_000L)
+        val triggerAtElapsedMs = SystemClock.elapsedRealtime() + delayMs
         val pendingIntent = midnightPendingIntent()
 
         val canUseExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -63,9 +51,9 @@ class CommitmentScheduler @Inject constructor(
         }
 
         if (canUseExact) {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMidnightMs, pendingIntent)
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAtElapsedMs, pendingIntent)
         } else {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMidnightMs, pendingIntent)
+            alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAtElapsedMs, pendingIntent)
         }
     }
 
@@ -89,7 +77,6 @@ class CommitmentScheduler @Inject constructor(
     companion object {
         const val ACTION_MIDNIGHT_RESET = "org.commitmentblocker.action.MIDNIGHT_RESET"
         private const val UNIQUE_PERIODIC_WORK_NAME = "commitment_periodic_reconciliation"
-        private const val UNIQUE_IMMEDIATE_WORK_NAME = "commitment_immediate_reconciliation"
         private const val MIDNIGHT_REQUEST_CODE = 5101
     }
 }

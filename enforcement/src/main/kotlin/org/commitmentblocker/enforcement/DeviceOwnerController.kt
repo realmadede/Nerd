@@ -4,6 +4,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.UserManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONArray
 import javax.inject.Inject
@@ -25,6 +26,8 @@ interface PackagePolicyController {
     fun applyBrowserUrlBlocklist(domains: List<String>): PolicyActionResult
     fun clearBrowserUrlBlocklist(): PolicyActionResult
     fun setGrayscaleEnabled(enabled: Boolean): PolicyActionResult
+    fun setInstallAppsDisallowed(disallowed: Boolean): PolicyActionResult =
+        PolicyActionResult(false, false, "Device Owner required for OS-level install restriction.")
 }
 
 /**
@@ -106,7 +109,13 @@ class DeviceOwnerController @Inject constructor(
         if (!isDeviceOwner()) {
             return PolicyActionResult(false, false, "Device Owner required for managed browser URL blocking.")
         }
-        val cleaned = domains.map { it.trim().lowercase().removePrefix("https://").removePrefix("http://") }
+        val cleaned = domains.map {
+            it.trim().lowercase()
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .removePrefix("www.")
+                .substringBefore("/")
+        }
             .filter { it.isNotBlank() }
             .distinct()
         val jsonArray = JSONArray(cleaned).toString()
@@ -115,19 +124,27 @@ class DeviceOwnerController @Inject constructor(
         }
         return try {
             var appliedCount = 0
+            var verifiedCount = 0
             MANAGED_BROWSER_PACKAGES.forEach { browserPkg ->
                 try {
                     context.packageManager.getApplicationInfo(browserPkg, 0)
                     dpm.setApplicationRestrictions(admin, browserPkg, bundle)
                     appliedCount++
+                    val actual = dpm.getApplicationRestrictions(admin, browserPkg)?.getString("URLBlocklist")
+                    if (actual == jsonArray) verifiedCount++
                 } catch (_: PackageManager.NameNotFoundException) {
                     // Browser not installed on this device
                 }
             }
+            val verified = if (cleaned.isEmpty()) {
+                verifiedCount == appliedCount
+            } else {
+                appliedCount > 0 && verifiedCount == appliedCount
+            }
             PolicyActionResult(
-                succeeded = true,
-                verifiedBySystem = true,
-                message = "Applied URLBlocklist (${cleaned.size} domains) to $appliedCount browser(s)."
+                succeeded = appliedCount > 0 || cleaned.isEmpty(),
+                verifiedBySystem = verified,
+                message = "Applied URLBlocklist (${cleaned.size} domains) to $verifiedCount/$appliedCount browser(s)."
             )
         } catch (e: Exception) {
             PolicyActionResult(false, false, "Failed to apply browser URL blocklist: ${e.message}")
@@ -149,9 +166,38 @@ class DeviceOwnerController @Inject constructor(
             if (enabled) {
                 dpm.setSecureSetting(admin, "accessibility_display_daltonizer", "0") // Monochrome
             }
-            PolicyActionResult(true, true, "System grayscale=${enabled} applied.")
+            val readBack = try {
+                android.provider.Settings.Secure.getInt(
+                    context.contentResolver,
+                    "accessibility_display_daltonizer_enabled",
+                    0
+                ) == (if (enabled) 1 else 0)
+            } catch (_: Exception) {
+                false
+            }
+            PolicyActionResult(readBack, readBack, "System grayscale=${enabled} (verified=$readBack).")
         } catch (e: Exception) {
             PolicyActionResult(false, false, "Failed to toggle grayscale: ${e.message}")
+        }
+    }
+
+    /**
+     * Toggles Android's OS-level `DISALLOW_INSTALL_APPS` user restriction in Device Owner mode.
+     */
+    override fun setInstallAppsDisallowed(disallowed: Boolean): PolicyActionResult {
+        if (!isDeviceOwner()) {
+            return PolicyActionResult(false, false, "Device Owner required for OS-level install lock.")
+        }
+        return try {
+            if (disallowed) {
+                dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_APPS)
+            } else {
+                dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_APPS)
+            }
+            val confirmed = dpm.getUserRestrictions(admin).getBoolean(UserManager.DISALLOW_INSTALL_APPS, false) == disallowed
+            PolicyActionResult(confirmed, confirmed, "DISALLOW_INSTALL_APPS=$disallowed (verified=$confirmed).")
+        } catch (e: Exception) {
+            PolicyActionResult(false, false, "Failed to update install restriction: ${e.message}")
         }
     }
 

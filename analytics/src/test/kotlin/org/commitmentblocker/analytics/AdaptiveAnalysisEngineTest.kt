@@ -64,4 +64,39 @@ class AdaptiveAnalysisEngineTest {
         // Active commitment limit remains untouched
         assertEquals(60, commitment.apps.first().dailyLimitMinutes)
     }
+
+    @Test
+    fun `recommendation at 30-minute floor does not suggest tightening to 30 min`() {
+        val zone = ZoneId.of("UTC")
+        val start = ZonedDateTime.of(2026, 2, 1, 8, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val passing = ValidationReport(
+            CapabilityCheckId.entries.map { CapabilityCheckResult(it, true, "OK") }
+        )
+        val commitment = commitmentEngine.activateCommitment(
+            existingCommitment = null,
+            draft = DraftCommitment(apps = mapOf("com.example.social" to 30), durationDays = 14),
+            validationReport = passing,
+            nowWallClockMs = start,
+            zoneId = zone
+        )
+        val records = (0 until 14).map { day ->
+            DailyAppUsage(
+                commitmentId = commitment.id,
+                packageName = "com.example.social",
+                localDateIso = "2026-02-${(day + 1).toString().padStart(2, '0')}",
+                usedMillis = 30L * 60_000L,
+                limitMinutes = 30,
+                openCount = 4,
+                suspendedAttempts = 2,
+                isSuspended = true
+            )
+        }
+
+        val report = analyticsEngine.analyze(commitment, records, emptyList(), start + 14L * 86_400_000L)
+        assertTrue(report.isUnlocked)
+        val rec = report.recommendations.single()
+        assertEquals(30, rec.suggestedNextCommitmentLimitMinutes)
+        assertFalse(rec.rationale.contains("tightening to 30 min", ignoreCase = true))
+        assertTrue(rec.rationale.contains("floor", ignoreCase = true))
+    }
 }

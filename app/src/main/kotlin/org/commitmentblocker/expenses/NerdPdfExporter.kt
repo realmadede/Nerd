@@ -390,6 +390,11 @@ class NerdPdfExporter @Inject constructor(
                 drawCard(canvas, left, y, left + kpiW, y + kpiH, radius = 12f)
                 canvas.drawText(label, left + 12f, y + 21f, labelPaint)
                 kpiValuePaint.color = valueColor
+                kpiValuePaint.textSize = 15f
+                val maxValueW = kpiW - 24f
+                while (kpiValuePaint.measureText(value) > maxValueW && kpiValuePaint.textSize > 9.5f) {
+                    kpiValuePaint.textSize -= 0.5f
+                }
                 canvas.drawText(value, left + 12f, y + 46f, kpiValuePaint)
             }
             y += kpiH + 14f
@@ -515,7 +520,7 @@ class NerdPdfExporter @Inject constructor(
             canvas.drawText("Statement ID:  $statementId", margin + 14f, y + 38f, monoPaint)
             canvas.drawText("Data SHA-256:  ${dataSha256.take(40)}...", margin + 14f, y + 52f, monoPaint)
             canvas.drawText(
-                "Verify authenticity offline: Open Nerd -> Expenses -> Verify PDF and select this file.",
+                "Verify authenticity offline: Open Nerd -> Expenses -> PDF Statement -> Verify.",
                 margin + 14f,
                 y + 70f,
                 subPaint
@@ -557,7 +562,25 @@ class NerdPdfExporter @Inject constructor(
 
     suspend fun verifyPdfUri(uri: Uri): PdfVerificationResult = withContext(Dispatchers.IO) {
         try {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > MAX_VERIFY_PDF_BYTES) {
+                        return@withContext PdfVerificationResult(
+                            status = PdfVerificationStatus.UNVERIFIED_NO_SEAL,
+                            headline = "File too large",
+                            details = "Selected PDF exceeds the 15 MB verification limit."
+                        )
+                    }
+                    out.write(buf, 0, read)
+                }
+                out.toByteArray()
+            }
                 ?: return@withContext PdfVerificationResult(
                     status = PdfVerificationStatus.UNVERIFIED_NO_SEAL,
                     headline = "Could not read PDF",
@@ -582,24 +605,43 @@ class NerdPdfExporter @Inject constructor(
             }
             val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("Could not create PDF file in Downloads/Nerd")
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(bytes)
-            } ?: throw IllegalStateException("Could not open PDF output stream")
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(bytes)
+                } ?: throw IllegalStateException("Could not open PDF output stream")
+            } catch (e: Exception) {
+                runCatching { context.contentResolver.delete(uri, null, null) }
+                throw e
+            }
             "Downloads/Nerd/$fileName"
         } else {
-            val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "Nerd"
-            ).apply { mkdirs() }
-            val file = File(dir, fileName)
-            FileOutputStream(file).use { out -> out.write(bytes) }
-            file.absolutePath
+            val publicTarget = runCatching {
+                val dir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "Nerd"
+                ).apply { mkdirs() }
+                val file = File(dir, fileName)
+                FileOutputStream(file).use { out -> out.write(bytes) }
+                file.absolutePath
+            }.getOrNull()
+            if (publicTarget != null) {
+                publicTarget
+            } else {
+                val fallbackDir = File(
+                    context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
+                    "Nerd"
+                ).apply { mkdirs() }
+                val file = File(fallbackDir, fileName)
+                FileOutputStream(file).use { out -> out.write(bytes) }
+                file.absolutePath
+            }
         }
     }
 
     companion object {
         const val TOTAL_BUDGET_KEY = "__TOTAL__"
         private const val SEAL_MARKER = "\n%NERD_SEAL_V1:"
+        private const val MAX_VERIFY_PDF_BYTES = 15 * 1024 * 1024
 
         fun buildCanonicalStatementPayload(
             profile: String,
@@ -739,8 +781,8 @@ class NerdPdfExporter @Inject constructor(
                 } else {
                     PdfVerificationResult(
                         status = PdfVerificationStatus.VERIFIED_INTEGRITY_OTHER_DEVICE,
-                        headline = "Integrity Valid (External Device)",
-                        details = "File SHA-256 matches its embedded seal (not corrupted or edited after sealing), but the hardware Keystore signature belongs to another device.",
+                        headline = "Unverified Signer (Other Device)",
+                        details = "File bytes match the embedded SHA-256 checksum, but the Android Keystore hardware signature does not match this device, so authenticity cannot be confirmed here.",
                         statementId = statementId,
                         monthIso = monthIso,
                         currencyCode = currencyCode,
@@ -769,14 +811,33 @@ class NerdPdfExporter @Inject constructor(
             val regex = Regex("\"([^\"]+)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
             regex.findAll(raw).forEach { m ->
                 val k = m.groupValues[1]
-                val v = m.groupValues[2]
-                    .replace("\\\"", "\"")
-                    .replace("\\n", "\n")
-                    .replace("\\r", "\r")
-                    .replace("\\\\", "\\")
+                val v = unescapeJsonString(m.groupValues[2])
                 map[k] = v
             }
             return map
+        }
+
+        private fun unescapeJsonString(escaped: String): String {
+            val sb = StringBuilder(escaped.length)
+            var i = 0
+            while (i < escaped.length) {
+                val c = escaped[i]
+                if (c == '\\' && i + 1 < escaped.length) {
+                    when (val next = escaped[i + 1]) {
+                        '\\' -> sb.append('\\')
+                        '"' -> sb.append('"')
+                        'n' -> sb.append('\n')
+                        'r' -> sb.append('\r')
+                        't' -> sb.append('\t')
+                        else -> sb.append(next)
+                    }
+                    i += 2
+                } else {
+                    sb.append(c)
+                    i++
+                }
+            }
+            return sb.toString()
         }
 
         private fun lastIndexOfBytes(haystack: ByteArray, needle: ByteArray): Int {

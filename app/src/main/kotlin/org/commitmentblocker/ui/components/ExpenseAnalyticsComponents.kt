@@ -244,42 +244,71 @@ object ExpenseQuantitativeMath {
 @Composable
 fun InlineLiquidGlassDatePicker(
     selectedDate: LocalDate,
-    onSelectDate: (LocalDate) -> Unit
+    onSelectDate: (LocalDate) -> Unit,
+    maxDate: LocalDate = LocalDate.now()
 ) {
     val haptic = LocalHapticFeedback.current
     val today = remember { LocalDate.now() }
     val yesterday = remember(today) { today.minusDays(1) }
+    val allowsFuture = maxDate.isAfter(today)
     var calendarExpanded by remember { mutableStateOf(false) }
     var visibleMonth by remember(selectedDate) { mutableStateOf(YearMonth.from(selectedDate)) }
     val dateBtnFormatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US) }
     val monthHeaderFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Date", style = MaterialTheme.typography.labelLarge, color = NerdPalette.TextSecondary)
+        Text(
+            text = if (allowsFuture) "Due date" else "Date",
+            style = MaterialTheme.typography.labelLarge,
+            color = NerdPalette.TextSecondary
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            GlassStretchChip(
-                text = "Today",
-                selected = selectedDate == today,
-                onClick = {
-                    onSelectDate(today)
-                    visibleMonth = YearMonth.from(today)
-                },
-                height = 34.dp
-            )
-            GlassStretchChip(
-                text = "Yesterday",
-                selected = selectedDate == yesterday,
-                onClick = {
-                    onSelectDate(yesterday)
-                    visibleMonth = YearMonth.from(yesterday)
-                },
-                height = 34.dp
-            )
+            if (allowsFuture) {
+                val nextWeek = remember(today) { today.plusDays(7) }
+                val nextMonth = remember(today) { today.plusDays(30) }
+                GlassStretchChip(
+                    text = "+7d",
+                    selected = selectedDate == nextWeek,
+                    onClick = {
+                        onSelectDate(nextWeek)
+                        visibleMonth = YearMonth.from(nextWeek)
+                    },
+                    height = 34.dp
+                )
+                GlassStretchChip(
+                    text = "+30d",
+                    selected = selectedDate == nextMonth,
+                    onClick = {
+                        onSelectDate(nextMonth)
+                        visibleMonth = YearMonth.from(nextMonth)
+                    },
+                    height = 34.dp
+                )
+            } else {
+                GlassStretchChip(
+                    text = "Today",
+                    selected = selectedDate == today,
+                    onClick = {
+                        onSelectDate(today)
+                        visibleMonth = YearMonth.from(today)
+                    },
+                    height = 34.dp
+                )
+                GlassStretchChip(
+                    text = "Yesterday",
+                    selected = selectedDate == yesterday,
+                    onClick = {
+                        onSelectDate(yesterday)
+                        visibleMonth = YearMonth.from(yesterday)
+                    },
+                    height = 34.dp
+                )
+            }
             Spacer(Modifier.weight(1f))
             GlassOutlinedPillButton(
                 text = selectedDate.format(dateBtnFormatter),
@@ -328,16 +357,17 @@ fun InlineLiquidGlassDatePicker(
                             ) {
                                 Icon(Icons.Default.ChevronLeft, contentDescription = "Previous month", modifier = Modifier.size(16.dp))
                             }
+                            val canGoNext = visibleMonth.isBefore(YearMonth.from(maxDate))
                             LiquidGlassIconButton(
                                 size = 30.dp,
-                                enabled = visibleMonth.isBefore(YearMonth.from(today)),
+                                enabled = canGoNext,
                                 onClick = { visibleMonth = visibleMonth.plusMonths(1) }
                             ) {
                                 Icon(
                                     Icons.Default.ChevronRight,
                                     contentDescription = "Next month",
                                     modifier = Modifier.size(16.dp),
-                                    tint = if (visibleMonth.isBefore(YearMonth.from(today))) NerdPalette.TextPrimary else NerdPalette.TextMuted
+                                    tint = if (canGoNext) NerdPalette.TextPrimary else NerdPalette.TextMuted
                                 )
                             }
                         }
@@ -371,7 +401,7 @@ fun InlineLiquidGlassDatePicker(
                                 if (dayNum in 1..daysInMonth) {
                                     val cellDate = visibleMonth.atDay(dayNum)
                                     val isSelected = cellDate == selectedDate
-                                    val isFuture = cellDate.isAfter(today)
+                                    val isAfterMax = cellDate.isAfter(maxDate)
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
@@ -385,7 +415,7 @@ fun InlineLiquidGlassDatePicker(
                                                     else -> Color.Transparent
                                                 }
                                             )
-                                            .clickable(enabled = !isFuture) {
+                                            .clickable(enabled = !isAfterMax) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 onSelectDate(cellDate)
                                                 calendarExpanded = false
@@ -397,7 +427,7 @@ fun InlineLiquidGlassDatePicker(
                                             style = MaterialTheme.typography.labelMedium,
                                             color = when {
                                                 isSelected -> NerdPalette.OnAccent
-                                                isFuture -> Color(0x44FFFFFF)
+                                                isAfterMax -> Color(0x44FFFFFF)
                                                 else -> NerdPalette.TextPrimary
                                             }
                                         )

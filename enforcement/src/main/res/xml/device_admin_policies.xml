@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <device-admin xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-policies>
-        <!-- Device Owner privileges are granted via ADB/provisioning; no intrusive password/wipe policies required -->
+        <!--
+          force-lock lets Nerd turn the screen off again during the Bedtime Lock window.
+          Holding any active device admin is also what greys out "Uninstall" for the app.
+          No wipe / password policies are requested.
+        -->
+        <force-lock />
     </uses-policies>
 </device-admin>

@@ -2,6 +2,7 @@ package org.commitmentblocker.ui
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,11 +33,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import org.commitmentblocker.commitment.BedtimeStatus
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.CommitmentConstraints
 import org.commitmentblocker.commitment.DailyAppUsage
@@ -78,6 +82,7 @@ import org.commitmentblocker.ui.components.LiquidGlassSurface
 import org.commitmentblocker.ui.components.liquidVerticalOverscrollStretch
 import org.commitmentblocker.ui.theme.NerdPalette
 import org.commitmentblocker.usage.InstalledAppInfo
+import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -94,7 +99,9 @@ fun ActiveCommitmentDashboard(
     blockedDomains: List<String>,
     schedules: List<ShieldTimeWindow>,
     protectionStatus: DeviceProtectionStatus?,
+    bedtimeStatus: BedtimeStatus? = null,
     trustedNowEpochMs: Long,
+    errorMessage: String? = null,
     installedApps: List<InstalledAppInfo> = emptyList(),
     resolveLabel: (String) -> String,
     onAddAppsToActive: (Map<String, Int>, Int) -> Unit = { _, _ -> },
@@ -104,7 +111,13 @@ fun ActiveCommitmentDashboard(
     val usageByPkg = remember(todayUsage) { todayUsage.associateBy { it.packageName } }
     val remainingMs = commitment.remainingMillisAt(trustedNowEpochMs)
     val remainingDays = if (remainingMs <= 0L) 0L else (remainingMs + 86_399_999L) / 86_400_000L
-    val remainingHours = (remainingMs % 86_400_000L) / 3_600_000L
+    val nowInCommitmentZone = remember(trustedNowEpochMs, commitment.timezoneId) {
+        Instant.ofEpochMilli(trustedNowEpochMs).atZone(commitment.zoneId())
+    }
+    val remainingHoursToday = remember(nowInCommitmentZone) {
+        val nextMidnight = nowInCommitmentZone.toLocalDate().plusDays(1).atStartOfDay(nowInCommitmentZone.zone)
+        Duration.between(nowInCommitmentZone, nextMidnight).toHours().coerceIn(0L, 24L)
+    }
     val elapsedDays = commitment.elapsedDaysAt(trustedNowEpochMs)
     val totalDays = commitment.originalDurationDays.coerceAtLeast(1)
     val commitmentProgress = ((elapsedDays + 1).toFloat() / totalDays.toFloat()).coerceIn(0f, 1f)
@@ -119,11 +132,21 @@ fun ActiveCommitmentDashboard(
     var pendingSelectedApps by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var pendingDurationDays by remember { mutableIntStateOf(CommitmentConstraints.DEFAULT_COMMITMENT_DAYS) }
     var showAddDomainModal by remember { mutableStateOf(false) }
+    var showWebsitesAndWindowsModal by remember { mutableStateOf(false) }
     val lockedPackages = remember(commitment.apps) { commitment.apps.map { it.packageName }.toSet() }
     val availableAppsToAdd = remember(installedApps, lockedPackages) {
         installedApps
             .filter { it.isEligible && it.packageName !in lockedPackages }
             .sortedBy { it.displayName.lowercase() }
+    }
+
+    BackHandler(enabled = addAppsFlowStep > 0) {
+        if (addAppsFlowStep == 2) {
+            addAppsFlowStep = 1
+        } else {
+            addAppsFlowStep = 0
+            pendingSelectedApps = emptyMap()
+        }
     }
 
     if (addAppsFlowStep == 1) {
@@ -156,7 +179,10 @@ fun ActiveCommitmentDashboard(
                 pendingSelectedApps = pendingSelectedApps + (pkg to mins)
             },
             onUpdateDuration = { days ->
-                pendingDurationDays = days.coerceAtLeast(CommitmentConstraints.MIN_COMMITMENT_DAYS)
+                pendingDurationDays = days.coerceIn(
+                    CommitmentConstraints.MIN_COMMITMENT_DAYS,
+                    CommitmentConstraints.MAX_TECHNICAL_COMMITMENT_DAYS
+                )
             },
             onBack = { addAppsFlowStep = 1 },
             onConfirmLock = {
@@ -181,6 +207,9 @@ fun ActiveCommitmentDashboard(
         item {
             val displayName = userDisplayName.trim().ifBlank { "NERD" }
             val initial = displayName.first().uppercaseChar().toString()
+            val shieldHealthy = protectionStatus?.let {
+                it.isFullEnforcementConfirmed || (it.isUsageStatsGranted && it.isAccessibilityEnabled && it.isAdminActive)
+            } ?: true
             val profileRows = remember(displayName, elapsedDays, totalDays, expiresFormatted) {
                 listOf(
                     displayName to "Profile",
@@ -193,22 +222,26 @@ fun ActiveCommitmentDashboard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
                     Text(
                         text = "Shield",
                         style = MaterialTheme.typography.headlineLarge,
                         color = NerdPalette.TextPrimary
                     )
-                    Text(
-                        text = "Day ${elapsedDays + 1} of $totalDays",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = NerdPalette.TextSecondary
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (shieldHealthy) NerdPalette.Success else NerdPalette.Danger)
                     )
                 }
 
                 Box {
                     LiquidGlassIconButton(
-                        size = 42.dp,
+                        size = 40.dp,
                         onClick = { profileMenuExpanded = !profileMenuExpanded }
                     ) {
                         Text(
@@ -225,6 +258,24 @@ fun ActiveCommitmentDashboard(
                         itemLabel = { it.first },
                         itemSublabel = { it.second },
                         onSelect = { profileMenuExpanded = false }
+                    )
+                }
+            }
+        }
+
+        if (!errorMessage.isNullOrBlank()) {
+            item {
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    tintColor = Color(0xFF471A1A),
+                    tintStrength = 0.50f
+                ) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NerdPalette.Danger,
+                        modifier = Modifier.padding(14.dp)
                     )
                 }
             }
@@ -274,6 +325,22 @@ fun ActiveCommitmentDashboard(
                         )
                     }
                 }
+            }
+        }
+
+        // Uninstall lock lapsed (device admin removed) while a commitment is running
+        if (protectionStatus != null && !protectionStatus.isDeviceOwner && !protectionStatus.isAdminActive) {
+            item {
+                UninstallLockLapsedCard(onEnable = { ProtectionActions.requestDeviceAdmin(context) })
+            }
+        }
+
+        if (bedtimeStatus != null) {
+            item {
+                BedtimeStatusCard(
+                    status = bedtimeStatus,
+                    onFixAdmin = { ProtectionActions.requestDeviceAdmin(context) }
+                )
             }
         }
 
@@ -341,7 +408,7 @@ fun ActiveCommitmentDashboard(
                         )
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "${remainingHours}h left today",
+                                text = "${remainingHoursToday}h left today",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = NerdPalette.TextPrimary
                             )
@@ -412,86 +479,53 @@ fun ActiveCommitmentDashboard(
             }
         }
 
-        if (protectionStatus != null) {
+        // Show Usage Access warning only when actually missing (no healthy status banner bloat —
+        // the live green dot next to "Shield" already signals healthy protection).
+        if (protectionStatus != null && !protectionStatus.isUsageStatsGranted) {
             item {
-                val isDeviceOwner = protectionStatus.isFullEnforcementConfirmed
-                val isAccessibilityActive = protectionStatus.isUsageStatsGranted && protectionStatus.isAccessibilityEnabled
-                val isUsageOnly = protectionStatus.isUsageStatsGranted
-                if (isDeviceOwner || isAccessibilityActive) {
-                    // Slim single-line status bar when healthy (no bulky extra card)
-                    LiquidGlassSurface(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 16.dp,
-                        tintColor = Color(0xFF222428),
-                        tintStrength = 0.34f
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 18.dp,
+                    tintColor = Color(0xFF4D1F1F),
+                    tintStrength = 0.42f
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(NerdPalette.Success)
-                            )
-                            Spacer(Modifier.width(10.dp))
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = NerdPalette.Danger
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(text = "Usage Access needed", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                text = if (isDeviceOwner) {
-                                    "OS-level Shield active · Limits & uninstall locked"
-                                } else {
-                                    "Shield active · Limits, schedules & websites protected"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "Enable Usage Access in System to track daily limits",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = NerdPalette.TextSecondary
                             )
-                        }
-                    }
-                } else {
-                    val cardTint = if (isUsageOnly) Color(0xFF3A2D18) else Color(0xFF4D1F1F)
-                    val iconTint = if (isUsageOnly) Color(0xFFFBBF24) else NerdPalette.Danger
-                    val statusTitle = if (isUsageOnly) "Usage tracking active" else "Usage Access needed"
-                    val statusSubtitle = if (isUsageOnly) {
-                        "Enable Accessibility in System for instant app & website blocking"
-                    } else {
-                        "Enable Usage Access in System to track daily limits"
-                    }
-                    LiquidGlassSurface(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 18.dp,
-                        tintColor = cardTint,
-                        tintStrength = 0.42f
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = iconTint
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(text = statusTitle, style = MaterialTheme.typography.titleSmall)
-                                Text(text = statusSubtitle, style = MaterialTheme.typography.bodySmall, color = NerdPalette.TextSecondary)
-                            }
                         }
                     }
                 }
             }
         }
 
+        // Quiet grouped Daily Allowances section (Apple "No Glass-on-Glass" rule: one clean dark
+        // surface with subtle hairline dividers so the hero glass card and dock float above it).
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "Daily allowances", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Daily allowances",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = NerdPalette.TextSecondary
+                )
                 if (availableAppsToAdd.isNotEmpty()) {
                     LiquidGlassIconButton(
                         size = 32.dp,
@@ -505,218 +539,262 @@ fun ActiveCommitmentDashboard(
                             imageVector = Icons.Default.Add,
                             contentDescription = "Add apps to Shield",
                             tint = NerdPalette.TextPrimary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
             }
         }
 
-        items(commitment.apps, key = { it.packageName }) { rule ->
-            val usage = usageByPkg[rule.packageName]
-            val usedMinutes = ((usage?.usedMillis ?: 0L) / 60_000L).toInt()
-            val limitMinutes = rule.dailyLimitMinutes
-            val progress = (usedMinutes.toFloat() / limitMinutes.toFloat()).coerceIn(0f, 1f)
-            val isRuleCompleted = rule.isExpiredAt(trustedNowEpochMs, commitment.expiresAtEpochMs)
-            val ruleRemainingMs = rule.remainingMillisAt(trustedNowEpochMs, commitment.expiresAtEpochMs)
-            val ruleRemainingDays = if (ruleRemainingMs <= 0L) 0L else (ruleRemainingMs + 86_399_999L) / 86_400_000L
-            val isBlocked = !isRuleCompleted && (usage?.isSuspended == true || usage?.isLimitReached == true)
-            val appName = resolveLabel(rule.packageName)
-            val appInitial = appName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
-            val appIconBitmap = remember(rule.packageName) {
-                try {
-                    val drawable = context.packageManager.getApplicationIcon(rule.packageName)
-                    drawable.toBitmap(width = 96, height = 96).asImageBitmap()
-                } catch (_: Exception) {
-                    null
-                }
-            }
-
-            LiquidGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 20.dp
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF111317))
+                    .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF202327))
-                                    .border(0.8.dp, Color(0xFF2F3336), RoundedCornerShape(10.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (appIconBitmap != null) {
-                                    Image(
-                                        bitmap = appIconBitmap,
-                                        contentDescription = appName,
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(RoundedCornerShape(7.dp))
-                                    )
-                                } else {
-                                    Text(
-                                        text = appInitial,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = NerdPalette.TextPrimary
-                                    )
-                                }
-                            }
-                            Column {
-                                Text(
-                                    text = appName,
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = if (isRuleCompleted) "Unlocked" else "${ruleRemainingDays}d left",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isRuleCompleted) NerdPalette.Success else NerdPalette.TextSecondary
-                                )
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (isBlocked) Icons.Default.Block else Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                                tint = if (isBlocked) NerdPalette.Danger else NerdPalette.Success
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = when {
-                                    isRuleCompleted -> "Completed"
-                                    isBlocked -> "Locked"
-                                    else -> "Active"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = when {
-                                    isRuleCompleted -> NerdPalette.Success
-                                    isBlocked -> NerdPalette.Danger
-                                    else -> NerdPalette.TextSecondary
-                                }
-                            )
+                commitment.apps.forEachIndexed { idx, rule ->
+                    val usage = usageByPkg[rule.packageName]
+                    val usedMinutes = ((usage?.usedMillis ?: 0L) / 60_000L).toInt()
+                    val limitMinutes = rule.dailyLimitMinutes
+                    val progress = (usedMinutes.toFloat() / limitMinutes.toFloat()).coerceIn(0f, 1f)
+                    val isRuleCompleted = rule.isExpiredAt(trustedNowEpochMs, commitment.expiresAtEpochMs)
+                    val ruleRemainingMs = rule.remainingMillisAt(trustedNowEpochMs, commitment.expiresAtEpochMs)
+                    val ruleRemainingDays = if (ruleRemainingMs <= 0L) 0L else (ruleRemainingMs + 86_399_999L) / 86_400_000L
+                    val isBlocked = !isRuleCompleted && (usage?.isSuspended == true || usage?.isLimitReached == true)
+                    val appName = resolveLabel(rule.packageName)
+                    val appInitial = appName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
+                    val appIconBitmap = remember(rule.packageName) {
+                        try {
+                            val drawable = context.packageManager.getApplicationIcon(rule.packageName)
+                            drawable.toBitmap(width = 96, height = 96).asImageBitmap()
+                        } catch (_: Exception) {
+                            null
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
-
-                    LinearProgressIndicator(
-                        progress = { if (isRuleCompleted) 1f else progress },
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(CircleShape),
-                        color = when {
-                            isRuleCompleted -> NerdPalette.Success
-                            isBlocked -> NerdPalette.Danger
-                            else -> NerdPalette.LimeAccent
-                        },
-                        trackColor = Color(0x1EFFFFFF),
-                        gapSize = 0.dp,
-                        drawStopIndicator = {}
-                    )
-
-                    Spacer(Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 16.dp, vertical = 13.dp)
                     ) {
-                        Text(text = "$usedMinutes / $limitMinutes min", style = MaterialTheme.typography.labelMedium)
-                        val remainingMin = (limitMinutes - usedMinutes).coerceAtLeast(0)
-                        Text(
-                            text = when {
-                                isRuleCompleted -> "Commitment finished"
-                                isBlocked -> "Locked until midnight"
-                                else -> "$remainingMin min left"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = when {
-                                isRuleCompleted -> NerdPalette.Success
-                                isBlocked -> NerdPalette.Danger
-                                else -> NerdPalette.TextSecondary
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = "Blocked websites", style = MaterialTheme.typography.titleMedium)
-                LiquidGlassIconButton(
-                    size = 32.dp,
-                    onClick = { showAddDomainModal = true }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Add blocked website",
-                        tint = NerdPalette.TextPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-
-        item {
-            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (blockedDomains.isEmpty()) {
-                        Text(
-                            text = "No websites blocked yet · tap + to add",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NerdPalette.TextSecondary
-                        )
-                    } else {
-                        blockedDomains.forEach { domain ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Row(
+                                modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Language,
-                                    contentDescription = null,
-                                    tint = NerdPalette.TextSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = domain,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = NerdPalette.TextPrimary
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF1D2025)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (appIconBitmap != null) {
+                                        Image(
+                                            bitmap = appIconBitmap,
+                                            contentDescription = appName,
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                        )
+                                    } else {
+                                        Text(
+                                            text = appInitial,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = NerdPalette.TextPrimary
+                                        )
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        text = appName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = NerdPalette.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (!isRuleCompleted) {
+                                        Text(
+                                            text = "${ruleRemainingDays}d left",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = NerdPalette.TextMuted
+                                        )
+                                    }
+                                }
+                            }
+
+                            when {
+                                isRuleCompleted -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0x2200BA7C))
+                                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "DONE",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = NerdPalette.Success
+                                        )
+                                    }
+                                }
+                                isBlocked -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(NerdPalette.Danger)
+                                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "LOCKED",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    Text(
+                                        text = "$usedMinutes / ${limitMinutes}m",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = NerdPalette.TextSecondary
+                                    )
+                                }
                             }
                         }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        LinearProgressIndicator(
+                            progress = { if (isRuleCompleted) 1f else progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(CircleShape),
+                            color = when {
+                                isRuleCompleted -> NerdPalette.Success
+                                isBlocked -> NerdPalette.Danger
+                                else -> NerdPalette.LimeAccent
+                            },
+                            trackColor = Color(0x1EFFFFFF),
+                            gapSize = 0.dp,
+                            drawStopIndicator = {}
+                        )
+                    }
+
+                    if (idx < commitment.apps.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.6.dp,
+                            color = Color(0xFF22252A)
+                        )
                     }
                 }
             }
         }
 
-        if (schedules.isNotEmpty()) {
-            item {
-                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Lockdown windows", style = MaterialTheme.typography.titleSmall)
-                        schedules.forEach { win ->
+        // Progressive disclosure row for Blocked Websites & Lockdown Windows
+        item {
+            val rulesCount = blockedDomains.size + schedules.size
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF111317))
+                    .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(18.dp))
+                    .clickable { showWebsitesAndWindowsModal = true }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Language,
+                        contentDescription = null,
+                        tint = NerdPalette.TextSecondary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = if (rulesCount > 0) "Websites & Windows · $rulesCount" else "Websites & Windows",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = NerdPalette.TextPrimary
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = "Manage websites and windows",
+                    tint = NerdPalette.TextMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+
+    if (showWebsitesAndWindowsModal) {
+        LiquidGlassModal(
+            title = "Websites & Windows",
+            onDismiss = { showWebsitesAndWindowsModal = false },
+            confirmText = "Block site",
+            cancelText = "Done",
+            onConfirm = {
+                showWebsitesAndWindowsModal = false
+                showAddDomainModal = true
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Blocked websites (${blockedDomains.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = NerdPalette.TextSecondary
+                )
+                if (blockedDomains.isEmpty()) {
+                    Text(
+                        text = "No websites blocked yet. Tap Block site to lock a domain until $expiresFormatted.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NerdPalette.TextMuted
+                    )
+                } else {
+                    blockedDomains.forEach { domain ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Language,
+                                contentDescription = null,
+                                tint = NerdPalette.LimeAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
                             Text(
-                                "${win.label} · ${win.formattedRange()}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = NerdPalette.TextSecondary
+                                text = domain,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NerdPalette.TextPrimary
                             )
                         }
+                    }
+                }
+                if (schedules.isNotEmpty()) {
+                    HorizontalDivider(color = Color(0x20FFFFFF))
+                    Text(
+                        text = "Lockdown windows (${schedules.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NerdPalette.TextSecondary
+                    )
+                    schedules.forEach { win ->
+                        Text(
+                            text = "${win.label} · ${win.formattedRange()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextPrimary
+                        )
                     }
                 }
             }

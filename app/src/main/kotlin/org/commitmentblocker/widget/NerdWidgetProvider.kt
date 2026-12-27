@@ -1,210 +1,171 @@
 package org.commitmentblocker.widget
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.SystemClock
-import android.view.View
-import android.widget.RemoteViews
+import android.os.Bundle
+import android.util.Log
+import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import org.commitmentblocker.MainActivity
-import org.commitmentblocker.R
 import org.commitmentblocker.focus.FocusTimerService
+import org.commitmentblocker.persistence.WidgetFocusConfig
+import org.commitmentblocker.persistence.WidgetRefreshSignal
 
 /**
- * Flagship 4x2 Smoked Architectural Glass Home Screen Widget for Nerd:
- * - Dynamic hero: live ticking Barlow Condensed countdown while Focus runs,
- *   or bold Shield commitment countdown (e.g. "29D") when active.
- * - Ticked ruler progress meter (precision instrument style) with Signal Burnt Orange indicator.
- * - Circular Discipline Score ring on top-right.
- * - 3 clean bottom metrics (Shield, Focus, Today Spend) + 1-tap circular Focus Start/Stop toggle.
+ * Nerd Home Screen widget — responsive (compact / 4x2 / 4x3 / 4x4):
+ * - Hero: live Barlow Condensed countdown or stopwatch while Focus runs, otherwise the Shield
+ *   commitment countdown ("25D"), numbered exactly like the Shield tab.
+ * - Discipline Score ring (live), ticked commitment ruler, today's Focus time and spend.
+ * - Mode chip + one-tap button start/stop Timer, Pomodoro (with skip-break) or Stopwatch.
+ * - Larger sizes list your per-app daily allowances.
+ *
+ * Rendering lives in [NerdWidgetRenderer]; data in [NerdWidgetDataLoader].
  */
 class NerdWidgetProvider : AppWidgetProvider() {
 
-    override fun onUpdate(
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        renderAsync(context, goAsync(), appWidgetManager, appWidgetIds)
+    }
+
+    override fun onAppWidgetOptionsChanged(
         context: Context,
         appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray
+        appWidgetId: Int,
+        newOptions: Bundle
     ) {
-        val pendingResult = goAsync()
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        renderAsync(context, goAsync(), appWidgetManager, intArrayOf(appWidgetId))
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            ACTION_CYCLE_MODE -> cycleMode(context, goAsync())
+            ACTION_STOP_FOCUS -> handleFocusAction(context, goAsync(), FocusControl.STOP)
+            ACTION_SKIP_BREAK -> handleFocusAction(context, goAsync(), FocusControl.SKIP_BREAK)
+            ACTION_PAUSE_FOCUS -> handleFocusAction(context, goAsync(), FocusControl.PAUSE)
+            ACTION_RESUME_FOCUS -> handleFocusAction(context, goAsync(), FocusControl.RESUME)
+            WidgetRefreshSignal.ACTION_REFRESH,
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> {
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, NerdWidgetProvider::class.java))
+                if (ids.isNotEmpty()) renderAsync(context, goAsync(), manager, ids)
+            }
+            else -> super.onReceive(context, intent)
+        }
+    }
+
+    private enum class FocusControl { STOP, SKIP_BREAK, PAUSE, RESUME }
+
+    /**
+     * Handles Stop / Pause / Resume / Skip Break safely via broadcast: if the service is running
+     * we forward to [FocusTimerService]; if the widget was stale after process death we recover or
+     * clear any lingering flag and redraw cleanly.
+     */
+    private fun handleFocusAction(context: Context, pending: BroadcastReceiver.PendingResult, control: FocusControl) {
         widgetScope.launch {
             try {
-                val snap = NerdWidgetDataLoader.load(context)
-                val scoreBitmap = NerdWidgetBitmaps.renderScoreRing(context, snap.disciplineScore)
-                val progressBitmap = if (snap.hasActiveCommitment) {
-                    NerdWidgetBitmaps.renderTickedProgressMeter(context, snap.shieldProgress)
+                val ep = EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    NerdWidgetEntryPoint::class.java
+                )
+                val isRunning = ep.focusTimerController().state.value.isRunning
+                val hasPersisted = ep.preferences().getActiveFocusSnapshotNow() != null
+                if (isRunning) {
+                    when (control) {
+                        FocusControl.STOP -> FocusTimerService.stop(context)
+                        FocusControl.SKIP_BREAK -> FocusTimerService.skipBreak(context)
+                        FocusControl.PAUSE -> FocusTimerService.pause(context)
+                        FocusControl.RESUME -> FocusTimerService.resume(context)
+                    }
+                } else if (hasPersisted && control == FocusControl.RESUME) {
+                    FocusTimerService.recoverIfNeeded(context)
                 } else {
-                    null
+                    ep.preferences().setFocusSessionActive(false)
+                    ep.preferences().setFocusSessionEndEpochMs(0L)
+                    ep.preferences().clearActiveFocusSnapshot()
+                    val manager = AppWidgetManager.getInstance(context)
+                    val ids = manager.getAppWidgetIds(ComponentName(context, NerdWidgetProvider::class.java))
+                    if (ids.isNotEmpty()) render(context, manager, ids)
                 }
-
-                appWidgetIds.forEach { appWidgetId ->
-                    val views = RemoteViews(context.packageName, R.layout.widget_nerd)
-
-                    views.setImageViewResource(
-                        R.id.widget_status_dot,
-                        if (snap.focusActive) R.drawable.widget_dot_idle else R.drawable.widget_dot_active
-                    )
-                    views.setTextViewText(
-                        R.id.widget_kicker,
-                        when {
-                            snap.focusActive -> "FOCUS · DND ON"
-                            snap.hasActiveCommitment -> "SHIELD · DAY ${snap.shieldElapsedDays} OF ${snap.shieldTotalDays}"
-                            else -> "NERD"
-                        }
-                    )
-
-                    val countdownBase = WidgetLogicMath.computeCountdownBaseElapsedMs(
-                        focusActive = snap.focusActive,
-                        focusEndWallMs = snap.focusEndWallMs,
-                        nowWallMs = System.currentTimeMillis(),
-                        nowElapsedMs = SystemClock.elapsedRealtime()
-                    )
-                    if (countdownBase != null) {
-                        views.setViewVisibility(R.id.widget_hero_value, View.GONE)
-                        views.setViewVisibility(R.id.widget_hero_chronometer, View.VISIBLE)
-                        views.setChronometerCountDown(R.id.widget_hero_chronometer, true)
-                        views.setChronometer(R.id.widget_hero_chronometer, countdownBase, null, true)
-                    } else {
-                        views.setChronometer(R.id.widget_hero_chronometer, SystemClock.elapsedRealtime(), null, false)
-                        views.setViewVisibility(R.id.widget_hero_chronometer, View.GONE)
-                        views.setViewVisibility(R.id.widget_hero_value, View.VISIBLE)
-                        views.setTextViewText(
-                            R.id.widget_hero_value,
-                            when {
-                                snap.focusActive -> "ACTIVE"
-                                snap.hasActiveCommitment -> "${snap.shieldRemainingDays}D LEFT"
-                                else -> "READY"
-                            }
-                        )
-                    }
-
-                    views.setTextViewText(
-                        R.id.widget_subtitle,
-                        when {
-                            snap.focusActive -> "Deep focus running · tap stop to end"
-                            snap.hasActiveCommitment -> "Commitment locked · Auto DND ready"
-                            else -> "Auto DND · Tap play to start 25m focus"
-                        }
-                    )
-
-                    views.setImageViewBitmap(R.id.widget_score_ring, scoreBitmap)
-
-                    if (progressBitmap != null) {
-                        views.setViewVisibility(R.id.widget_progress_bar, View.VISIBLE)
-                        views.setImageViewBitmap(R.id.widget_progress_bar, progressBitmap)
-                    } else {
-                        views.setViewVisibility(R.id.widget_progress_bar, View.GONE)
-                    }
-
-                    views.setTextViewText(
-                        R.id.widget_metric_shield,
-                        if (snap.hasActiveCommitment) "${snap.shieldRemainingDays}d left" else "Idle"
-                    )
-                    views.setTextViewText(
-                        R.id.widget_metric_focus,
-                        if (snap.todayFocusMinutes >= 60) {
-                            "${snap.todayFocusMinutes / 60}h ${snap.todayFocusMinutes % 60}m"
-                        } else {
-                            "${snap.todayFocusMinutes}m"
-                        }
-                    )
-                    views.setTextViewText(
-                        R.id.widget_metric_spend,
-                        snap.selectedCurrency.formatMinorUnits(snap.todaySpendMinor)
-                    )
-
-                    views.setInt(
-                        R.id.widget_focus_button,
-                        "setBackgroundResource",
-                        if (snap.focusActive) R.drawable.widget_circle_stop else R.drawable.widget_circle_accent
-                    )
-                    views.setImageViewResource(
-                        R.id.widget_focus_icon,
-                        if (snap.focusActive) R.drawable.ic_widget_stop else R.drawable.ic_widget_play
-                    )
-
-                    val openApp = openAppPendingIntent(context, 100)
-                    views.setOnClickPendingIntent(R.id.widget_root, openApp)
-                    views.setOnClickPendingIntent(R.id.widget_score_ring, openApp)
-                    views.setOnClickPendingIntent(
-                        R.id.widget_focus_button,
-                        toggleFocusPendingIntent(context, snap.focusActive, 101)
-                    )
-
-                    appWidgetManager.updateAppWidget(appWidgetId, views)
-                }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w(TAG, "Widget focus action failed", e)
             } finally {
-                pendingResult.finish()
+                pending.finish()
+            }
+        }
+    }
+
+    /** Idle-only: Timer → Pomodoro → Stopwatch → Timer. Ignored if a session is already running. */
+    private fun cycleMode(context: Context, pending: BroadcastReceiver.PendingResult) {
+        widgetScope.launch {
+            try {
+                val ep = EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    NerdWidgetEntryPoint::class.java
+                )
+                if (!ep.focusTimerController().state.value.isRunning) {
+                    val current = ep.preferences().getWidgetFocusConfig().mode
+                    ep.preferences().setWidgetFocusMode(WidgetFocusConfig.nextMode(current))
+                }
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, NerdWidgetProvider::class.java))
+                if (ids.isNotEmpty()) render(context, manager, ids)
+            } catch (e: Exception) {
+                Log.w(TAG, "Widget mode change failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private fun renderAsync(
+        context: Context,
+        pending: BroadcastReceiver.PendingResult,
+        manager: AppWidgetManager,
+        ids: IntArray
+    ) {
+        widgetScope.launch {
+            try {
+                render(context, manager, ids)
+            } catch (e: Exception) {
+                Log.w(TAG, "Widget render failed", e)
+            } finally {
+                pending.finish()
             }
         }
     }
 
     companion object {
+        /** Mode-chip tap while idle. Handled by this provider (not exported, so only Nerd can send it). */
+        const val ACTION_CYCLE_MODE = "org.commitmentblocker.widget.ACTION_CYCLE_MODE"
+        const val ACTION_STOP_FOCUS = "org.commitmentblocker.widget.ACTION_STOP_FOCUS"
+        const val ACTION_SKIP_BREAK = "org.commitmentblocker.widget.ACTION_SKIP_BREAK"
+        const val ACTION_PAUSE_FOCUS = "org.commitmentblocker.widget.ACTION_PAUSE_FOCUS"
+        const val ACTION_RESUME_FOCUS = "org.commitmentblocker.widget.ACTION_RESUME_FOCUS"
+
+        private const val TAG = "NerdWidget"
+
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        private fun openAppPendingIntent(context: Context, requestCode: Int): PendingIntent =
-            PendingIntent.getActivity(
-                context,
-                requestCode,
-                Intent(context, MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-        private fun toggleFocusPendingIntent(
-            context: Context,
-            focusActive: Boolean,
-            requestCode: Int
-        ): PendingIntent {
-            val actionIntent = if (focusActive) {
-                Intent(context, FocusTimerService::class.java).apply {
-                    action = FocusTimerService.ACTION_STOP
-                }
-            } else {
-                Intent(context, FocusTimerService::class.java).apply {
-                    action = FocusTimerService.ACTION_START
-                    putExtra(FocusTimerService.EXTRA_MODE, "Timer")
-                    putExtra(FocusTimerService.EXTRA_MINUTES, 25)
-                    putExtra(FocusTimerService.EXTRA_TITLE, "Widget Focus")
-                    putExtra(FocusTimerService.EXTRA_CATEGORY, "")
-                }
-            }
-            return if (focusActive) {
-                PendingIntent.getService(
-                    context,
-                    requestCode,
-                    actionIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            } else {
-                PendingIntent.getForegroundService(
-                    context,
-                    requestCode,
-                    actionIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
+        private suspend fun render(context: Context, manager: AppWidgetManager, ids: IntArray) {
+            val snapshot = NerdWidgetDataLoader.load(context)
+            ids.forEach { id ->
+                val views = NerdWidgetRenderer.build(context, snapshot, manager.getAppWidgetOptions(id))
+                manager.updateAppWidget(id, views)
             }
         }
 
+        /** Redraws every placed widget. Safe to call from anywhere in the app (never throws). */
         fun refreshAll(context: Context) {
-            try {
-                val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(ComponentName(context, NerdWidgetProvider::class.java))
-                if (ids.isNotEmpty()) {
-                    val intent = Intent(context, NerdWidgetProvider::class.java).apply {
-                        action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-                    }
-                    context.sendBroadcast(intent)
-                }
-            } catch (_: Exception) {
-            }
+            WidgetRefreshSignal.send(context)
         }
     }
 }

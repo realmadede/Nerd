@@ -1,9 +1,13 @@
 package org.commitmentblocker.focus
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,17 +41,55 @@ import org.commitmentblocker.ui.theme.NerdPalette
  * to break autopilot habit loops.
  */
 class MindfulFrictionActivity : ComponentActivity() {
+
+    private var appNameState by mutableStateOf("this app")
+    private var targetPackageState by mutableStateOf<String?>(null)
+    private var sessionNonce by mutableIntStateOf(0)
+
+    private fun readExtras(src: Intent?) {
+        appNameState = src?.getStringExtra(EXTRA_APP_NAME) ?: "this app"
+        targetPackageState = src?.getStringExtra(EXTRA_TARGET_PACKAGE)
+        sessionNonce++
+    }
+
+    private fun goHome() {
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        try {
+            startActivity(homeIntent)
+        } catch (_: Exception) {
+        }
+        finish()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readExtras(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val appName = intent.getStringExtra(EXTRA_APP_NAME) ?: "this app"
-        val targetPackage = intent.getStringExtra(EXTRA_TARGET_PACKAGE)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
+        readExtras(intent)
 
         setContent {
+            // Back must route Home rather than bypassing the 10-second pause back into the tracked app.
+            BackHandler { goHome() }
+
             CommitmentBlockerTheme {
                 NerdGlassBackdrop {
-                    var secondsLeft by remember { mutableIntStateOf(10) }
+                    val appName = appNameState
+                    val targetPackage = targetPackageState
+                    val nonce = sessionNonce
+                    var secondsLeft by rememberSaveable(nonce) { mutableIntStateOf(10) }
 
-                    LaunchedEffect(Unit) {
+                    LaunchedEffect(nonce) {
                         while (secondsLeft > 0) {
                             delay(1_000L)
                             secondsLeft--
@@ -92,17 +135,7 @@ class MindfulFrictionActivity : ComponentActivity() {
                                 Spacer(Modifier.height(18.dp))
                                 GlassPillButton(
                                     text = "Close and stay focused",
-                                    onClick = {
-                                        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                                            addCategory(Intent.CATEGORY_HOME)
-                                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                        }
-                                        try {
-                                            startActivity(homeIntent)
-                                        } catch (_: Exception) {
-                                        }
-                                        finish()
-                                    },
+                                    onClick = { goHome() },
                                     accent = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )

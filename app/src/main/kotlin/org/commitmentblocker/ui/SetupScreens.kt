@@ -44,12 +44,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +63,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import org.commitmentblocker.commitment.BedtimeConfig
+import org.commitmentblocker.commitment.CapabilityCheckId
 import org.commitmentblocker.commitment.CommitmentConstraints
 import org.commitmentblocker.commitment.DraftCommitment
 import org.commitmentblocker.commitment.ShieldTimeWindow
@@ -85,8 +90,7 @@ fun AppSelectionScreen(
     installedApps: List<InstalledAppInfo>,
     selectedPackages: Set<String>,
     onToggleApp: (String) -> Unit,
-    onContinue: () -> Unit,
-    onRefreshApps: () -> Unit
+    onContinue: () -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val filtered = remember(installedApps, searchQuery) {
@@ -355,20 +359,25 @@ fun DurationConfigScreen(
     durationDays: Int,
     blockedDomains: List<String>,
     schedules: List<ShieldTimeWindow>,
+    bedtime: BedtimeConfig?,
+    blockAppInstalls: Boolean = false,
     onUpdateDuration: (Int) -> Unit,
     onAddBlockedDomain: (String) -> Unit,
     onRemoveBlockedDomain: (String) -> Unit,
     onAddSchedule: (ShieldTimeWindow) -> Unit,
     onRemoveSchedule: (ShieldTimeWindow) -> Unit,
+    onSetBedtime: (BedtimeConfig?) -> Unit,
+    onSetBlockAppInstalls: (Boolean) -> Unit = {},
     onBack: () -> Unit,
     onContinue: () -> Unit
 ) {
     var customInput by remember(durationDays) { mutableStateOf(durationDays.toString()) }
     var domainInput by remember { mutableStateOf("") }
+    var bedtimeInvalid by rememberSaveable { mutableStateOf(false) }
     val presets = listOf(14, 30, 60, 90, 180)
     val zone = remember { ZoneId.systemDefault() }
     val nowZoned = remember { ZonedDateTime.ofInstant(Instant.ofEpochMilli(System.currentTimeMillis()), zone) }
-    val validDuration = durationDays >= CommitmentConstraints.MIN_COMMITMENT_DAYS
+    val validDuration = durationDays in CommitmentConstraints.MIN_COMMITMENT_DAYS..CommitmentConstraints.MAX_TECHNICAL_COMMITMENT_DAYS
     val expiresZoned = if (validDuration) nowZoned.plusDays(durationDays.toLong()) else null
     val formatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy · HH:mm") }
 
@@ -430,7 +439,11 @@ fun DurationConfigScreen(
             )
             if (!validDuration) {
                 Text(
-                    text = "Minimum is 14 days",
+                    text = if (durationDays > CommitmentConstraints.MAX_TECHNICAL_COMMITMENT_DAYS) {
+                        "Maximum is ${CommitmentConstraints.MAX_TECHNICAL_COMMITMENT_DAYS} days"
+                    } else {
+                        "Minimum is 14 days"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = NerdPalette.Danger
                 )
@@ -556,6 +569,45 @@ fun DurationConfigScreen(
             }
         }
 
+        Spacer(Modifier.height(12.dp))
+
+        BedtimeSetupCard(config = bedtime, onChange = onSetBedtime, onInvalidChange = { bedtimeInvalid = it })
+
+        Spacer(Modifier.height(12.dp))
+
+        // Optional immutable "Block new app installs" lock
+        LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Block new app installs", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Locks Play Store & APK installs until this commitment ends",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NerdPalette.TextSecondary
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Switch(
+                    checked = blockAppInstalls,
+                    onCheckedChange = onSetBlockAppInstalls,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = NerdPalette.LimeAccent,
+                        checkedBorderColor = NerdPalette.LimeAccent,
+                        uncheckedThumbColor = Color(0xFF71767B),
+                        uncheckedTrackColor = Color(0xFF16181C),
+                        uncheckedBorderColor = Color(0xFF2F3336)
+                    )
+                )
+            }
+        }
+
         Spacer(Modifier.height(16.dp))
 
         Row(
@@ -563,7 +615,7 @@ fun DurationConfigScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             GlassOutlinedPillButton(text = "Back", onClick = onBack, modifier = Modifier.weight(1f))
-            GlassPillButton(text = "Review", onClick = onContinue, enabled = validDuration, modifier = Modifier.weight(1f))
+            GlassPillButton(text = "Review", onClick = onContinue, enabled = validDuration && !bedtimeInvalid, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -576,7 +628,16 @@ fun ReviewAndConfirmScreen(
     resolveLabel: (String) -> String,
     onRunChecks: () -> Unit,
     onActivate: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    blockedDomains: List<String> = emptyList(),
+    schedules: List<ShieldTimeWindow> = emptyList(),
+    bedtime: BedtimeConfig? = null,
+    blockAppInstalls: Boolean = false,
+    onEnableUsageAccess: () -> Unit = {},
+    onEnableDeviceAdmin: () -> Unit = {},
+    onEnableSettingsGuard: () -> Unit = {},
+    onEnableDnd: () -> Unit = {},
+    onEnableNotifications: () -> Unit = {}
 ) {
     var acknowledgedImmutability by remember { mutableStateOf(false) }
 
@@ -643,6 +704,68 @@ fun ReviewAndConfirmScreen(
             }
         }
 
+        if (blockedDomains.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Blocked websites (${blockedDomains.size})", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = blockedDomains.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NerdPalette.TextSecondary
+                    )
+                }
+            }
+        }
+
+        if (schedules.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Lockdown windows (${schedules.size})", style = MaterialTheme.typography.titleMedium)
+                    schedules.forEach { win ->
+                        Text(
+                            text = "${win.label} · ${win.formattedRange()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        if (bedtime != null) {
+            Spacer(Modifier.height(12.dp))
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Bedtime lock", style = MaterialTheme.typography.titleMedium)
+                    Text(bedtime.formattedRange(), style = MaterialTheme.typography.labelLarge, color = NerdPalette.LimeAccent)
+                }
+            }
+        }
+
+        if (blockAppInstalls) {
+            Spacer(Modifier.height(12.dp))
+            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Block new app installs", style = MaterialTheme.typography.titleMedium)
+                    Text("On", style = MaterialTheme.typography.labelLarge, color = NerdPalette.LimeAccent)
+                }
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
 
         LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
@@ -678,6 +801,21 @@ fun ReviewAndConfirmScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = NerdPalette.Danger
                                     )
+                                }
+                                // The two protection permissions can't be on by default, so each failing
+                                // check gets its own button that opens the right system screen.
+                                val fixAction: (() -> Unit)? = when {
+                                    check.passed -> null
+                                    check.id == CapabilityCheckId.USAGE_MONITORING_OPERATIONAL -> onEnableUsageAccess
+                                    check.id == CapabilityCheckId.DEVICE_ADMIN_PROTECTION -> onEnableDeviceAdmin
+                                    check.id == CapabilityCheckId.SETTINGS_GUARD_ENABLED -> onEnableSettingsGuard
+                                    check.id == CapabilityCheckId.DND_PERMISSION -> onEnableDnd
+                                    check.id == CapabilityCheckId.NOTIFICATIONS_PERMISSION -> onEnableNotifications
+                                    else -> null
+                                }
+                                if (fixAction != null) {
+                                    Spacer(Modifier.height(6.dp))
+                                    GlassOutlinedPillButton(text = "Turn on", onClick = fixAction)
                                 }
                             }
                         }

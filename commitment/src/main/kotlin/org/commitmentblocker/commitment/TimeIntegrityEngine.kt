@@ -73,10 +73,12 @@ class TimeIntegrityEngine(
             val elapsedDelta = (nowElapsedRealtimeMs - previousAnchor.lastElapsedRealtimeMs).coerceAtLeast(0L)
             val monotonicTrustedNow = previousAnchor.lastTrustedWallClockMs + elapsedDelta
 
-            // Self-heal if a previous anchor had lastTrustedWallClockMs inflated ahead of real wall clock
-            // while the device's real wall clock continued moving forward normally (no backward tampering).
+            // Self-heal ONLY legacy untampered anchors (cumulativeTamperEvents == 0) where a previous
+            // reboot inflated lastTrustedWallClockMs ahead of real wall clock. Never self-heal after
+            // tamper events have been recorded, or backward clock tampering would rewind trusted time.
             val inflatedAnchorSelfHeal =
-                previousAnchor.lastTrustedWallClockMs > previousAnchor.lastObservedWallClockMs + driftToleranceMs &&
+                previousAnchor.cumulativeTamperEvents == 0 &&
+                    previousAnchor.lastTrustedWallClockMs > previousAnchor.lastObservedWallClockMs + driftToleranceMs &&
                     nowWallClockMs >= previousAnchor.lastObservedWallClockMs &&
                     nowWallClockMs <= previousAnchor.lastObservedWallClockMs + elapsedDelta + driftToleranceMs
 
@@ -116,7 +118,11 @@ class TimeIntegrityEngine(
                 bootId = currentBootId,
                 lastElapsedRealtimeMs = nowElapsedRealtimeMs,
                 lastTrustedWallClockMs = trustedNow,
-                lastObservedWallClockMs = nowWallClockMs,
+                lastObservedWallClockMs = if (tamperType == ClockTamperType.BACKWARD_JUMP_DETECTED) {
+                    previousAnchor.lastObservedWallClockMs
+                } else {
+                    nowWallClockMs
+                },
                 cumulativeTamperEvents = previousAnchor.cumulativeTamperEvents +
                     if (tamperType != ClockTamperType.NONE) 1 else 0
             )
@@ -156,7 +162,11 @@ class TimeIntegrityEngine(
                 bootId = currentBootId,
                 lastElapsedRealtimeMs = nowElapsedRealtimeMs,
                 lastTrustedWallClockMs = trustedNow,
-                lastObservedWallClockMs = nowWallClockMs,
+                lastObservedWallClockMs = if (tamperType == ClockTamperType.BACKWARD_JUMP_DETECTED) {
+                    previousAnchor.lastObservedWallClockMs
+                } else {
+                    nowWallClockMs
+                },
                 cumulativeTamperEvents = previousAnchor.cumulativeTamperEvents +
                     if (tamperType != ClockTamperType.NONE) 1 else 0
             )

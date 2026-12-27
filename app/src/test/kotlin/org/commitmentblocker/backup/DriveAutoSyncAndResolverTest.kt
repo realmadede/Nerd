@@ -1,24 +1,57 @@
 package org.commitmentblocker.backup
 
+import org.commitmentblocker.persistence.AppPreferencesDataStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DriveAutoSyncAndResolverTest {
 
     @Test
-    fun `auto sync intervals cover off, 24h, 7d, and 30d with exact hours`() {
-        assertEquals(4, AutoSyncInterval.entries.size)
-        assertEquals(0L, AutoSyncInterval.OFF.intervalHours)
-        assertEquals(24L, AutoSyncInterval.DAILY.intervalHours)
-        assertEquals(168L, AutoSyncInterval.WEEKLY.intervalHours)
-        assertEquals(720L, AutoSyncInterval.MONTHLY.intervalHours)
+    fun `legacy auto sync intervals migrate cleanly into instant auto-backup boolean`() {
+        assertFalse(AppPreferencesDataStore.isLegacyIntervalEnabled(null))
+        assertFalse(AppPreferencesDataStore.isLegacyIntervalEnabled(""))
+        assertFalse(AppPreferencesDataStore.isLegacyIntervalEnabled("off"))
+        assertFalse(AppPreferencesDataStore.isLegacyIntervalEnabled("OFF"))
 
-        assertEquals(AutoSyncInterval.OFF, AutoSyncInterval.fromKey(null))
-        assertEquals(AutoSyncInterval.OFF, AutoSyncInterval.fromKey("unknown"))
-        assertEquals(AutoSyncInterval.DAILY, AutoSyncInterval.fromKey("24h"))
-        assertEquals(AutoSyncInterval.WEEKLY, AutoSyncInterval.fromKey("7d"))
-        assertEquals(AutoSyncInterval.MONTHLY, AutoSyncInterval.fromKey("30d"))
+        assertTrue(AppPreferencesDataStore.isLegacyIntervalEnabled("24h"))
+        assertTrue(AppPreferencesDataStore.isLegacyIntervalEnabled("7d"))
+        assertTrue(AppPreferencesDataStore.isLegacyIntervalEnabled("30d"))
+        assertTrue(AppPreferencesDataStore.isLegacyIntervalEnabled("instant"))
+    }
+
+    @Test
+    fun `auto backup observer watches all backed-up Room tables including loans, habit logs, and timetable`() {
+        val watched = DriveAutoBackupObserver.BACKUP_TABLES.toSet()
+        assertEquals(
+            setOf(
+                "expenses",
+                "expense_budgets",
+                "income_entries",
+                "recurring_expenses",
+                "loans",
+                "todo_tasks",
+                "focus_sessions",
+                "daily_habits",
+                "habit_logs",
+                "timetable_entries"
+            ),
+            watched
+        )
+    }
+
+    @Test
+    fun `sha256 content hash is deterministic and sensitive to edits`() {
+        val hashA = BackupCrypto.sha256Hex("""{"expenses":[{"title":"Coffee","amount":5000}]}""")
+        val hashB = BackupCrypto.sha256Hex("""{"expenses":[{"title":"Coffee","amount":5000}]}""")
+        val hashC = BackupCrypto.sha256Hex("""{"expenses":[{"title":"Coffee","amount":6000}]}""")
+
+        assertEquals(64, hashA.length)
+        assertEquals(hashA, hashB)
+        assertNotEquals(hashA, hashC)
     }
 
     @Test

@@ -21,9 +21,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FocusSessionEntity::class,
         DailyHabitEntity::class,
         BlockedDomainEntity::class,
-        ShieldScheduleEntity::class
+        ShieldScheduleEntity::class,
+        LoanEntity::class,
+        HabitLogEntity::class,
+        TimetableEntryEntity::class
     ],
-    version = 5,
+    version = 7,
     exportSchema = true
 )
 abstract class CommitmentDatabase : RoomDatabase() {
@@ -197,6 +200,97 @@ abstract class CommitmentDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `loans` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `borrowerName` TEXT NOT NULL,
+                        `principalMinorUnits` INTEGER NOT NULL,
+                        `repaidMinorUnits` INTEGER NOT NULL,
+                        `currencyCode` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `lentDateIso` TEXT NOT NULL,
+                        `dueDateIso` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `settledDateIso` TEXT NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_loans_currencyCode` ON `loans` (`currencyCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_loans_status` ON `loans` (`status`)")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `focus_sessions` ADD COLUMN `focusQuality` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `focus_sessions` ADD COLUMN `distractionAttempts` INTEGER NOT NULL DEFAULT 0")
+
+                db.execSQL("ALTER TABLE `daily_habits` ADD COLUMN `habitType` TEXT NOT NULL DEFAULT 'CHECK'")
+                db.execSQL("ALTER TABLE `daily_habits` ADD COLUMN `targetValue` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `daily_habits` ADD COLUMN `unitLabel` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `daily_habits` ADD COLUMN `scheduledDaysMask` INTEGER NOT NULL DEFAULT 127")
+                db.execSQL("ALTER TABLE `daily_habits` ADD COLUMN `reminderHour` INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE `daily_habits` ADD COLUMN `reminderMinute` INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE `daily_habits` ADD COLUMN `bestStreak` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `daily_habits` SET `bestStreak` = `currentStreak`")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `habit_logs` (
+                        `habitId` INTEGER NOT NULL,
+                        `localDateIso` TEXT NOT NULL,
+                        `completedValue` INTEGER NOT NULL,
+                        `completedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`habitId`, `localDateIso`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_habit_logs_habitId` ON `habit_logs` (`habitId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_habit_logs_localDateIso` ON `habit_logs` (`localDateIso`)")
+
+                // Preserve existing habits' most recent completion in habit_logs
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `habit_logs` (`habitId`, `localDateIso`, `completedValue`, `completedAtEpochMs`)
+                    SELECT `id`, `lastCompletedDateIso`, 1, `createdAtEpochMs`
+                    FROM `daily_habits`
+                    WHERE `lastCompletedDateIso` != ''
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `timetable_entries` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `location` TEXT NOT NULL,
+                        `daysMask` INTEGER NOT NULL,
+                        `startHour` INTEGER NOT NULL,
+                        `startMinute` INTEGER NOT NULL,
+                        `endHour` INTEGER NOT NULL,
+                        `endMinute` INTEGER NOT NULL,
+                        `notify60MinBefore` INTEGER NOT NULL,
+                        `notify30MinBefore` INTEGER NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_timetable_entries_startHour` ON `timetable_entries` (`startHour`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_timetable_entries_startMinute` ON `timetable_entries` (`startMinute`)")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7
+        )
     }
 }

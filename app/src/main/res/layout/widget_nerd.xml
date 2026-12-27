@@ -1,22 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  STANDARD (default 4x2) layout. Breakpoint 110dp (measured content ~108.7dp) so it never clips a 2-row widget.
+
+    ● KICKER                         ╱╲_╱‾ spark   ┌────┐
+    HERO  subtitle                                  │ring│
+    ━━━━━━━━━━━━ ruler ━━━━━━━━━━━━                 └────┘
+    Focus   Spent        [MODE chip]  (▶)
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:padding="2dp">
+    android:layout_height="match_parent">
 
     <LinearLayout
         android:id="@+id/widget_root"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_vertical"
-        android:background="@drawable/widget_glass_bg_ember"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_background"
+        android:gravity="center_vertical"
         android:orientation="vertical"
-        android:paddingLeft="18dp"
-        android:paddingTop="16dp"
-        android:paddingRight="18dp"
-        android:paddingBottom="16dp">
+        android:paddingLeft="14dp"
+        android:paddingTop="6dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="6dp">
 
-        <!-- Top Row: Hero Status + Circular Discipline Score Ring -->
+        <!-- Row A: status + hero + subtitle, with the Discipline Score ring on the right -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -39,8 +46,8 @@
                         android:id="@+id/widget_status_dot"
                         android:layout_width="7dp"
                         android:layout_height="7dp"
-                        android:contentDescription="Status"
-                        android:src="@drawable/widget_dot_active" />
+                        android:contentDescription="@string/widget_cd_status_idle"
+                        android:src="@drawable/widget_dot_neutral" />
 
                     <TextView
                         android:id="@+id/widget_kicker"
@@ -48,84 +55,92 @@
                         android:layout_height="wrap_content"
                         android:layout_marginLeft="7dp"
                         android:ellipsize="end"
+                        android:fontFamily="@font/plus_jakarta_sans_semibold"
+                        android:letterSpacing="0.06"
                         android:maxLines="1"
-                        android:text="SHIELD · DAY 1 OF 30"
+                        android:text="@string/widget_kicker_idle"
                         android:textColor="@color/nerd_text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:textSize="10sp" />
                 </LinearLayout>
 
-                <TextView
-                    android:id="@+id/widget_hero_value"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:ellipsize="end"
-                    android:fontFamily="sans-serif-condensed"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:text="READY"
-                    android:textColor="@color/nerd_text_primary"
-                    android:textSize="36sp"
-                    android:textStyle="bold" />
+                    android:gravity="bottom"
+                    android:orientation="horizontal">
 
-                <Chronometer
-                    android:id="@+id/widget_hero_chronometer"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:fontFamily="sans-serif-condensed"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:textColor="@color/nerd_text_primary"
-                    android:textSize="36sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/widget_hero_value"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/barlow_condensed_bold"
+                        android:fontFeatureSettings="tnum"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/widget_hero_ready"
+                        android:textColor="@color/nerd_text_primary"
+                        android:textSize="30sp" />
 
-                <TextView
-                    android:id="@+id/widget_subtitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Commitment locked · Auto DND ready"
-                    android:textColor="@color/nerd_text_secondary"
-                    android:textSize="11.5sp" />
+                    <Chronometer
+                        android:id="@+id/widget_hero_chronometer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/barlow_condensed_bold"
+                        android:fontFeatureSettings="tnum"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:textColor="@color/nerd_text_primary"
+                        android:textSize="30sp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/widget_subtitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:layout_marginBottom="4dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/plus_jakarta_sans_medium"
+                        android:maxLines="1"
+                        android:text="@string/widget_sub_idle"
+                        android:textColor="@color/nerd_text_secondary"
+                        android:textSize="11sp" />
+                </LinearLayout>
             </LinearLayout>
 
-            <!-- Crisp Circular Discipline Score Ring -->
+            <!-- 7-day Discipline Score sparkline (rendered at exactly 88x40dp) -->
+            <ImageView
+                android:id="@+id/widget_trend_spark"
+                android:layout_width="88dp"
+                android:layout_height="40dp"
+                android:layout_marginLeft="6dp"
+                android:contentDescription="@string/widget_cd_trend_none"
+                android:scaleType="fitXY" />
+
             <ImageView
                 android:id="@+id/widget_score_ring"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
-                android:layout_marginLeft="12dp"
-                android:contentDescription="Discipline score"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginLeft="8dp"
+                android:contentDescription="@string/widget_cd_score"
                 android:scaleType="fitCenter" />
         </LinearLayout>
 
-        <!-- Ticked Ruler Commitment Progress Meter -->
+        <!-- Ticked ruler: commitment progress (hidden when there is no active commitment) -->
         <ImageView
             android:id="@+id/widget_progress_bar"
             android:layout_width="match_parent"
-            android:layout_height="22dp"
-            android:layout_marginTop="12dp"
-            android:contentDescription="Commitment progress"
+            android:layout_height="12dp"
+            android:layout_marginTop="1dp"
+            android:contentDescription="@string/widget_cd_progress"
             android:scaleType="fitXY" />
 
-        <!-- Crisp X Hairline Divider -->
-        <ImageView
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="12dp"
-            android:layout_marginBottom="12dp"
-            android:background="@color/nerd_border"
-            android:contentDescription="@null" />
-
-        <!-- Bottom Row: 3 Crisp Metric Columns + 1-Tap High-Contrast White Focus Button -->
+        <!-- Row B: today's metrics, Focus mode chip, one-tap Focus button -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -138,89 +153,114 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Shield"
-                    android:textColor="@color/nerd_text_secondary"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/widget_metric_shield"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans_medium"
                     android:maxLines="1"
-                    android:text="—"
-                    android:textColor="@color/nerd_text_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="0.9"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Focus"
+                    android:text="@string/widget_metric_focus"
                     android:textColor="@color/nerd_text_secondary"
-                    android:textSize="11sp" />
+                    android:textSize="10sp" />
 
                 <TextView
                     android:id="@+id/widget_metric_focus"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
+                    android:fontFamily="@font/barlow_condensed_bold"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="0m"
                     android:textColor="@color/nerd_text_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:textSize="16sp" />
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/widget_metric_spend_group"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1.2"
+                android:layout_weight="1.5"
                 android:orientation="vertical">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Today"
+                    android:fontFamily="@font/plus_jakarta_sans_medium"
+                    android:maxLines="1"
+                    android:text="@string/widget_metric_spent"
                     android:textColor="@color/nerd_text_secondary"
-                    android:textSize="11sp" />
+                    android:textSize="10sp" />
 
                 <TextView
                     android:id="@+id/widget_metric_spend"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:ellipsize="end"
+                    android:autoSizeMaxTextSize="16sp"
+                    android:autoSizeMinTextSize="11sp"
+                    android:autoSizeStepGranularity="1sp"
+                    android:autoSizeTextType="uniform"
+                    android:fontFamily="@font/barlow_condensed_bold"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="0"
-                    android:textColor="@color/nerd_text_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:textColor="@color/nerd_text_primary" />
             </LinearLayout>
 
-            <!-- 1-Tap High-Contrast X White Circular Focus Toggle -->
+            <!-- Focus mode chip: idle cycles mode; running pauses (or skips break); paused ends -->
+            <LinearLayout
+                android:id="@+id/widget_mode_chip"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginLeft="6dp"
+                android:layout_marginRight="8dp"
+                android:background="@drawable/widget_mode_chip"
+                android:gravity="center"
+                android:minWidth="60dp"
+                android:orientation="vertical"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp">
+
+                <TextView
+                    android:id="@+id/widget_mode_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans_semibold"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="0.06"
+                    android:maxLines="1"
+                    android:text="@string/widget_chip_timer"
+                    android:textColor="@color/nerd_text_secondary"
+                    android:textSize="8.5sp" />
+
+                <TextView
+                    android:id="@+id/widget_mode_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/barlow_condensed_bold"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="25m"
+                    android:textColor="@color/nerd_text_primary"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <!-- 1-tap high-contrast Focus start/stop -->
             <FrameLayout
                 android:id="@+id/widget_focus_button"
-                android:layout_width="42dp"
-                android:layout_height="42dp"
-                android:layout_marginLeft="10dp"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
                 android:background="@drawable/widget_circle_accent">
 
                 <ImageView
                     android:id="@+id/widget_focus_icon"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
                     android:layout_gravity="center"
-                    android:contentDescription="Toggle Focus"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
                     android:src="@drawable/ic_widget_play" />
             </FrameLayout>
         </LinearLayout>

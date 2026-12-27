@@ -93,7 +93,9 @@ data class FocusSessionEntity(
     val startedAtEpochMs: Long,
     val endedAtEpochMs: Long,
     val localDateIso: String,
-    val completionNote: String = ""
+    val completionNote: String = "",
+    val focusQuality: String = "",
+    val distractionAttempts: Int = 0
 )
 
 @Entity(
@@ -105,7 +107,52 @@ data class DailyHabitEntity(
     val title: String,
     val createdAtEpochMs: Long,
     val lastCompletedDateIso: String = "",
-    val currentStreak: Int = 0
+    val currentStreak: Int = 0,
+    val habitType: String = TYPE_CHECK, // CHECK, COUNT, TIMED
+    val targetValue: Int = 1,           // reps for COUNT, minutes for TIMED, 1 for CHECK
+    val unitLabel: String = "",         // e.g. "pages", "glasses", "min"
+    val scheduledDaysMask: Int = DAYS_EVERY_DAY, // bit 0 = Mon .. bit 6 = Sun
+    val reminderHour: Int = -1,         // -1 = no reminder
+    val reminderMinute: Int = -1,
+    val bestStreak: Int = 0
+) {
+    companion object {
+        const val TYPE_CHECK = "CHECK"
+        const val TYPE_COUNT = "COUNT"
+        const val TYPE_TIMED = "TIMED"
+        const val DAYS_EVERY_DAY = 0b1111111 // 127
+        const val DAYS_WEEKDAYS = 0b0011111  // 31 (Mon..Fri)
+    }
+}
+
+@Entity(
+    tableName = "habit_logs",
+    primaryKeys = ["habitId", "localDateIso"],
+    indices = [Index("habitId"), Index("localDateIso")]
+)
+data class HabitLogEntity(
+    val habitId: Long,
+    val localDateIso: String,
+    val completedValue: Int = 1,
+    val completedAtEpochMs: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "timetable_entries",
+    indices = [Index("startHour"), Index("startMinute")]
+)
+data class TimetableEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val location: String = "",
+    val daysMask: Int = DailyHabitEntity.DAYS_WEEKDAYS, // bit 0 = Mon .. bit 6 = Sun
+    val startHour: Int,
+    val startMinute: Int,
+    val endHour: Int,
+    val endMinute: Int,
+    val notify60MinBefore: Boolean = true,
+    val notify30MinBefore: Boolean = true,
+    val createdAtEpochMs: Long = System.currentTimeMillis()
 )
 
 @Entity(
@@ -132,3 +179,32 @@ data class ShieldScheduleEntity(
     val endHour: Int,
     val endMinute: Int
 )
+
+@Entity(
+    tableName = "loans",
+    indices = [Index("currencyCode"), Index("status")]
+)
+data class LoanEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val borrowerName: String,
+    val principalMinorUnits: Long,
+    val repaidMinorUnits: Long = 0L,
+    val currencyCode: String,
+    val note: String = "",
+    val lentDateIso: String,
+    val dueDateIso: String = "",
+    val status: String = STATUS_ACTIVE,
+    val settledDateIso: String = "",
+    val createdAtEpochMs: Long = System.currentTimeMillis()
+) {
+    val remainingMinorUnits: Long
+        get() = (principalMinorUnits - repaidMinorUnits).coerceAtLeast(0L)
+
+    val isSettled: Boolean
+        get() = status == STATUS_SETTLED || remainingMinorUnits == 0L
+
+    companion object {
+        const val STATUS_ACTIVE = "ACTIVE"
+        const val STATUS_SETTLED = "SETTLED"
+    }
+}

@@ -95,4 +95,28 @@ class NerdPdfSealTest {
         val result = NerdPdfExporter.verifyPdfBytes(normalPdf, signer)
         assertEquals(PdfVerificationStatus.UNVERIFIED_NO_SEAL, result.status)
     }
+
+    @Test
+    fun profileNameWithBackslashAndQuotesRoundTripsCleanly() {
+        val signer = FakeSigner("device-key-A")
+        val rawPdf = "%PDF-1.4\n1 0 obj\n(Nerd)\nendobj\n%%EOF\n".toByteArray(Charsets.UTF_8)
+        val dataHash = NerdPdfExporter.sha256Hex("sample".toByteArray(Charsets.UTF_8))
+        val trickyProfile = "A\\n\"B\"\\C"
+
+        val sealed = NerdPdfExporter.appendVerificationSeal(
+            rawPdfBytes = rawPdf,
+            statementId = "NRD-202612-11223344",
+            monthIso = "2026-12",
+            currencyCode = "USD",
+            profileName = trickyProfile,
+            dataSha256 = dataHash,
+            generatedAtIso = "2026-12-27T10:00:00Z",
+            appVersion = "4.8.2",
+            signer = signer
+        )
+
+        val result = NerdPdfExporter.verifyPdfBytes(sealed, signer)
+        assertEquals(PdfVerificationStatus.VERIFIED_THIS_DEVICE, result.status)
+        assertEquals(trickyProfile, result.profileName)
+    }
 }

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="124" height="28" role="img" aria-label="DOCS: GUIDES">
+  <rect width="58" height="28" rx="4" fill="#16181C" />
+  <rect x="54" width="70" height="28" rx="4" fill="#2F3336" />
+  <rect x="54" width="6" height="28" fill="#2F3336" />
+  <g fill="#FFFFFF" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.8">
+    <text x="29" y="18">DOCS</text>
+    <text x="89" y="18">GUIDES</text>
+  </g>
+</svg>

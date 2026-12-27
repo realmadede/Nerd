@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="218" height="20" role="img" aria-label="built with: Kotlin, Compose, Liquid Glass">
+  <rect width="62" height="20" rx="3" fill="#24292F" />
+  <rect x="59" width="159" height="20" rx="3" fill="#7F52FF" />
+  <rect x="59" width="5" height="20" fill="#7F52FF" />
+  <g fill="#FFFFFF" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">
+    <text x="31" y="14">built with</text>
+    <text x="138.5" y="14" font-weight="600">Kotlin · Compose · Glass</text>
+  </g>
+</svg>

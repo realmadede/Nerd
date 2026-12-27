@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="110" height="20" role="img" aria-label="size: ~2.3 MB R8">
+  <rect width="34" height="20" rx="3" fill="#24292F" />
+  <rect x="31" width="79" height="20" rx="3" fill="#00BA7C" />
+  <rect x="31" width="5" height="20" fill="#00BA7C" />
+  <g fill="#FFFFFF" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">
+    <text x="17" y="14">size</text>
+    <text x="70.5" y="14" font-weight="600">~2.3 MB R8</text>
+  </g>
+</svg>

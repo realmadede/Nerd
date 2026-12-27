@@ -87,11 +87,11 @@ class WidgetLogicMathTest {
     }
 
     @Test
-    fun `remaining days round up like the Shield tab hero`() {
+    fun `remaining days count full future days so Day N of M plus remainingDays equals M`() {
         val day = 86_400_000L
-        assertEquals(25, WidgetLogicMath.remainingDays(24 * day + 1_000L))
+        assertEquals(24, WidgetLogicMath.remainingDays(24 * day + 1_000L))
         assertEquals(25, WidgetLogicMath.remainingDays(25 * day))
-        assertEquals(1, WidgetLogicMath.remainingDays(1L))
+        assertEquals(0, WidgetLogicMath.remainingDays(1L))
         assertEquals(0, WidgetLogicMath.remainingDays(0L))
         assertEquals(0, WidgetLogicMath.remainingDays(-10L))
     }

@@ -807,56 +807,60 @@ fun ProtectionStatusScreen(
             )
         }
 
-        // Sleek top profile card (Apple Settings profile strip)
+        // Sleek top profile card (matching Insights Liquid Glass surface)
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF111317))
-                    .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
-                    .clickable { showEditProfileDialog = true }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            LiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                tintColor = Color(0xFF16181C),
+                tintStrength = 0.42f
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF1C2026))
-                        .border(0.8.dp, Color(0xFF2E333B), CircleShape),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .clickable { showEditProfileDialog = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF1C2026))
+                            .border(0.8.dp, Color(0xFF2E333B), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = "Profile",
+                            tint = NerdPalette.TextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = userDisplayName.ifBlank { "NERD" }.uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = NerdPalette.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Private local profile",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = "Profile",
-                        tint = NerdPalette.TextPrimary,
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Edit profile",
+                        tint = NerdPalette.TextMuted,
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = userDisplayName.ifBlank { "NERD" }.uppercase(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = NerdPalette.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Private local profile",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NerdPalette.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = "Edit profile",
-                    tint = NerdPalette.TextMuted,
-                    modifier = Modifier.size(20.dp)
-                )
             }
         }
 
@@ -895,15 +899,15 @@ fun ProtectionStatusScreen(
             }
         }
 
-        // Apple iOS-style quiet grouped inset list — 5 clean drill-down rows
+        // Apple iOS-style grouped inset list wrapped in matching LiquidGlassSurface
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF111317))
-                    .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
+            LiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                tintColor = Color(0xFF16181C),
+                tintStrength = 0.42f
             ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                 SystemMenuRow(
                     icon = Icons.Default.Security,
                     title = "Permissions",
@@ -965,6 +969,7 @@ fun ProtectionStatusScreen(
                     subtitle = "100% Local · Zero Telemetry",
                     onClick = { showAboutSheet = true }
                 )
+                }
             }
         }
     }

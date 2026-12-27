@@ -130,9 +130,9 @@ object WidgetLogicMath {
         return ((elapsedDays + 1).toFloat() / total.toFloat()).coerceIn(0f, 1f)
     }
 
-    /** Whole days remaining, rounded up — the "25D" hero on the Shield tab. */
+    /** Whole full days remaining (excluding today's partial hours), so Day N/M + remainingDays == M. */
     fun remainingDays(remainingMs: Long): Int =
-        if (remainingMs <= 0L) 0 else ((remainingMs + CommitmentConstraints.MILLIS_PER_DAY - 1L) / CommitmentConstraints.MILLIS_PER_DAY).toInt()
+        if (remainingMs <= 0L) 0 else (remainingMs / CommitmentConstraints.MILLIS_PER_DAY).toInt()
 
     /** "0m", "45m", "1h", "1h 5m". */
     fun formatFocusMinutes(minutes: Int): String {

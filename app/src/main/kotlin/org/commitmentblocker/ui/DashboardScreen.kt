@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
@@ -63,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import org.commitmentblocker.commitment.BedtimeConfig
 import org.commitmentblocker.commitment.BedtimeStatus
 import org.commitmentblocker.commitment.Commitment
 import org.commitmentblocker.commitment.CommitmentConstraints
@@ -105,12 +107,13 @@ fun ActiveCommitmentDashboard(
     installedApps: List<InstalledAppInfo> = emptyList(),
     resolveLabel: (String) -> String,
     onAddAppsToActive: (Map<String, Int>, Int) -> Unit = { _, _ -> },
-    onAddBlockedDomainToActive: (String) -> Unit = {}
+    onAddBlockedDomainToActive: (String) -> Unit = {},
+    onAddBedtimeToActive: (BedtimeConfig) -> Unit = {}
 ) {
     val context = LocalContext.current
     val usageByPkg = remember(todayUsage) { todayUsage.associateBy { it.packageName } }
     val remainingMs = commitment.remainingMillisAt(trustedNowEpochMs)
-    val remainingDays = if (remainingMs <= 0L) 0L else (remainingMs + 86_399_999L) / 86_400_000L
+    val remainingDays = (remainingMs / 86_400_000L).coerceAtLeast(0L)
     val nowInCommitmentZone = remember(trustedNowEpochMs, commitment.timezoneId) {
         Instant.ofEpochMilli(trustedNowEpochMs).atZone(commitment.zoneId())
     }
@@ -133,6 +136,7 @@ fun ActiveCommitmentDashboard(
     var pendingDurationDays by remember { mutableIntStateOf(CommitmentConstraints.DEFAULT_COMMITMENT_DAYS) }
     var showAddDomainModal by remember { mutableStateOf(false) }
     var showWebsitesAndWindowsModal by remember { mutableStateOf(false) }
+    var showAddBedtimeModal by remember { mutableStateOf(false) }
     val lockedPackages = remember(commitment.apps) { commitment.apps.map { it.packageName }.toSet() }
     val availableAppsToAdd = remember(installedApps, lockedPackages) {
         installedApps
@@ -332,15 +336,6 @@ fun ActiveCommitmentDashboard(
         if (protectionStatus != null && !protectionStatus.isDeviceOwner && !protectionStatus.isAdminActive) {
             item {
                 UninstallLockLapsedCard(onEnable = { ProtectionActions.requestDeviceAdmin(context) })
-            }
-        }
-
-        if (bedtimeStatus != null) {
-            item {
-                BedtimeStatusCard(
-                    status = bedtimeStatus,
-                    onFixAdmin = { ProtectionActions.requestDeviceAdmin(context) }
-                )
             }
         }
 
@@ -547,13 +542,13 @@ fun ActiveCommitmentDashboard(
         }
 
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF111317))
-                    .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
+            LiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                tintColor = Color(0xFF16181C),
+                tintStrength = 0.42f
             ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                 commitment.apps.forEachIndexed { idx, rule ->
                     val usage = usageByPkg[rule.packageName]
                     val usedMinutes = ((usage?.usedMillis ?: 0L) / 60_000L).toInt()
@@ -561,7 +556,7 @@ fun ActiveCommitmentDashboard(
                     val progress = (usedMinutes.toFloat() / limitMinutes.toFloat()).coerceIn(0f, 1f)
                     val isRuleCompleted = rule.isExpiredAt(trustedNowEpochMs, commitment.expiresAtEpochMs)
                     val ruleRemainingMs = rule.remainingMillisAt(trustedNowEpochMs, commitment.expiresAtEpochMs)
-                    val ruleRemainingDays = if (ruleRemainingMs <= 0L) 0L else (ruleRemainingMs + 86_399_999L) / 86_400_000L
+                    val ruleRemainingDays = (ruleRemainingMs / 86_400_000L).coerceAtLeast(0L)
                     val isBlocked = !isRuleCompleted && (usage?.isSuspended == true || usage?.isLimitReached == true)
                     val appName = resolveLabel(rule.packageName)
                     val appInitial = appName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
@@ -696,46 +691,132 @@ fun ActiveCommitmentDashboard(
                         )
                     }
                 }
+                }
             }
         }
 
-        // Progressive disclosure row for Blocked Websites & Lockdown Windows
+        // Progressive disclosure card for Blocked Websites & Lockdown Windows
         item {
             val rulesCount = blockedDomains.size + schedules.size
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF111317))
-                    .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(18.dp))
-                    .clickable { showWebsitesAndWindowsModal = true }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            LiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                tintColor = Color(0xFF16181C),
+                tintStrength = 0.42f
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showWebsitesAndWindowsModal = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Language,
+                            contentDescription = null,
+                            tint = NerdPalette.TextSecondary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = if (rulesCount > 0) "Websites & Windows · $rulesCount" else "Websites & Windows",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = NerdPalette.TextPrimary
+                        )
+                    }
                     Icon(
-                        imageVector = Icons.Default.Language,
-                        contentDescription = null,
-                        tint = NerdPalette.TextSecondary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Text(
-                        text = if (rulesCount > 0) "Websites & Windows · $rulesCount" else "Websites & Windows",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = NerdPalette.TextPrimary
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Manage websites and windows",
+                        tint = NerdPalette.TextMuted,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = "Manage websites and windows",
-                    tint = NerdPalette.TextMuted,
-                    modifier = Modifier.size(18.dp)
-                )
             }
+        }
+
+        // Dedicated Bedtime Lock card (always lives in this exact spot whether off or locked)
+        item {
+            if (bedtimeStatus != null) {
+                BedtimeStatusCard(
+                    status = bedtimeStatus,
+                    onFixAdmin = { ProtectionActions.requestDeviceAdmin(context) }
+                )
+            } else {
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 22.dp,
+                    tintColor = Color(0xFF16181C),
+                    tintStrength = 0.42f
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAddBedtimeModal = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NightlightRound,
+                                contentDescription = null,
+                                tint = NerdPalette.TextSecondary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = "Bedtime Lock",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = NerdPalette.TextPrimary
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Off · Set",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NerdPalette.LimeAccent
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = "Set Bedtime Lock",
+                                tint = NerdPalette.TextMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddBedtimeModal) {
+        var draftBedtime by remember { mutableStateOf(BedtimeConfig.create(21 * 60, 6 * 60)) }
+        var draftBedtimeInvalid by remember { mutableStateOf(false) }
+        LiquidGlassModal(
+            title = "Add Bedtime Lock",
+            onDismiss = { showAddBedtimeModal = false },
+            confirmText = "Lock Bedtime",
+            confirmAccent = true,
+            confirmEnabled = draftBedtime != null && !draftBedtimeInvalid,
+            onConfirm = {
+                draftBedtime?.let { onAddBedtimeToActive(it) }
+                showAddBedtimeModal = false
+            }
+        ) {
+            BedtimeSetupCard(
+                config = draftBedtime,
+                onChange = { draftBedtime = it },
+                onInvalidChange = { draftBedtimeInvalid = it }
+            )
         }
     }
 

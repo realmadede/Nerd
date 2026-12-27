@@ -347,7 +347,7 @@ fun FocusAndTodoScreen(
                                 breathSecondsLeft / 6f
                             }
                             focusState.isRunning -> focusState.progress
-                            focusState.mode == "Stopwatch" -> 0.25f
+                            focusState.mode == "Stopwatch" -> 0f
                             else -> (focusState.plannedMinutes.toFloat() / 120f).coerceIn(0.12f, 1f)
                         }
                         val animatedBreathProgress by animateFloatAsState(
@@ -555,37 +555,41 @@ fun FocusAndTodoScreen(
 
                 // Quiet Tasks intention strip above dock
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF111317))
-                            .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(18.dp))
-                            .clickable { showTasksSheet = true }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    LiquidGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 22.dp,
+                        tintColor = Color(0xFF16181C),
+                        tintStrength = 0.42f
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Tasks ($openTasksCount)",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = NerdPalette.TextPrimary
-                            )
-                            Text(
-                                text = focusState.linkedTaskTitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NerdPalette.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showTasksSheet = true }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Tasks ($openTasksCount)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = NerdPalette.TextPrimary
+                                )
+                                Text(
+                                    text = focusState.linkedTaskTitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = "Open Tasks",
+                                tint = NerdPalette.TextMuted,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = "Open Tasks",
-                            tint = NerdPalette.TextMuted,
-                            modifier = Modifier.size(18.dp)
-                        )
                     }
                 }
             }
@@ -667,34 +671,35 @@ fun FocusAndTodoScreen(
                     }
                 } else {
                     item {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color(0xFF111317))
-                                .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
+                        LiquidGlassSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 22.dp,
+                            tintColor = Color(0xFF16181C),
+                            tintStrength = 0.42f
                         ) {
-                            habitStatsPairs.forEachIndexed { idx, (habit, stats) ->
-                                HabitGrowthRow(
-                                    habit = habit,
-                                    stats = stats,
-                                    onToggleCheck = { onToggleHabit(habit) },
-                                    onIncrementCount = { onIncrementHabitCount(habit) },
-                                    onStartTimedFocus = {
-                                        selectedSegment = 0
-                                        onStartHabitFocus(habit)
-                                    },
-                                    onEdit = {
-                                        editingHabit = habit
-                                        showHabitEditor = true
-                                    }
-                                )
-                                if (idx < habitStatsPairs.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        thickness = 0.6.dp,
-                                        color = Color(0xFF22252A)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                habitStatsPairs.forEachIndexed { idx, (habit, stats) ->
+                                    HabitGrowthRow(
+                                        habit = habit,
+                                        stats = stats,
+                                        onToggleCheck = { onToggleHabit(habit) },
+                                        onIncrementCount = { onIncrementHabitCount(habit) },
+                                        onStartTimedFocus = {
+                                            selectedSegment = 0
+                                            onStartHabitFocus(habit)
+                                        },
+                                        onEdit = {
+                                            editingHabit = habit
+                                            showHabitEditor = true
+                                        }
                                     )
+                                    if (idx < habitStatsPairs.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            thickness = 0.6.dp,
+                                            color = Color(0xFF22252A)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -707,54 +712,58 @@ fun FocusAndTodoScreen(
                 val status = TimetableMath.findCurrentAndNext(timetableEntries, nowZoned)
                 val dayEntries = TimetableMath.entriesForDay(timetableEntries, selectedTimetableDay)
 
-                // Compact M-S day strip
+                // Compact M-S Liquid Glass day strip
                 item {
-                    Row(
+                    LiquidGlassSurface(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        cornerRadius = 20.dp,
+                        tintColor = Color(0xFF16181C),
+                        tintStrength = 0.42f
                     ) {
-                        DayOfWeek.entries.forEachIndexed { idx, day ->
-                            val isSelected = day == selectedTimetableDay
-                            val isToday = day == today.dayOfWeek
-                            val hasClasses = timetableEntries.any { HabitGrowthMath.isScheduledOn(it.daysMask, day) }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        when {
-                                            isSelected -> NerdPalette.PrimaryCtaBg
-                                            isToday -> Color(0xFF1C222B)
-                                            else -> Color(0xFF111317)
-                                        }
-                                    )
-                                    .border(
-                                        width = 0.8.dp,
-                                        color = if (isSelected) NerdPalette.PrimaryCtaBg else Color(0xFF25282D),
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .clickable { selectedTimetableDay = day }
-                                    .padding(vertical = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = DAY_LETTERS[idx],
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (isSelected) NerdPalette.PrimaryCtaFg else NerdPalette.TextPrimary
-                                )
-                                Box(
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            DayOfWeek.entries.forEachIndexed { idx, day ->
+                                val isSelected = day == selectedTimetableDay
+                                val isToday = day == today.dayOfWeek
+                                val hasClasses = timetableEntries.any { HabitGrowthMath.isScheduledOn(it.daysMask, day) }
+                                Column(
                                     modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
                                         .background(
                                             when {
-                                                !hasClasses -> Color.Transparent
-                                                isSelected -> NerdPalette.LimeAccent
-                                                else -> NerdPalette.LimeAccent.copy(alpha = 0.85f)
+                                                isSelected -> NerdPalette.PrimaryCtaBg
+                                                isToday -> Color(0x26FFFFFF)
+                                                else -> Color.Transparent
                                             }
                                         )
-                                )
+                                        .clickable { selectedTimetableDay = day }
+                                        .padding(vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = DAY_LETTERS[idx],
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (isSelected) NerdPalette.PrimaryCtaFg else NerdPalette.TextPrimary
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    !hasClasses -> Color.Transparent
+                                                    isSelected -> NerdPalette.LimeAccent
+                                                    else -> NerdPalette.LimeAccent.copy(alpha = 0.85f)
+                                                }
+                                            )
+                                    )
+                                }
                             }
                         }
                     }
@@ -846,29 +855,30 @@ fun FocusAndTodoScreen(
                     }
                 } else {
                     item {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color(0xFF111317))
-                                .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
+                        LiquidGlassSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 22.dp,
+                            tintColor = Color(0xFF16181C),
+                            tintStrength = 0.42f
                         ) {
-                            dayEntries.forEachIndexed { idx, entry ->
-                                val isLive = selectedTimetableDay == today.dayOfWeek && status.currentEntry?.id == entry.id
-                                TimetableRow(
-                                    entry = entry,
-                                    isLiveNow = isLive,
-                                    onClick = {
-                                        editingTimetable = entry
-                                        showTimetableEditor = true
-                                    }
-                                )
-                                if (idx < dayEntries.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        thickness = 0.6.dp,
-                                        color = Color(0xFF22252A)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                dayEntries.forEachIndexed { idx, entry ->
+                                    val isLive = selectedTimetableDay == today.dayOfWeek && status.currentEntry?.id == entry.id
+                                    TimetableRow(
+                                        entry = entry,
+                                        isLiveNow = isLive,
+                                        onClick = {
+                                            editingTimetable = entry
+                                            showTimetableEditor = true
+                                        }
                                     )
+                                    if (idx < dayEntries.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            thickness = 0.6.dp,
+                                            color = Color(0xFF22252A)
+                                        )
+                                    }
                                 }
                             }
                         }

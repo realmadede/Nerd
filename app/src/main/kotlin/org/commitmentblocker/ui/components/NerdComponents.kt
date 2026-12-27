@@ -1652,7 +1652,7 @@ fun NerdEmptyStateCard(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = 22.dp,
         tintColor = Color(0xFF16181C),
-        tintStrength = 0.52f
+        tintStrength = 0.42f
     ) {
         Column(
             modifier = Modifier

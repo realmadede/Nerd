@@ -1,5 +1,12 @@
 # Changelog
 
+## v5.0.1
+
+- Unified every card across Shield, Focus, Expenses, and System with the same optical Liquid Glass look as Insights.
+- Added a dedicated Bedtime Lock card on the active Shield tab so you can turn on nightly screen lock anytime.
+- Fixed Shield and widget remaining day counts so the current day and days left always add up cleanly.
+- Fixed the Focus Stopwatch dial to start empty at 00:00 and sweep smoothly forward from zero.
+
 ## v5.0.0
 
 - Redesigned all five tabs with cleaner Liquid Glass cards and smooth animated dock icons.

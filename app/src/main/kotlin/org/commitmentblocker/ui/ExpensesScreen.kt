@@ -522,27 +522,28 @@ fun ExpensesScreen(
                     }
                 } else {
                     item {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color(0xFF111317))
-                                .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
+                        LiquidGlassSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 22.dp,
+                            tintColor = Color(0xFF16181C),
+                            tintStrength = 0.42f
                         ) {
-                            recentExpenses.forEachIndexed { idx, expense ->
-                                ExpenseEntryRow(
-                                    expense = expense,
-                                    currency = selectedCurrency,
-                                    today = today,
-                                    onEdit = { editingExpense = expense },
-                                    onDelete = { pendingDeleteExpense = expense }
-                                )
-                                if (idx < recentExpenses.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        thickness = 0.6.dp,
-                                        color = Color(0xFF22252A)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                recentExpenses.forEachIndexed { idx, expense ->
+                                    ExpenseEntryRow(
+                                        expense = expense,
+                                        currency = selectedCurrency,
+                                        today = today,
+                                        onEdit = { editingExpense = expense },
+                                        onDelete = { pendingDeleteExpense = expense }
                                     )
+                                    if (idx < recentExpenses.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            thickness = 0.6.dp,
+                                            color = Color(0xFF22252A)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -568,56 +569,57 @@ fun ExpensesScreen(
                                     )
                                 }
                             }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(Color(0xFF111317))
-                                    .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
+                            LiquidGlassSurface(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 22.dp,
+                                tintColor = Color(0xFF16181C),
+                                tintStrength = 0.42f
                             ) {
-                                visibleIncomes.forEachIndexed { idx, inc ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = inc.title,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = formatFriendlyExpenseDate(inc.localDateIso, today),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = NerdPalette.TextSecondary
-                                            )
-                                        }
-                                        Text(
-                                            "+${selectedCurrency.formatMinorUnits(inc.amountMinorUnits)}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = NerdPalette.Success
-                                        )
-                                        IconButton(
-                                            onClick = { pendingDeleteIncome = inc },
-                                            modifier = Modifier.size(30.dp)
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    visibleIncomes.forEachIndexed { idx, inc ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(
-                                                Icons.Default.DeleteOutline,
-                                                contentDescription = "Delete income",
-                                                modifier = Modifier.size(16.dp),
-                                                tint = NerdPalette.TextMuted
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = inc.title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = formatFriendlyExpenseDate(inc.localDateIso, today),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = NerdPalette.TextSecondary
+                                                )
+                                            }
+                                            Text(
+                                                "+${selectedCurrency.formatMinorUnits(inc.amountMinorUnits)}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = NerdPalette.Success
+                                            )
+                                            IconButton(
+                                                onClick = { pendingDeleteIncome = inc },
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.DeleteOutline,
+                                                    contentDescription = "Delete income",
+                                                    modifier = Modifier.size(16.dp),
+                                                    tint = NerdPalette.TextMuted
+                                                )
+                                            }
+                                        }
+                                        if (idx < visibleIncomes.lastIndex) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 16.dp),
+                                                thickness = 0.6.dp,
+                                                color = Color(0xFF22252A)
                                             )
                                         }
-                                    }
-                                    if (idx < visibleIncomes.lastIndex) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                            thickness = 0.6.dp,
-                                            color = Color(0xFF22252A)
-                                        )
                                     }
                                 }
                             }
@@ -626,39 +628,43 @@ fun ExpensesScreen(
                 }
 
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF111317))
-                            .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(18.dp))
-                            .clickable { showPdfModal = true }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    LiquidGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 22.dp,
+                        tintColor = Color(0xFF16181C),
+                        tintStrength = 0.42f
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showPdfModal = true }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Description,
+                                    contentDescription = null,
+                                    tint = NerdPalette.TextSecondary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = "PDF Statement",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = NerdPalette.TextPrimary
+                                )
+                            }
                             Icon(
-                                imageVector = Icons.Default.Description,
-                                contentDescription = null,
-                                tint = NerdPalette.TextSecondary,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Text(
-                                text = "PDF Statement",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = NerdPalette.TextPrimary
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = "Export or verify PDF",
+                                tint = NerdPalette.TextMuted,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = "Export or verify PDF",
-                            tint = NerdPalette.TextMuted,
-                            modifier = Modifier.size(18.dp)
-                        )
                     }
                 }
             }
@@ -721,64 +727,65 @@ fun ExpensesScreen(
                                 Triple(sub, nextRenewal, daysLeft)
                             }.sortedBy { it.third }
                         }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color(0xFF111317))
-                                .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
+                        LiquidGlassSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 22.dp,
+                            tintColor = Color(0xFF16181C),
+                            tintStrength = 0.42f
                         ) {
-                            sortedSubs.forEachIndexed { idx, (sub, nextRenewal, daysLeft) ->
-                                val cycle = BillingCycle.fromDays(sub.billingCycleDays)
-                                val badgeColor = when {
-                                    daysLeft <= 3L -> NerdPalette.Danger
-                                    daysLeft <= 7L -> Color(0xFFFBBF24)
-                                    else -> NerdPalette.TextSecondary
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { editingSubscription = sub }
-                                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(sub.title, style = MaterialTheme.typography.titleSmall, color = NerdPalette.TextPrimary)
-                                        Text(
-                                            text = "${cycle.label} · Renews ${nextRenewal.format(subDateFmt)}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = NerdPalette.TextSecondary
-                                        )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                sortedSubs.forEachIndexed { idx, (sub, nextRenewal, daysLeft) ->
+                                    val cycle = BillingCycle.fromDays(sub.billingCycleDays)
+                                    val badgeColor = when {
+                                        daysLeft <= 3L -> NerdPalette.Danger
+                                        daysLeft <= 7L -> Color(0xFFFBBF24)
+                                        else -> NerdPalette.TextSecondary
                                     }
-                                    Text(
-                                        text = if (daysLeft == 0L) "Today" else "${daysLeft}d left",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = badgeColor
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        text = selectedCurrency.formatMinorUnits(sub.amountMinorUnits),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = NerdPalette.TextPrimary
-                                    )
-                                    IconButton(
-                                        onClick = { pendingDeleteRecurring = sub },
-                                        modifier = Modifier.size(30.dp)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { editingSubscription = sub }
+                                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            Icons.Default.DeleteOutline,
-                                            contentDescription = "Delete subscription",
-                                            modifier = Modifier.size(16.dp),
-                                            tint = NerdPalette.TextMuted
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(sub.title, style = MaterialTheme.typography.titleSmall, color = NerdPalette.TextPrimary)
+                                            Text(
+                                                text = "${cycle.label} · Renews ${nextRenewal.format(subDateFmt)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = NerdPalette.TextSecondary
+                                            )
+                                        }
+                                        Text(
+                                            text = if (daysLeft == 0L) "Today" else "${daysLeft}d left",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = badgeColor
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = selectedCurrency.formatMinorUnits(sub.amountMinorUnits),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = NerdPalette.TextPrimary
+                                        )
+                                        IconButton(
+                                            onClick = { pendingDeleteRecurring = sub },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.DeleteOutline,
+                                                contentDescription = "Delete subscription",
+                                                modifier = Modifier.size(16.dp),
+                                                tint = NerdPalette.TextMuted
+                                            )
+                                        }
+                                    }
+                                    if (idx < sortedSubs.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            thickness = 0.6.dp,
+                                            color = Color(0xFF22252A)
                                         )
                                     }
-                                }
-                                if (idx < sortedSubs.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        thickness = 0.6.dp,
-                                        color = Color(0xFF22252A)
-                                    )
                                 }
                             }
                         }
@@ -856,13 +863,13 @@ fun ExpensesScreen(
                                     .thenByDescending { it.createdAtEpochMs }
                             )
                         }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color(0xFF111317))
-                                .border(0.8.dp, Color(0xFF25282D), RoundedCornerShape(20.dp))
+                        LiquidGlassSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 22.dp,
+                            tintColor = Color(0xFF16181C),
+                            tintStrength = 0.42f
                         ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                             sortedLoans.forEachIndexed { idx, loan ->
                                 val dueDate = loan.dueDateIso.takeIf { it.isNotBlank() }
                                     ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -962,6 +969,7 @@ fun ExpensesScreen(
                                         color = Color(0xFF22252A)
                                     )
                                 }
+                            }
                             }
                         }
                     }

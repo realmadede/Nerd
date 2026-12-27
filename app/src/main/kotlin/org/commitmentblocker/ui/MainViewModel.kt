@@ -1754,6 +1754,22 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Stricter-only mid-commitment addition: allows turning on Bedtime Lock for an active
+     * commitment that does not yet have one. Once set, it cannot be changed or removed until expiration.
+     */
+    fun addBedtimeToActiveCommitment(config: BedtimeConfig) {
+        if (BedtimeConfig.validate(config.startMinutes, config.endMinutes) != BedtimeConfig.Validation.OK) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val active = _uiState.value.activeCommitment ?: return@launch
+            if (preferences.getBedtimeConfig(active.id) != null) return@launch
+            preferences.setBedtimeConfig(active.id, config)
+            bedtimeLockController.invalidateCache()
+            val updatedBedtime = try { bedtimeLockController.currentStatus() } catch (_: Exception) { null }
+            _uiState.update { it.copy(bedtimeStatus = updatedBedtime) }
+        }
+    }
+
     fun resolveLabel(packageName: String): String =
         _uiState.value.appLabels[packageName] ?: appDiscovery.getAppLabel(packageName)
 

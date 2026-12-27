@@ -982,6 +982,191 @@ fun LiquidGlassSegmentedControl(
 }
 
 /**
+ * Dynamic stretching Liquid Glass 7-day selector for the Weekly Timetable, matching
+ * [LiquidGlassSegmentedControl] and [LiquidGlassBottomDock]: supports tap + horizontal
+ * finger scrubbing with spring physics, liquid squash-and-stretch, refractive lens boost
+ * in motion, proximity letter scaling, Today accenting, and class indicator dots.
+ */
+@Composable
+fun LiquidGlassDayStrip(
+    dayLetters: List<String>,
+    selectedIndex: Int,
+    todayIndex: Int,
+    activeDotIndices: Set<Int>,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (dayLetters.isEmpty()) return
+    val clampedSelected = selectedIndex.coerceIn(0, dayLetters.lastIndex)
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val animatedIndex = remember { Animatable(clampedSelected.toFloat()) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragVelocityStretch by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(clampedSelected) {
+        if (!isDragging) {
+            animatedIndex.animateTo(
+                targetValue = clampedSelected.toFloat(),
+                animationSpec = spring(
+                    dampingRatio = 0.62f,
+                    stiffness = 340f
+                )
+            )
+        }
+    }
+
+    val currentSelected by rememberUpdatedState(clampedSelected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val distanceToTarget = abs(animatedIndex.value - clampedSelected.toFloat())
+    val stretchFactor = (distanceToTarget * 0.22f + if (isDragging) 0.14f else 0f + dragVelocityStretch)
+        .coerceIn(0f, 0.30f)
+    val lensScaleX = 1f + stretchFactor
+    val lensScaleY = (1f - stretchFactor * 0.22f).coerceAtLeast(0.88f)
+    val inMotion = isDragging || distanceToTarget > 0.05f
+
+    LiquidGlassSurface(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(54.dp),
+        cornerRadius = 22.dp,
+        tintColor = Color(0xFF0E1013),
+        tintStrength = 0.78f,
+        blurRadius = 10.dp,
+        refractionHeight = 16.dp,
+        refractionAmount = 32.dp,
+        showBorder = false
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(4.dp)
+                .pointerInput(dayLetters.size) {
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            isDragging = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            dragVelocityStretch = 0f
+                            val snapped = animatedIndex.value.roundToInt().coerceIn(0, dayLetters.lastIndex)
+                            currentOnSelect(snapped)
+                            scope.launch {
+                                animatedIndex.animateTo(
+                                    snapped.toFloat(),
+                                    spring(dampingRatio = 0.58f, stiffness = 380f)
+                                )
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            dragVelocityStretch = 0f
+                            scope.launch {
+                                animatedIndex.animateTo(currentSelected.toFloat())
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val segWidthPx = size.width.toFloat() / dayLetters.size
+                            if (segWidthPx > 0f) {
+                                dragVelocityStretch = (abs(dragAmount) / 32f).coerceIn(0f, 0.22f)
+                                val nextVal = (animatedIndex.value + dragAmount / segWidthPx)
+                                    .coerceIn(0f, dayLetters.lastIndex.toFloat())
+                                scope.launch { animatedIndex.snapTo(nextVal) }
+                                val nearest = nextVal.roundToInt().coerceIn(0, dayLetters.lastIndex)
+                                if (nearest != currentSelected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    currentOnSelect(nearest)
+                                }
+                            }
+                        }
+                    )
+                }
+        ) {
+            val segWidth = maxWidth / dayLetters.size
+            val indicatorOffsetX = segWidth * animatedIndex.value
+
+            // Dynamic stretching refractive Liquid Glass lens pill sliding between days
+            LiquidGlassSurface(
+                modifier = Modifier
+                    .offset { IntOffset(indicatorOffsetX.roundToPx(), 0) }
+                    .width(segWidth)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        scaleX = lensScaleX
+                        scaleY = lensScaleY
+                    },
+                cornerRadius = 18.dp,
+                tintColor = Color(0xFF262A30),
+                tintStrength = if (inMotion) 0.90f else 0.82f,
+                blurRadius = 4.dp,
+                refractionHeight = if (inMotion) 22.dp else 12.dp,
+                refractionAmount = if (inMotion) 42.dp else 24.dp,
+                showBorder = false
+            ) {}
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                dayLetters.forEachIndexed { idx, letter ->
+                    val proximity = (1f - abs(animatedIndex.value - idx)).coerceIn(0f, 1f)
+                    val labelScale = 1f + proximity * 0.08f
+                    val isToday = idx == todayIndex
+                    val hasClasses = idx in activeDotIndices
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                if (clampedSelected != idx) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(idx)
+                                }
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = letter,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = when {
+                                proximity > 0.5f -> NerdPalette.TextPrimary
+                                isToday -> NerdPalette.LimeAccent
+                                else -> NerdPalette.TextSecondary
+                            },
+                            maxLines = 1,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = labelScale
+                                scaleY = labelScale
+                            }
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        !hasClasses -> Color.Transparent
+                                        proximity > 0.5f -> NerdPalette.LimeAccent
+                                        else -> NerdPalette.LimeAccent.copy(alpha = 0.75f)
+                                    }
+                                )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
  * Glisse / iOS-style morphing Liquid Glass Menu that grows smoothly out of its anchor pill
  * with spring animation and real optical backdrop refraction (replacing static Material DropdownMenu).
  */

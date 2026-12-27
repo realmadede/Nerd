@@ -89,6 +89,7 @@ import org.commitmentblocker.ui.components.GlassOutlinedPillButton
 import org.commitmentblocker.ui.components.GlassPillButton
 import org.commitmentblocker.ui.components.GlassStretchChip
 import org.commitmentblocker.ui.components.GlisseGlassTextField
+import org.commitmentblocker.ui.components.LiquidGlassDayStrip
 import org.commitmentblocker.ui.components.LiquidGlassDestructiveDialog
 import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassModal
@@ -712,61 +713,22 @@ fun FocusAndTodoScreen(
                 val status = TimetableMath.findCurrentAndNext(timetableEntries, nowZoned)
                 val dayEntries = TimetableMath.entriesForDay(timetableEntries, selectedTimetableDay)
 
-                // Compact M-S Liquid Glass day strip
+                // Dynamic stretching Liquid Glass M-S day strip (tap or scrub horizontally)
                 item {
-                    LiquidGlassSurface(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 20.dp,
-                        tintColor = Color(0xFF16181C),
-                        tintStrength = 0.42f
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            DayOfWeek.entries.forEachIndexed { idx, day ->
-                                val isSelected = day == selectedTimetableDay
-                                val isToday = day == today.dayOfWeek
-                                val hasClasses = timetableEntries.any { HabitGrowthMath.isScheduledOn(it.daysMask, day) }
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(
-                                            when {
-                                                isSelected -> NerdPalette.PrimaryCtaBg
-                                                isToday -> Color(0x26FFFFFF)
-                                                else -> Color.Transparent
-                                            }
-                                        )
-                                        .clickable { selectedTimetableDay = day }
-                                        .padding(vertical = 10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = DAY_LETTERS[idx],
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (isSelected) NerdPalette.PrimaryCtaFg else NerdPalette.TextPrimary
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                when {
-                                                    !hasClasses -> Color.Transparent
-                                                    isSelected -> NerdPalette.LimeAccent
-                                                    else -> NerdPalette.LimeAccent.copy(alpha = 0.85f)
-                                                }
-                                            )
-                                    )
-                                }
-                            }
-                        }
+                    val activeDotIndices = remember(timetableEntries) {
+                        DayOfWeek.entries.mapIndexedNotNull { idx, day ->
+                            if (timetableEntries.any { HabitGrowthMath.isScheduledOn(it.daysMask, day) }) idx else null
+                        }.toSet()
                     }
+                    LiquidGlassDayStrip(
+                        dayLetters = DAY_LETTERS,
+                        selectedIndex = DayOfWeek.entries.indexOf(selectedTimetableDay),
+                        todayIndex = DayOfWeek.entries.indexOf(today.dayOfWeek),
+                        activeDotIndices = activeDotIndices,
+                        onSelect = { idx ->
+                            DayOfWeek.entries.getOrNull(idx)?.let { selectedTimetableDay = it }
+                        }
+                    )
                 }
 
                 // Hero "Up Next" Liquid Glass Card

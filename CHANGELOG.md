@@ -1,5 +1,9 @@
 # Changelog
 
+## v5.0.2
+
+- Upgraded the Timetable weekly day selector with a dynamic sliding Liquid Glass lens and smooth horizontal drag scrubbing.
+
 ## v5.0.1
 
 - Unified every card across Shield, Focus, Expenses, and System with the same optical Liquid Glass look as Insights.

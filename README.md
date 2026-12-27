@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="docs/images/nerd-mark.svg" alt="Nerd" width="84" height="84" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/nerd-mark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/nerd-mark-light.svg" />
+    <img src="docs/images/nerd-mark.svg" alt="Nerd" width="64" height="64" />
+  </picture>
 </p>
 
 <h1 align="center">Nerd</h1>
@@ -10,44 +14,21 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/realmadede/Nerd/releases/latest/download/Nerd-latest.apk">
-    <img src="https://img.shields.io/github/v/release/realmadede/Nerd?style=for-the-badge&logo=android&logoColor=white&label=DOWNLOAD%20APK&color=1D9BF0&labelColor=16181C" alt="Download APK" />
-  </a>
-  <a href="https://github.com/realmadede/Nerd/releases">
-    <img src="https://img.shields.io/badge/RELEASES-GITHUB-00BA7C?style=for-the-badge&logo=github&logoColor=white&labelColor=16181C" alt="GitHub Releases" />
-  </a>
-  <a href="#documentation">
-    <img src="https://img.shields.io/badge/DOCS-GUIDES-2F3336?style=for-the-badge&labelColor=16181C" alt="Docs" />
-  </a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/realmadede/Nerd/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/realmadede/Nerd/ci.yml?branch=main&label=Nerd%20CI&logo=github" alt="Nerd CI" />
-  </a>
-  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9336)-1D9BF0?logo=android&logoColor=white" alt="Android 8.0+" />
-  <img src="https://img.shields.io/badge/built%20with-Kotlin%20%C2%B7%20Compose%20%C2%B7%20Liquid%20Glass-7F52FF" alt="Built with Kotlin, Compose, and Liquid Glass" />
-  <img src="https://img.shields.io/badge/size-~2.3%20MB%20R8-00BA7C" alt="APK size" />
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-PolyForm%20NC%201.0.0-536471" alt="PolyForm Noncommercial 1.0.0" />
-  </a>
-  <a href="https://github.com/realmadede/Nerd/stargazers">
-    <img src="https://img.shields.io/github/stars/realmadede/Nerd?color=1D9BF0" alt="GitHub Stars" />
-  </a>
-</p>
-
-<p align="center">
+  <strong><a href="https://github.com/realmadede/Nerd/releases/latest/download/Nerd-latest.apk">Download Nerd-latest.apk</a></strong> ·
+  <a href="https://github.com/realmadede/Nerd/releases">All Releases</a> ·
   <a href="#install">Install</a> ·
   <a href="#why-nerd">Features</a> ·
   <a href="#compatibility--requirements">Compatibility</a> ·
-  <a href="#standard-mode-vs-optional-device-owner">Enforcement</a> ·
   <a href="#for-developers--architecture">Architecture</a> ·
-  <a href="#documentation">Docs</a> ·
-  <a href="https://github.com/realmadede/Nerd/releases">Releases</a>
+  <a href="#documentation">Docs</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/nerd-banner.svg" alt="Nerd — Shield, Focus, Habits, Timetable, Expenses, Insights" width="100%" />
+  <code>Android 8.0–16</code> ·
+  <code>Kotlin · Compose · Liquid Glass</code> ·
+  <code>~2.3 MB APK</code> ·
+  <code>100% Local</code> ·
+  <a href="LICENSE"><code>PolyForm NC 1.0.0</code></a>
 </p>
 
 ---
@@ -302,7 +283,11 @@ See [CHANGELOG.md](CHANGELOG.md) for release highlights or open a report on [Git
 ---
 
 <p align="center">
-  <img src="docs/images/nerd-mark.svg" alt="Nerd" width="32" height="32" /><br/>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/nerd-mark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/nerd-mark-light.svg" />
+    <img src="docs/images/nerd-mark.svg" alt="Nerd" width="28" height="28" />
+  </picture><br/>
   Built for Android by <strong>Bagomwa Raphael</strong> ·
   <a href="https://github.com/realmadede/Nerd/releases">Releases</a> ·
   <a href="https://github.com/realmadede/Nerd/issues">Report a bug</a> ·

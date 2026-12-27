@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="32 31 44 46" role="img" aria-label="Nerd">
+  <!-- Minimal double-struck ℕ monogram (light theme) -->
+  <path fill="#0F1419" d="M36,35 L40,35 L40,73 L36,73 Z" />
+  <path fill="#0F1419" d="M68,35 L72,35 L72,73 L68,73 Z" />
+  <path fill="#0F1419" fill-rule="evenodd" d="M36,35 L47.5,35 L72,73 L60.5,73 Z M41.0,38.4 L46.9,38.4 L67.0,69.6 L61.1,69.6 Z" />
+</svg>

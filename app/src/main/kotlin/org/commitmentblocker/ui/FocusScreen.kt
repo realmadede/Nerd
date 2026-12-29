@@ -5,9 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +40,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,6 +89,7 @@ import org.commitmentblocker.ui.components.GlassStretchChip
 import org.commitmentblocker.ui.components.GlisseGlassTextField
 import org.commitmentblocker.ui.components.LiquidGlassDayStrip
 import org.commitmentblocker.ui.components.LiquidGlassDestructiveDialog
+import org.commitmentblocker.ui.components.LiquidGlassHoldButton
 import org.commitmentblocker.ui.components.LiquidGlassIconButton
 import org.commitmentblocker.ui.components.LiquidGlassModal
 import org.commitmentblocker.ui.components.LiquidGlassSegmentedControl
@@ -545,9 +544,18 @@ fun FocusAndTodoScreen(
                                         )
                                     }
                                 }
-                                HoldToEndFocusButton(
+                                LiquidGlassHoldButton(
+                                    idleText = "Hold to end",
+                                    holdDurationMs = 3_000L,
+                                    onCompletedHold = { onStopFocus("") },
                                     modifier = Modifier.fillMaxWidth(),
-                                    onCompletedHold = { onStopFocus("") }
+                                    leading = {
+                                        Icon(
+                                            imageVector = Icons.Default.Stop,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -1213,71 +1221,6 @@ fun FocusAndTodoScreen(
                 onDeleteTimetableEntry(entry.id)
                 pendingDeleteTimetable = null
             }
-        )
-    }
-}
-
-/**
- * 3-second Press-and-Hold pill that fills smoothly with Electric Blue to stop impulsive quitting.
- */
-@Composable
-private fun HoldToEndFocusButton(
-    modifier: Modifier = Modifier,
-    onCompletedHold: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val currentOnCompleted by rememberUpdatedState(onCompletedHold)
-    var holdProgress by remember { mutableFloatStateOf(0f) }
-    var isHolding by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xFF14171C))
-            .border(0.9.dp, Color(0xFF2B3038), RoundedCornerShape(24.dp))
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    isHolding = true
-                    holdProgress = 0f
-                    val job = scope.launch {
-                        val totalMs = 3_000L
-                        val stepMs = 30L
-                        var elapsed = 0L
-                        while (elapsed < totalMs) {
-                            delay(stepMs)
-                            elapsed += stepMs
-                            holdProgress = (elapsed.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
-                        }
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        isHolding = false
-                        holdProgress = 0f
-                        currentOnCompleted()
-                    }
-                    waitForUpOrCancellation()
-                    job.cancel()
-                    isHolding = false
-                    holdProgress = 0f
-                }
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        if (holdProgress > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(holdProgress)
-                    .align(Alignment.CenterStart)
-                    .background(NerdPalette.Danger.copy(alpha = 0.32f))
-            )
-        }
-        Text(
-            text = if (isHolding) "Keep holding to end…" else "Hold 3s to end focus",
-            style = MaterialTheme.typography.labelLarge,
-            color = if (isHolding) NerdPalette.TextPrimary else NerdPalette.TextSecondary
         )
     }
 }

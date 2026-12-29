@@ -9,9 +9,11 @@ import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,7 +24,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -125,6 +130,7 @@ import org.commitmentblocker.ui.theme.BarlowCondensed
 import org.commitmentblocker.ui.theme.NerdPalette
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -494,6 +500,183 @@ fun GlassOutlinedPillButton(
                 if (trailing != null) {
                     Spacer(Modifier.width(4.dp))
                     trailing()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Press-and-hold Liquid Glass pill button matching [GlassOutlinedPillButton] optics and spring physics.
+ * Fills at 120Hz with a refractive liquid wash while held, ticks rhythmically on each second,
+ * springs smoothly back on early release, and fires [onCompletedHold] on full completion.
+ */
+@Composable
+fun LiquidGlassHoldButton(
+    idleText: String,
+    holdDurationMs: Long = 3_000L,
+    onCompletedHold: () -> Unit,
+    modifier: Modifier = Modifier,
+    fillColor: Color = NerdPalette.Danger,
+    leading: (@Composable () -> Unit)? = null
+) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val currentOnCompleted by rememberUpdatedState(onCompletedHold)
+    val holdProgress = remember { Animatable(0f) }
+    var isHolding by remember { mutableStateOf(false) }
+
+    val progress = holdProgress.value
+    val totalSeconds = (holdDurationMs / 1000L).toInt().coerceAtLeast(1)
+    val remainingSeconds = ceil((1f - progress) * (holdDurationMs / 1000f))
+        .toInt()
+        .coerceIn(1, totalSeconds)
+
+    // Subtle rhythmic haptic tick as each second counts down while holding
+    LaunchedEffect(isHolding, remainingSeconds) {
+        if (isHolding && remainingSeconds < totalSeconds) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    val scaleX by animateFloatAsState(
+        targetValue = if (isHolding) 1.035f + progress * 0.025f else 1f,
+        animationSpec = spring(dampingRatio = 0.38f, stiffness = 340f),
+        label = "holdBtnScaleX"
+    )
+    val scaleY by animateFloatAsState(
+        targetValue = if (isHolding) 0.93f - progress * 0.03f else 1f,
+        animationSpec = spring(dampingRatio = 0.38f, stiffness = 340f),
+        label = "holdBtnScaleY"
+    )
+
+    LiquidGlassSurface(
+        modifier = modifier
+            .graphicsLayer {
+                this.scaleX = scaleX
+                this.scaleY = scaleY
+            }
+            .height(44.dp)
+            .clip(CircleShape)
+            .pointerInput(holdDurationMs) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    isHolding = true
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    var completed = false
+                    val holdJob = scope.launch {
+                        val remainingMs = ((1f - holdProgress.value) * holdDurationMs)
+                            .toLong()
+                            .coerceAtLeast(1L)
+                        holdProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(
+                                durationMillis = remainingMs.toInt(),
+                                easing = LinearEasing
+                            )
+                        )
+                        completed = true
+                        isHolding = false
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        currentOnCompleted()
+                        holdProgress.snapTo(0f)
+                    }
+                    waitForUpOrCancellation()
+                    if (!completed) {
+                        holdJob.cancel()
+                        isHolding = false
+                        scope.launch {
+                            holdProgress.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f)
+                            )
+                        }
+                    }
+                }
+            },
+        cornerRadius = 22.dp,
+        tintColor = if (isHolding) Color(0xFF2B2F36) else Color(0xFF202327),
+        tintStrength = if (isHolding) 0.86f else 0.78f,
+        blurRadius = 10.dp,
+        refractionHeight = if (isHolding) 22.dp else 11.dp,
+        refractionAmount = if (isHolding) 42.dp else 20.dp,
+        showBorder = false
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (progress > 0.001f) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val fillWidth = (size.width * progress).coerceIn(0f, size.width)
+                    if (fillWidth > 0.5f) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    fillColor.copy(alpha = 0.22f),
+                                    fillColor.copy(alpha = 0.44f),
+                                    fillColor.copy(alpha = 0.62f)
+                                ),
+                                startX = 0f,
+                                endX = fillWidth
+                            ),
+                            topLeft = Offset.Zero,
+                            size = Size(fillWidth, size.height)
+                        )
+                        // Subtle top liquid specular sheen across filled area
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.16f),
+                                    Color.Transparent
+                                ),
+                                startY = 0f,
+                                endY = size.height * 0.48f
+                            ),
+                            topLeft = Offset.Zero,
+                            size = Size(fillWidth, size.height * 0.48f)
+                        )
+                        // Bright soft leading crest edge while filling
+                        if (progress < 0.99f) {
+                            val crestWidth = 2.5.dp.toPx()
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        fillColor.copy(alpha = 0.88f),
+                                        Color.White.copy(alpha = 0.55f)
+                                    ),
+                                    startX = (fillWidth - crestWidth * 2f).coerceAtLeast(0f),
+                                    endX = fillWidth
+                                ),
+                                topLeft = Offset((fillWidth - crestWidth * 2f).coerceAtLeast(0f), 0f),
+                                size = Size(crestWidth * 2f, size.height)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                val contentTint = if (isHolding) NerdPalette.TextPrimary else NerdPalette.TextSecondary
+                CompositionLocalProvider(LocalContentColor provides contentTint) {
+                    if (leading != null) {
+                        leading()
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = if (isHolding) "Hold · ${remainingSeconds}s" else idleText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = contentTint,
+                        maxLines = 1
+                    )
                 }
             }
         }

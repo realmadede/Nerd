@@ -437,6 +437,7 @@ private fun NerdAppRoot(
                 onStartHabitFocus = viewModel::startTimedHabitFocus,
                 onDeleteHabit = viewModel::deleteHabit,
                 onSaveTimetableEntry = viewModel::saveTimetableEntry,
+                onImportTimetableEntries = viewModel::importTimetableEntries,
                 onDeleteTimetableEntry = viewModel::deleteTimetableEntry,
                 onStartTimetableFocus = viewModel::startTimetablePrepFocus
             )

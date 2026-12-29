@@ -15,6 +15,7 @@
 
     <!-- Prompt daily midnight reset in the commitment's frozen timezone -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- Automatic Do Not Disturb (DND) while Focus Mode is active -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -216,6 +217,24 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:taskAffinity="" />
+
+        <!-- Liquid Glass 10m / 5m Time Warning Overlay for Focus sessions & Shield daily limits -->
+        <activity
+            android:name="org.commitmentblocker.focus.TimeWarningOverlayActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="" />
+
+        <!-- Full-screen Liquid Glass Timetable Alarm Activity (wakes lock screen) -->
+        <activity
+            android:name="org.commitmentblocker.focus.TimetableAlarmActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true" />
 
         <!-- Nerd Home Screen widget (responsive compact / 4x2 / 4x3 / 4x4).
              Not exported: the launcher/system reach it through AppWidget broadcasts, and its own

@@ -1,5 +1,11 @@
 package org.commitmentblocker.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -24,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,6 +40,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoNotDisturbOn
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Pause
@@ -62,8 +70,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -77,7 +87,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.commitmentblocker.focus.HabitDayState
 import org.commitmentblocker.focus.HabitGrowthMath
+import org.commitmentblocker.focus.ParsedTimetableDraft
+import org.commitmentblocker.focus.TimetableImportParser
 import org.commitmentblocker.focus.TimetableMath
+import org.commitmentblocker.focus.TimetableOcrScanner
 import org.commitmentblocker.persistence.DailyHabitEntity
 import org.commitmentblocker.persistence.HabitLogEntity
 import org.commitmentblocker.persistence.TimetableEntryEntity
@@ -161,8 +174,10 @@ fun FocusAndTodoScreen(
         endHour: Int,
         endMinute: Int,
         notify60: Boolean,
-        notify30: Boolean
+        notify30: Boolean,
+        ringAsAlarm: Boolean
     ) -> Unit,
+    onImportTimetableEntries: (List<ParsedTimetableDraft>, Boolean) -> Unit,
     onDeleteTimetableEntry: (Long) -> Unit,
     onStartTimetableFocus: (TimetableEntryEntity) -> Unit
 ) {
@@ -184,6 +199,7 @@ fun FocusAndTodoScreen(
     var showHabitEditor by remember { mutableStateOf(false) }
     var editingTimetable by remember { mutableStateOf<TimetableEntryEntity?>(null) }
     var showTimetableEditor by remember { mutableStateOf(false) }
+    var showTimetableImport by remember { mutableStateOf(false) }
 
     var pendingDeleteTask by remember { mutableStateOf<TodoTaskEntity?>(null) }
     var pendingDeleteHabit by remember { mutableStateOf<DailyHabitEntity?>(null) }
@@ -280,6 +296,19 @@ fun FocusAndTodoScreen(
                             )
                         }
                     } else {
+                        if (selectedSegment == 2) {
+                            LiquidGlassIconButton(
+                                size = 40.dp,
+                                onClick = { showTimetableImport = true }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DocumentScanner,
+                                    contentDescription = "Import timetable",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = NerdPalette.TextPrimary
+                                )
+                            }
+                        }
                         GlassPillButton(
                             text = "Add",
                             accent = true,
@@ -1172,8 +1201,8 @@ fun FocusAndTodoScreen(
             existing = editingTimetable,
             defaultDay = selectedTimetableDay,
             onDismiss = { showTimetableEditor = false },
-            onSave = { id, title, loc, mask, sH, sM, eH, eM, n60, n30 ->
-                onSaveTimetableEntry(id, title, loc, mask, sH, sM, eH, eM, n60, n30)
+            onSave = { id, title, loc, mask, sH, sM, eH, eM, n60, n30, ring ->
+                onSaveTimetableEntry(id, title, loc, mask, sH, sM, eH, eM, n60, n30, ring)
                 showTimetableEditor = false
             },
             onRequestDelete = editingTimetable?.let { t ->
@@ -1181,6 +1210,17 @@ fun FocusAndTodoScreen(
                     showTimetableEditor = false
                     pendingDeleteTimetable = t
                 }
+            }
+        )
+    }
+
+    // ---- Timetable Bulk Import Modal (On-Device OCR Photo Scan + Smart Paste) ----
+    if (showTimetableImport) {
+        TimetableImportModal(
+            onDismiss = { showTimetableImport = false },
+            onImport = { drafts, ringAsAlarm ->
+                onImportTimetableEntries(drafts, ringAsAlarm)
+                showTimetableImport = false
             }
         )
     }
@@ -1619,7 +1659,7 @@ private fun TimetableEditorModal(
     existing: TimetableEntryEntity?,
     defaultDay: DayOfWeek,
     onDismiss: () -> Unit,
-    onSave: (Long, String, String, Int, Int, Int, Int, Int, Boolean, Boolean) -> Unit,
+    onSave: (Long, String, String, Int, Int, Int, Int, Int, Boolean, Boolean, Boolean) -> Unit,
     onRequestDelete: (() -> Unit)?
 ) {
     var title by remember(existing) { mutableStateOf(existing?.title.orEmpty()) }
@@ -1633,6 +1673,7 @@ private fun TimetableEditorModal(
     var endMinute by remember(existing) { mutableIntStateOf(existing?.endMinute ?: 0) }
     var notify60 by remember(existing) { mutableStateOf(existing?.notify60MinBefore ?: true) }
     var notify30 by remember(existing) { mutableStateOf(existing?.notify30MinBefore ?: true) }
+    var ringAsAlarm by remember(existing) { mutableStateOf(existing?.ringAsAlarm ?: true) }
 
     val startTotal = startHour * 60 + startMinute
     val endTotal = endHour * 60 + endMinute
@@ -1655,7 +1696,8 @@ private fun TimetableEditorModal(
                 endHour,
                 endMinute,
                 notify60,
-                notify30
+                notify30,
+                ringAsAlarm
             )
         }
     ) {
@@ -1751,11 +1793,286 @@ private fun TimetableEditorModal(
                 )
             }
 
+            if (notify60 || notify30) {
+                GlassStretchChip(
+                    text = "Ring as alarm",
+                    selected = ringAsAlarm,
+                    onClick = { ringAsAlarm = !ringAsAlarm },
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 34.dp
+                )
+            }
+
             if (onRequestDelete != null) {
                 GlassOutlinedPillButton(
                     text = "Delete class",
                     onClick = onRequestDelete,
                     modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimetableImportModal(
+    onDismiss: () -> Unit,
+    onImport: (List<ParsedTimetableDraft>, Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var modeIndex by remember { mutableIntStateOf(0) } // 0 = Scan photo, 1 = Smart paste
+    var isScanning by remember { mutableStateOf(false) }
+    var scanError by remember { mutableStateOf<String?>(null) }
+    var pastedText by remember { mutableStateOf("") }
+    var promptCopied by remember { mutableStateOf(false) }
+    var drafts by remember { mutableStateOf<List<ParsedTimetableDraft>>(emptyList()) }
+    var excludedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var ringAsAlarm by remember { mutableStateOf(true) }
+
+    val selectedDrafts = remember(drafts, excludedKeys) {
+        drafts.filterNot { it.dedupKey in excludedKeys }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isScanning = true
+        scanError = null
+        scope.launch {
+            val result = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    TimetableOcrScanner.scanImageUri(context, uri)
+                }
+            }
+            isScanning = false
+            result.onSuccess { ocr ->
+                if (ocr.drafts.isNotEmpty()) {
+                    drafts = ocr.drafts
+                    excludedKeys = emptySet()
+                    scanError = null
+                } else {
+                    pastedText = ocr.reconstructedText
+                    drafts = emptyList()
+                    scanError = "Couldn't read a clean grid — try Smart paste"
+                }
+            }.onFailure {
+                scanError = "Scan unavailable — try Smart paste"
+            }
+        }
+    }
+
+    LaunchedEffect(promptCopied) {
+        if (promptCopied) {
+            delay(2_000L)
+            promptCopied = false
+        }
+    }
+
+    LiquidGlassModal(
+        title = "Import timetable",
+        onDismiss = onDismiss,
+        confirmText = if (selectedDrafts.isNotEmpty()) "Import (${selectedDrafts.size})" else "Import",
+        confirmAccent = true,
+        confirmEnabled = selectedDrafts.isNotEmpty() && !isScanning,
+        onConfirm = { onImport(selectedDrafts, ringAsAlarm) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            LiquidGlassSegmentedControl(
+                options = listOf("Scan photo", "Smart paste"),
+                selectedIndex = modeIndex,
+                onSelect = { idx ->
+                    modeIndex = idx
+                    scanError = null
+                    if (idx == 1 && pastedText.isNotBlank()) {
+                        drafts = TimetableImportParser.parse(pastedText)
+                        excludedKeys = emptySet()
+                    }
+                }
+            )
+
+            if (modeIndex == 0) {
+                GlassOutlinedPillButton(
+                    text = if (isScanning) "Scanning…" else "Pick photo / screenshot",
+                    enabled = !isScanning,
+                    onClick = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (scanError != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = scanError!!,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NerdPalette.TextSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassStretchChip(
+                            text = "Smart paste",
+                            selected = false,
+                            onClick = {
+                                modeIndex = 1
+                                scanError = null
+                            },
+                            height = 28.dp
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GlassStretchChip(
+                        text = if (promptCopied) "Prompt copied" else "Copy AI prompt",
+                        selected = promptCopied,
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(
+                                ClipData.newPlainText("Nerd Timetable Prompt", TimetableImportParser.AI_TIMETABLE_PROMPT)
+                            )
+                            promptCopied = true
+                        },
+                        modifier = Modifier.weight(1f),
+                        height = 34.dp
+                    )
+                    GlassStretchChip(
+                        text = "Paste",
+                        selected = false,
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            if (clip.isNotBlank()) {
+                                pastedText = clip
+                                drafts = TimetableImportParser.parse(clip)
+                                excludedKeys = emptySet()
+                            }
+                        },
+                        modifier = Modifier.weight(0.65f),
+                        height = 34.dp
+                    )
+                }
+
+                LiquidGlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 96.dp, max = 148.dp),
+                    cornerRadius = 18.dp,
+                    tintColor = Color(0xFF16181C),
+                    tintStrength = 0.50f
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        if (pastedText.isEmpty()) {
+                            Text(
+                                text = "Mon | 08:00-10:00 | Calculus II | B204",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NerdPalette.TextMuted
+                            )
+                        }
+                        BasicTextField(
+                            value = pastedText,
+                            onValueChange = { next ->
+                                pastedText = next
+                                drafts = TimetableImportParser.parse(next)
+                                excludedKeys = emptySet()
+                            },
+                            textStyle = MaterialTheme.typography.bodySmall.copy(color = NerdPalette.TextPrimary),
+                            cursorBrush = SolidColor(NerdPalette.LimeAccent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            if (drafts.isNotEmpty()) {
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 18.dp,
+                    tintColor = Color(0xFF16181C),
+                    tintStrength = 0.42f
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        drafts.forEachIndexed { idx, draft ->
+                            val included = draft.dedupKey !in excludedKeys
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        excludedKeys = if (included) {
+                                            excludedKeys + draft.dedupKey
+                                        } else {
+                                            excludedKeys - draft.dedupKey
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (included) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                    contentDescription = null,
+                                    tint = if (included) NerdPalette.LimeAccent else NerdPalette.TextMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = draft.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (included) NerdPalette.TextPrimary else NerdPalette.TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val sub = buildString {
+                                        append(HabitGrowthMath.formatDaysSummary(draft.daysMask))
+                                        append(" · ")
+                                        append(draft.formattedTimeRange)
+                                        if (draft.location.isNotBlank()) append(" · ${draft.location}")
+                                    }
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NerdPalette.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (idx < drafts.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    thickness = 0.6.dp,
+                                    color = Color(0xFF22252A)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GlassStretchChip(
+                    text = "Ring as alarm",
+                    selected = ringAsAlarm,
+                    onClick = { ringAsAlarm = !ringAsAlarm },
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 34.dp
                 )
             }
         }

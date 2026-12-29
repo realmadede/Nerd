@@ -207,12 +207,18 @@ object TimetableMath {
 
 object TimetableAlarmScheduler {
     const val ACTION_TIMETABLE_REMINDER = "org.commitmentblocker.action.TIMETABLE_REMINDER"
+    const val ACTION_TIMETABLE_SNOOZE = "org.commitmentblocker.action.TIMETABLE_SNOOZE"
+    const val ACTION_TIMETABLE_DISMISS = "org.commitmentblocker.action.TIMETABLE_DISMISS"
     const val ACTION_HABIT_REMINDER = "org.commitmentblocker.action.HABIT_REMINDER"
     const val EXTRA_TRIGGER_EPOCH_MS = "extra_trigger_epoch_ms"
+    const val EXTRA_SNOOZE_NOW = "extra_snooze_now"
 
     private const val REQ_TIMETABLE = 4301
     private const val REQ_HABIT = 4302
+    private const val REQ_TIMETABLE_SNOOZE = 4303
+    private const val SNOOZE_DURATION_MS = 10 * 60_000L
     private const val CHANNEL_TIMETABLE = "nerd_timetable_reminders"
+    private const val CHANNEL_TIMETABLE_ALARM = "nerd_timetable_alarms"
     private const val CHANNEL_HABIT = "nerd_habit_reminders"
 
     fun scheduleNextTimetableAlarm(
@@ -340,6 +346,141 @@ object TimetableAlarmScheduler {
         }
     }
 
+    fun triggerTimetableAlarm(
+        context: Context,
+        entryId: Long,
+        title: String,
+        location: String,
+        startTime: String,
+        timeRange: String,
+        leadMinutes: Int,
+        isSnoozed: Boolean = false
+    ) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = NotificationChannel(
+                CHANNEL_TIMETABLE_ALARM,
+                "Timetable Alarms",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Full-screen ringing alarms before scheduled classes."
+                setSound(null, null) // TimetableAlarmRinger owns the USAGE_ALARM ringtone + fade-in
+                enableVibration(false)
+                setBypassDnd(true)
+            }
+            nm.createNotificationChannel(channel)
+
+            val notifId = 4450 + (entryId.toInt().and(0x3F)) * 2 + if (leadMinutes >= 60) 0 else 1
+            val fullScreenIntent = TimetableAlarmActivity.buildIntent(
+                context = context,
+                entryId = entryId,
+                title = title,
+                location = location,
+                startTime = startTime,
+                timeRange = timeRange,
+                leadMinutes = leadMinutes,
+                isSnoozed = isSnoozed,
+                notificationId = notifId
+            )
+            val fullScreenPi = PendingIntent.getActivity(
+                context,
+                notifId,
+                fullScreenIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val dismissIntent = Intent(context, TimetableAlarmReceiver::class.java).apply {
+                action = ACTION_TIMETABLE_DISMISS
+                putExtra(TimetableAlarmActivity.EXTRA_NOTIFICATION_ID, notifId)
+            }
+            val dismissPi = PendingIntent.getBroadcast(
+                context,
+                notifId + 1000,
+                dismissIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val snoozeIntent = Intent(context, TimetableAlarmReceiver::class.java).apply {
+                action = ACTION_TIMETABLE_SNOOZE
+                putExtra(EXTRA_SNOOZE_NOW, true)
+                putExtra(TimetableAlarmActivity.EXTRA_ENTRY_ID, entryId)
+                putExtra(TimetableAlarmActivity.EXTRA_TITLE, title)
+                putExtra(TimetableAlarmActivity.EXTRA_LOCATION, location)
+                putExtra(TimetableAlarmActivity.EXTRA_START_TIME, startTime)
+                putExtra(TimetableAlarmActivity.EXTRA_TIME_RANGE, timeRange)
+                putExtra(TimetableAlarmActivity.EXTRA_LEAD_MINUTES, leadMinutes)
+                putExtra(TimetableAlarmActivity.EXTRA_NOTIFICATION_ID, notifId)
+            }
+            val snoozePi = PendingIntent.getBroadcast(
+                context,
+                notifId + 2000,
+                snoozeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val leadLabel = when {
+                isSnoozed -> "snoozed"
+                leadMinutes >= 60 -> "in 1 hour"
+                else -> "in $leadMinutes min"
+            }
+            val body = buildString {
+                append("Starts at $startTime")
+                if (location.isNotBlank()) append(" · $location")
+            }
+
+            TimetableAlarmRinger.start(context)
+
+            val notification = NotificationCompat.Builder(context, CHANNEL_TIMETABLE_ALARM)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("$title · $leadLabel")
+                .setContentText(body)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setOngoing(true)
+                .setAutoCancel(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setContentIntent(fullScreenPi)
+                .setFullScreenIntent(fullScreenPi, true)
+                .setDeleteIntent(dismissPi)
+                .addAction(0, "Dismiss", dismissPi)
+                .addAction(0, "Snooze 10m", snoozePi)
+                .build()
+            nm.notify(notifId, notification)
+
+            // Also attempt direct full-screen launch for unlocked devices when permitted
+            runCatching { context.startActivity(fullScreenIntent) }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun scheduleSnoozeAlarm(
+        context: Context,
+        entryId: Long,
+        title: String,
+        location: String,
+        startTime: String,
+        timeRange: String,
+        leadMinutes: Int
+    ) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val triggerMs = System.currentTimeMillis() + SNOOZE_DURATION_MS
+        val intent = Intent(context, TimetableAlarmReceiver::class.java).apply {
+            action = ACTION_TIMETABLE_SNOOZE
+            putExtra(EXTRA_SNOOZE_NOW, false)
+            putExtra(TimetableAlarmActivity.EXTRA_ENTRY_ID, entryId)
+            putExtra(TimetableAlarmActivity.EXTRA_TITLE, title)
+            putExtra(TimetableAlarmActivity.EXTRA_LOCATION, location)
+            putExtra(TimetableAlarmActivity.EXTRA_START_TIME, startTime)
+            putExtra(TimetableAlarmActivity.EXTRA_TIME_RANGE, timeRange)
+            putExtra(TimetableAlarmActivity.EXTRA_LEAD_MINUTES, leadMinutes)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            REQ_TIMETABLE_SNOOZE + (entryId.toInt().and(0x3F)),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleExactOrFallback(am, triggerMs, pi)
+    }
+
     fun postHabitNotification(context: Context, habitId: Long, title: String) {
         try {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -404,16 +545,79 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
                         val dueBatch = TimetableMath.findNextAlarmBatch(entries, batchAnchor)
                             .filter { !it.triggerAt.isAfter(nextBaseline) }
                         dueBatch.forEach { ev ->
-                            TimetableAlarmScheduler.postTimetableNotification(
-                                context = context,
-                                entryId = ev.entry.id,
-                                title = ev.entry.title,
-                                location = ev.entry.location,
-                                startTime = TimetableMath.formatTime(ev.entry.startHour, ev.entry.startMinute),
-                                leadMinutes = ev.leadMinutes
-                            )
+                            val startFormatted = TimetableMath.formatTime(ev.entry.startHour, ev.entry.startMinute)
+                            if (ev.entry.ringAsAlarm) {
+                                TimetableAlarmScheduler.triggerTimetableAlarm(
+                                    context = context,
+                                    entryId = ev.entry.id,
+                                    title = ev.entry.title,
+                                    location = ev.entry.location,
+                                    startTime = startFormatted,
+                                    timeRange = TimetableMath.formatTimeRange(ev.entry),
+                                    leadMinutes = ev.leadMinutes,
+                                    isSnoozed = false
+                                )
+                            } else {
+                                TimetableAlarmScheduler.postTimetableNotification(
+                                    context = context,
+                                    entryId = ev.entry.id,
+                                    title = ev.entry.title,
+                                    location = ev.entry.location,
+                                    startTime = startFormatted,
+                                    leadMinutes = ev.leadMinutes
+                                )
+                            }
                         }
                         TimetableAlarmScheduler.scheduleNextTimetableAlarm(context, entries, nextBaseline)
+                    }
+                    TimetableAlarmScheduler.ACTION_TIMETABLE_DISMISS -> {
+                        TimetableAlarmRinger.stop()
+                        val notifId = intent.getIntExtra(TimetableAlarmActivity.EXTRA_NOTIFICATION_ID, 0)
+                        if (notifId != 0) {
+                            runCatching {
+                                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                                nm.cancel(notifId)
+                            }
+                        }
+                    }
+                    TimetableAlarmScheduler.ACTION_TIMETABLE_SNOOZE -> {
+                        val snoozeNow = intent.getBooleanExtra(TimetableAlarmScheduler.EXTRA_SNOOZE_NOW, false)
+                        val entryId = intent.getLongExtra(TimetableAlarmActivity.EXTRA_ENTRY_ID, 0L)
+                        val title = intent.getStringExtra(TimetableAlarmActivity.EXTRA_TITLE).orEmpty().ifBlank { "Upcoming Class" }
+                        val location = intent.getStringExtra(TimetableAlarmActivity.EXTRA_LOCATION).orEmpty()
+                        val startTime = intent.getStringExtra(TimetableAlarmActivity.EXTRA_START_TIME).orEmpty().ifBlank { "08:00" }
+                        val timeRange = intent.getStringExtra(TimetableAlarmActivity.EXTRA_TIME_RANGE).orEmpty()
+                        val leadMinutes = intent.getIntExtra(TimetableAlarmActivity.EXTRA_LEAD_MINUTES, 30)
+                        if (snoozeNow) {
+                            TimetableAlarmRinger.stop()
+                            val notifId = intent.getIntExtra(TimetableAlarmActivity.EXTRA_NOTIFICATION_ID, 0)
+                            if (notifId != 0) {
+                                runCatching {
+                                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                                    nm.cancel(notifId)
+                                }
+                            }
+                            TimetableAlarmScheduler.scheduleSnoozeAlarm(
+                                context = context,
+                                entryId = entryId,
+                                title = title,
+                                location = location,
+                                startTime = startTime,
+                                timeRange = timeRange,
+                                leadMinutes = leadMinutes
+                            )
+                        } else {
+                            TimetableAlarmScheduler.triggerTimetableAlarm(
+                                context = context,
+                                entryId = entryId,
+                                title = title,
+                                location = location,
+                                startTime = startTime,
+                                timeRange = timeRange,
+                                leadMinutes = leadMinutes,
+                                isSnoozed = true
+                            )
+                        }
                     }
                     TimetableAlarmScheduler.ACTION_HABIT_REMINDER -> {
                         val habits = focusAndTodoDao.getHabitsSnapshot()

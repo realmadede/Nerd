@@ -1,5 +1,12 @@
 # Changelog
 
+## v5.1.0
+
+- Added 10-minute and 5-minute Liquid Glass warning popups for both Focus sessions and daily Shield app limits.
+- Upgraded Timetable reminders to full-screen ringing alarms with 10-minute snooze and a per-class alarm toggle.
+- Added bulk Timetable import via on-device photo scanning or smart paste with a 1-tap AI prompt.
+- Refined Adaptive Analysis math and upgraded both the Adaptive card and Focus Hold-to-End button to full Liquid Glass.
+
 ## v5.0.2
 
 - Upgraded the Timetable weekly day selector with a dynamic sliding Liquid Glass lens and smooth horizontal drag scrubbing.

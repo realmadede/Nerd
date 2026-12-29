@@ -152,6 +152,7 @@ data class TimetableEntryEntity(
     val endMinute: Int,
     val notify60MinBefore: Boolean = true,
     val notify30MinBefore: Boolean = true,
+    val ringAsAlarm: Boolean = true,
     val createdAtEpochMs: Long = System.currentTimeMillis()
 )
 

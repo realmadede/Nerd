@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -43,6 +44,7 @@ import org.commitmentblocker.persistence.FocusSessionEntity
 import org.commitmentblocker.persistence.HabitLogEntity
 import org.commitmentblocker.ui.ActiveFocusState
 import org.commitmentblocker.ui.FocusCompletionSummary
+import org.commitmentblocker.usage.CommitmentAccessibilityService
 import org.commitmentblocker.usage.UsageStatsTracker
 import org.commitmentblocker.widget.NerdWidgetProvider
 import java.time.LocalDate
@@ -164,6 +166,7 @@ class FocusTimerService : Service() {
     @Volatile private var pausedStartedWallEpochMs: Long = 0L
     @Volatile private var pausedAccumulatedMs: Long = 0L
     @Volatile private var isStopping: Boolean = false
+    private val firedWarningMilestones = mutableSetOf<Int>()
 
     override fun onCreate() {
         super.onCreate()
@@ -280,6 +283,7 @@ class FocusTimerService : Service() {
         pausedAccumulatedMs = 0L
         pausedStartedElapsedMs = 0L
         pausedStartedWallEpochMs = 0L
+        firedWarningMilestones.clear()
 
         val safePlanned = if (mode == "Stopwatch") plannedMinutes.coerceAtLeast(0) else plannedMinutes.coerceAtLeast(1)
         val dndActive = dndController.enableFocusDnd()
@@ -393,6 +397,14 @@ class FocusTimerService : Service() {
         val extraSec = extraMinutes * 60
         phaseDurationSeconds += extraSec
         val newRemaining = current.remainingSeconds + extraSec
+        if (!current.isBreakPhase) {
+            if (newRemaining > 5 * 60 + 10) {
+                firedWarningMilestones.remove(5)
+            }
+            if (newRemaining <= 10 * 60 + 5) {
+                firedWarningMilestones.add(10)
+            }
+        }
         if (!current.isPaused) {
             phaseEndWallEpochMs = System.currentTimeMillis() + (newRemaining * 1_000L)
             schedulePhaseWakeupAlarm(phaseEndWallEpochMs)
@@ -499,6 +511,11 @@ class FocusTimerService : Service() {
                 nowElapsed
             }
             phaseDurationSeconds = remSec
+            firedWarningMilestones.clear()
+            if (!snap.isBreakPhase && snap.mode != "Stopwatch") {
+                if (remSec <= 10 * 60) firedWarningMilestones.add(10)
+                if (remSec <= 5 * 60) firedWarningMilestones.add(5)
+            }
             phaseEndWallEpochMs = if (snap.isPaused || snap.mode == "Stopwatch") 0L else snap.phaseEndEpochMs
             if (snap.isPaused) {
                 pausedStartedWallEpochMs = snap.pausedStartedWallEpochMs.takeIf { it > 0L } ?: nowWall
@@ -565,9 +582,46 @@ class FocusTimerService : Service() {
                         }
                     } else {
                         controller.updateState { it.copy(remainingSeconds = nextRem) }
+                        maybeTriggerFocusTimeWarning(current, nextRem)
                     }
                 }
             }
+        }
+    }
+
+    private fun maybeTriggerFocusTimeWarning(current: ActiveFocusState, remainingSec: Int) {
+        if (current.isBreakPhase || current.mode == "Stopwatch" || remainingSec <= 0) return
+        val milestone = when {
+            remainingSec <= 5 * 60 && current.plannedMinutes > 5 && 5 !in firedWarningMilestones -> {
+                firedWarningMilestones.add(10)
+                firedWarningMilestones.add(5)
+                5
+            }
+            remainingSec in (5 * 60 + 1)..(10 * 60) && current.plannedMinutes > 10 && 10 !in firedWarningMilestones -> {
+                firedWarningMilestones.add(10)
+                10
+            }
+            else -> null
+        } ?: return
+
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) return
+
+        val modeLabel = if (current.mode == "Pomodoro") "Pomodoro" else "Focus"
+        val title = current.linkedTaskTitle.ifBlank { "Deep Focus" }
+        val subtitle = "$title · $modeLabel"
+        val dispatched = CommitmentAccessibilityService.showTimeWarning(
+            kind = TimeWarningOverlayActivity.KIND_FOCUS,
+            minutesLeft = milestone,
+            subtitle = subtitle
+        )
+        if (!dispatched) {
+            TimeWarningOverlayActivity.launch(
+                context = applicationContext,
+                kind = TimeWarningOverlayActivity.KIND_FOCUS,
+                minutesLeft = milestone,
+                subtitle = subtitle
+            )
         }
     }
 
@@ -699,6 +753,7 @@ class FocusTimerService : Service() {
             pausedAccumulatedMs = 0L
             pausedStartedElapsedMs = 0L
             pausedStartedWallEpochMs = 0L
+            firedWarningMilestones.clear()
             phaseStartElapsedMs = SystemClock.elapsedRealtime()
             phaseDurationSeconds = next.remainingSeconds
             phaseEndWallEpochMs = nowMs + (next.remainingSeconds * 1_000L)
@@ -722,6 +777,7 @@ class FocusTimerService : Service() {
         tickJob = null
         restrictionsJob?.cancel()
         restrictionsJob = null
+        firedWarningMilestones.clear()
         cancelPhaseWakeupAlarm()
 
         val snapshot = controller.state.value

@@ -49,6 +49,7 @@ import org.commitmentblocker.focus.DndController
 import org.commitmentblocker.focus.FocusTimerController
 import org.commitmentblocker.focus.FocusTimerService
 import org.commitmentblocker.focus.HabitGrowthMath
+import org.commitmentblocker.focus.ParsedTimetableDraft
 import org.commitmentblocker.focus.TimetableAlarmScheduler
 import org.commitmentblocker.persistence.AppPreferencesDataStore
 import org.commitmentblocker.persistence.BlockedDomainEntity
@@ -919,7 +920,8 @@ class MainViewModel @Inject constructor(
         endHour: Int,
         endMinute: Int,
         notify60: Boolean,
-        notify30: Boolean
+        notify30: Boolean,
+        ringAsAlarm: Boolean
     ) {
         val cleaned = title.trim()
         if (cleaned.isEmpty()) return
@@ -935,7 +937,8 @@ class MainViewModel @Inject constructor(
                     endHour = endHour.coerceIn(0, 23),
                     endMinute = endMinute.coerceIn(0, 59),
                     notify60MinBefore = notify60,
-                    notify30MinBefore = notify30
+                    notify30MinBefore = notify30,
+                    ringAsAlarm = ringAsAlarm
                 )
             )
             TimetableAlarmScheduler.scheduleNextTimetableAlarm(
@@ -943,6 +946,45 @@ class MainViewModel @Inject constructor(
                 focusAndTodoDao.getTimetableEntriesSnapshot()
             )
             org.commitmentblocker.widget.NerdWidgetProvider.refreshAll(appContext)
+        }
+    }
+
+    fun importTimetableEntries(
+        drafts: List<ParsedTimetableDraft>,
+        ringAsAlarm: Boolean
+    ) {
+        if (drafts.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val existingKeys = focusAndTodoDao.getTimetableEntriesSnapshot()
+                .map { "${it.title.trim().lowercase()}|${it.daysMask}|${it.startHour}:${it.startMinute}|${it.endHour}:${it.endMinute}" }
+                .toMutableSet()
+            var addedAny = false
+            drafts.forEach { d ->
+                if (existingKeys.add(d.dedupKey)) {
+                    focusAndTodoDao.upsertTimetableEntry(
+                        TimetableEntryEntity(
+                            title = d.title.trim(),
+                            location = d.location.trim(),
+                            daysMask = if (d.daysMask > 0) d.daysMask else DailyHabitEntity.DAYS_WEEKDAYS,
+                            startHour = d.startHour.coerceIn(0, 23),
+                            startMinute = d.startMinute.coerceIn(0, 59),
+                            endHour = d.endHour.coerceIn(0, 23),
+                            endMinute = d.endMinute.coerceIn(0, 59),
+                            notify60MinBefore = true,
+                            notify30MinBefore = true,
+                            ringAsAlarm = ringAsAlarm
+                        )
+                    )
+                    addedAny = true
+                }
+            }
+            if (addedAny) {
+                TimetableAlarmScheduler.scheduleNextTimetableAlarm(
+                    appContext,
+                    focusAndTodoDao.getTimetableEntriesSnapshot()
+                )
+                org.commitmentblocker.widget.NerdWidgetProvider.refreshAll(appContext)
+            }
         }
     }
 

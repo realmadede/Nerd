@@ -60,14 +60,14 @@ class AdaptiveAnalysisEngine {
         val isUnlocked = elapsedDays >= CommitmentConstraints.ADAPTIVE_ANALYSIS_UNLOCK_DAYS
         val daysUntilUnlock = (CommitmentConstraints.ADAPTIVE_ANALYSIS_UNLOCK_DAYS - elapsedDays).coerceAtLeast(0L)
 
-        val hourlyTotals = IntArray(24) { 0 }
+        val hourlyTotals = LongArray(24) { 0L }
         sessions.forEach { session ->
-            if (session.hourOfDay in 0..23) {
-                hourlyTotals[session.hourOfDay] += (session.durationMillis / 60_000L).toInt().coerceAtLeast(1)
+            if (session.hourOfDay in 0..23 && session.durationMillis > 0L) {
+                hourlyTotals[session.hourOfDay] += session.durationMillis
             }
         }
         val overallPeakHours = hourlyTotals.indices
-            .filter { hourlyTotals[it] > 0 }
+            .filter { hourlyTotals[it] > 0L }
             .sortedByDescending { hourlyTotals[it] }
             .take(3)
 
@@ -77,17 +77,17 @@ class AdaptiveAnalysisEngine {
                 .sortedBy { it.localDateIso }
             val appSessions = sessions.filter { it.packageName == rule.packageName }
 
-            val daysTracked = appDays.size
-            val averageMinutes = if (daysTracked == 0) 0.0 else {
-                appDays.map { it.usedMillis / 60_000.0 }.average()
+            val effectiveDays = maxOf(elapsedDays.toInt(), appDays.size)
+            val averageMinutes = if (effectiveDays == 0) 0.0 else {
+                appDays.sumOf { it.usedMillis } / 60_000.0 / effectiveDays
             }
             val totalOpens = appDays.sumOf { it.openCount }
             val totalSuspendedAttempts = appDays.sumOf { it.suspendedAttempts }
             val exhaustedDays = appDays.count { it.isLimitReached }
-            val exhaustionRate = if (daysTracked == 0) 0.0 else exhaustedDays.toDouble() / daysTracked
+            val exhaustionRate = if (effectiveDays == 0) 0.0 else exhaustedDays.toDouble() / effectiveDays
 
-            val trendDelta = if (daysTracked >= 4) {
-                val midpoint = daysTracked / 2
+            val trendDelta = if (appDays.size >= 4) {
+                val midpoint = appDays.size / 2
                 val firstHalfAvg = appDays.take(midpoint).map { it.usedMillis / 60_000.0 }.average()
                 val secondHalfAvg = appDays.drop(midpoint).map { it.usedMillis / 60_000.0 }.average()
                 secondHalfAvg - firstHalfAvg
@@ -104,7 +104,7 @@ class AdaptiveAnalysisEngine {
             AppUsageAnalytics(
                 packageName = rule.packageName,
                 configuredLimitMinutes = rule.dailyLimitMinutes,
-                daysTracked = daysTracked,
+                daysTracked = effectiveDays,
                 averageDailyMinutes = averageMinutes,
                 totalOpenCount = totalOpens,
                 totalSuspendedAttempts = totalSuspendedAttempts,

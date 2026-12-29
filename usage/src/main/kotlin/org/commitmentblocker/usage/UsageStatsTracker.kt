@@ -348,6 +348,15 @@ class UsageStatsTracker @Inject constructor(
             } else {
                 CommitmentAccessibilityService.clearBlockedPackage(rule.packageName)
                 siblings.forEach { CommitmentAccessibilityService.clearBlockedPackage(it) }
+                if (isScreenInteractive) {
+                    maybeShowDailyLimitWarning(
+                        todayIso = todayIso,
+                        rule = rule,
+                        appLabel = trackedLabels[rule.packageName] ?: resolveAppLabel(rule.packageName),
+                        siblings = siblings,
+                        usedMillis = usage?.usedMillis ?: 0L
+                    )
+                }
             }
         }
         CommitmentAccessibilityService.updateAutoBlockedDomains(
@@ -379,6 +388,65 @@ class UsageStatsTracker @Inject constructor(
             incrementSuspendedAttempts = 1,
             trustedNowEpochMs = trustedNow
         )
+    }
+
+    private fun maybeShowDailyLimitWarning(
+        todayIso: String,
+        rule: CommitmentAppRule,
+        appLabel: String,
+        siblings: Collection<String>,
+        usedMillis: Long
+    ) {
+        val limitMinutes = rule.dailyLimitMinutes
+        if (limitMinutes <= 5 || usedMillis <= 0L) return
+        val limitMs = limitMinutes * 60_000L
+        val remainingMs = (limitMs - usedMillis).coerceAtLeast(0L)
+        if (remainingMs <= 0L) return
+
+        val milestone = when {
+            remainingMs <= 5 * 60_000L && limitMinutes > 5 -> 5
+            remainingMs <= 10 * 60_000L && limitMinutes > 10 -> 10
+            else -> return
+        }
+
+        val prefs = context.getSharedPreferences(LIMIT_WARNINGS_PREFS, Context.MODE_PRIVATE)
+        val key = "$todayIso|${rule.packageName}|$milestone"
+        if (prefs.getBoolean(key, false)) return
+
+        val usedMinutes = ((usedMillis + 30_000L) / 60_000L).toInt().coerceIn(1, limitMinutes)
+        val subtitle = "$appLabel · ${usedMinutes}m of ${limitMinutes}m used today"
+
+        var dispatched = CommitmentAccessibilityService.showLimitWarningIfInForeground(
+            targetPackage = rule.packageName,
+            minutesLeft = milestone,
+            subtitle = subtitle
+        )
+        if (!dispatched) {
+            for (siblingPkg in siblings) {
+                if (CommitmentAccessibilityService.showLimitWarningIfInForeground(
+                        targetPackage = siblingPkg,
+                        minutesLeft = milestone,
+                        subtitle = subtitle
+                    )
+                ) {
+                    dispatched = true
+                    break
+                }
+            }
+        }
+
+        if (dispatched) {
+            val editor = prefs.edit()
+            // Prune entries from previous days so SharedPreferences stays tiny
+            prefs.all.keys
+                .filter { !it.startsWith("$todayIso|") }
+                .forEach { editor.remove(it) }
+            editor.putBoolean(key, true)
+            if (milestone == 5) {
+                editor.putBoolean("$todayIso|${rule.packageName}|10", true)
+            }
+            editor.apply()
+        }
     }
 
     private fun queryInstalledLauncherApps(): List<Pair<String, String>> = try {
@@ -438,5 +506,6 @@ class UsageStatsTracker @Inject constructor(
         private const val EVENT_FLUSH_GRACE_MS = 15_000L
         private const val MAX_SINGLE_TICK_MS = 60_000L
         private const val LIMIT_REACHED_WIDGET_REFRESH_MS = 10_000L
+        private const val LIMIT_WARNINGS_PREFS = "nerd_daily_limit_warnings"
     }
 }

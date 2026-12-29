@@ -13,6 +13,8 @@
 -keep class org.commitmentblocker.focus.NerdFocusTileService { *; }
 -keep class org.commitmentblocker.focus.MindfulFrictionActivity { *; }
 -keep class org.commitmentblocker.focus.AppBlockOverlayActivity { *; }
+-keep class org.commitmentblocker.focus.TimeWarningOverlayActivity { *; }
+-keep class org.commitmentblocker.focus.TimetableAlarmActivity { *; }
 -keep class org.commitmentblocker.backup.DriveAutoSyncWorker { *; }
 -keep class org.commitmentblocker.expenses.SubscriptionReminderWorker { *; }
 -keep class org.commitmentblocker.widget.NerdWidgetProvider { *; }

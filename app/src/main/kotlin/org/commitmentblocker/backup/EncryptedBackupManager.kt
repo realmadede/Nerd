@@ -320,6 +320,7 @@ class EncryptedBackupManager @Inject constructor(
                         put("endMinute", t.endMinute)
                         put("notify60MinBefore", t.notify60MinBefore)
                         put("notify30MinBefore", t.notify30MinBefore)
+                        put("ringAsAlarm", t.ringAsAlarm)
                         put("createdAtEpochMs", t.createdAtEpochMs)
                     })
                 }
@@ -689,6 +690,7 @@ class EncryptedBackupManager @Inject constructor(
                                 endMinute = t.getInt("endMinute"),
                                 notify60MinBefore = t.optBoolean("notify60MinBefore", true),
                                 notify30MinBefore = t.optBoolean("notify30MinBefore", true),
+                                ringAsAlarm = t.optBoolean("ringAsAlarm", true),
                                 createdAtEpochMs = t.optLong("createdAtEpochMs", System.currentTimeMillis())
                             )
                             val key = "${entity.title.trim().lowercase()}|${entity.daysMask}|${entity.startHour}:${entity.startMinute}"

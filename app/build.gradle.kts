@@ -13,8 +13,8 @@ android {
         applicationId = "org.commitmentblocker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 66
-        versionName = "5.0.2"
+        versionCode = 67
+        versionName = "5.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -72,6 +72,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.kyant.backdrop)
+    implementation(libs.mlkit.text.recognition)
 
     implementation(libs.hilt.android)
     implementation(libs.hilt.work)

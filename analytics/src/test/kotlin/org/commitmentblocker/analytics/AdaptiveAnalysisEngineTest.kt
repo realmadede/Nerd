@@ -99,4 +99,57 @@ class AdaptiveAnalysisEngineTest {
         assertFalse(rec.rationale.contains("tightening to 30 min", ignoreCase = true))
         assertTrue(rec.rationale.contains("floor", ignoreCase = true))
     }
+
+    @Test
+    fun `peak hours sum raw millis instead of inflating 5-second ticks to full minutes`() {
+        val zone = ZoneId.of("UTC")
+        val start = ZonedDateTime.of(2026, 2, 1, 8, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val passing = ValidationReport(
+            CapabilityCheckId.entries.map { CapabilityCheckResult(it, true, "OK") }
+        )
+        val commitment = commitmentEngine.activateCommitment(
+            existingCommitment = null,
+            draft = DraftCommitment(apps = mapOf("com.example.social" to 60), durationDays = 14),
+            validationReport = passing,
+            nowWallClockMs = start,
+            zoneId = zone
+        )
+        // Hour 10 has 20 micro-ticks of 5s = 100s (~1.7m); Hour 21 has 1 continuous 25m session.
+        val sessions = buildList {
+            repeat(20) {
+                add(UsageSessionSummary("com.example.social", "2026-02-01", hourOfDay = 10, durationMillis = 5_000L))
+            }
+            add(UsageSessionSummary("com.example.social", "2026-02-01", hourOfDay = 21, durationMillis = 25L * 60_000L))
+        }
+
+        val report = analyticsEngine.analyze(commitment, emptyList(), sessions, start + 14L * 86_400_000L)
+        assertEquals(21, report.overallPeakHours.first())
+    }
+
+    @Test
+    fun `zero-usage days are counted in average daily minutes and exhaustion rate`() {
+        val zone = ZoneId.of("UTC")
+        val start = ZonedDateTime.of(2026, 2, 1, 8, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val passing = ValidationReport(
+            CapabilityCheckId.entries.map { CapabilityCheckResult(it, true, "OK") }
+        )
+        val commitment = commitmentEngine.activateCommitment(
+            existingCommitment = null,
+            draft = DraftCommitment(apps = mapOf("com.example.video" to 60), durationDays = 14),
+            validationReport = passing,
+            nowWallClockMs = start,
+            zoneId = zone
+        )
+        // Only used on 2 out of 14 elapsed days (60m each = 120m total -> ~8.57m/day, 2/14 exhausted)
+        val records = listOf(
+            DailyAppUsage(commitment.id, "com.example.video", "2026-02-01", 60L * 60_000L, 60, 3, 0, true),
+            DailyAppUsage(commitment.id, "com.example.video", "2026-02-05", 60L * 60_000L, 60, 2, 0, true)
+        )
+
+        val report = analyticsEngine.analyze(commitment, records, emptyList(), start + 14L * 86_400_000L)
+        val stats = report.perAppAnalytics.single()
+        assertEquals(14, stats.daysTracked)
+        assertTrue(stats.averageDailyMinutes in 8.0..9.0)
+        assertTrue(stats.exhaustionRate < 0.15)
+    }
 }

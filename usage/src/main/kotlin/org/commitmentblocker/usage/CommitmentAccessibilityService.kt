@@ -925,8 +925,52 @@ class CommitmentAccessibilityService : AccessibilityService() {
             }
         }
 
+        /**
+         * Launches the Liquid Glass 10m / 5m warning overlay from the active AccessibilityService
+         * (exempt from Android 14+ background activity launch restrictions).
+         * Returns true if AccessibilityService is connected and dispatched the launch.
+         */
+        fun showTimeWarning(kind: String, minutesLeft: Int, subtitle: String): Boolean {
+            val service = activeInstance ?: return false
+            service.mainHandler.post {
+                val intent = Intent().apply {
+                    component = ComponentName(service.packageName, TIME_WARNING_OVERLAY_ACTIVITY)
+                    putExtra("extra_kind", kind)
+                    putExtra("extra_minutes_left", minutesLeft)
+                    putExtra("extra_subtitle", subtitle)
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                }
+                try {
+                    service.startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+            return true
+        }
+
+        /**
+         * Shows the 10m / 5m daily limit warning popup ONLY if [targetPackage] is currently visible
+         * in the foreground (including split-screen / PiP). Returns true when dispatched.
+         */
+        fun showLimitWarningIfInForeground(
+            targetPackage: String,
+            minutesLeft: Int,
+            subtitle: String
+        ): Boolean {
+            val service = activeInstance ?: return false
+            val visible = service.visibleInteractivePackages()
+            val isVisible = targetPackage in visible || currentForegroundPackage == targetPackage
+            if (!isVisible) return false
+            return showTimeWarning(kind = "limit", minutesLeft = minutesLeft, subtitle = subtitle)
+        }
+
         private const val MINDFUL_FRICTION_ACTIVITY = "org.commitmentblocker.focus.MindfulFrictionActivity"
         private const val APP_BLOCK_OVERLAY_ACTIVITY = "org.commitmentblocker.focus.AppBlockOverlayActivity"
+        private const val TIME_WARNING_OVERLAY_ACTIVITY = "org.commitmentblocker.focus.TimeWarningOverlayActivity"
         private const val CURTAIN_SAFETY_TIMEOUT_MS = 700L
         private const val FRICTION_COOLDOWN_MS = 5 * 60_000L
         private const val SETTINGS_SCAN_THROTTLE_MS = 350L

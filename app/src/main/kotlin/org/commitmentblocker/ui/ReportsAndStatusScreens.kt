@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -448,49 +449,188 @@ fun UsageReportsScreen(
         }
 
         item {
-            LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.Insights,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = NerdPalette.LimeAccent
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(text = "Adaptive analysis", style = MaterialTheme.typography.titleMedium)
+            LiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 22.dp,
+                tintColor = Color(0xFF16181C),
+                tintStrength = 0.42f
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val elapsed = (adaptiveReport?.elapsedDays ?: 0L).coerceAtLeast(0L)
+                    val unlocked = adaptiveReport != null && adaptiveReport.isUnlocked
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Insights,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = NerdPalette.LimeAccent
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Adaptive analysis",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = NerdPalette.TextPrimary
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(NerdPalette.LimeAccent.copy(alpha = 0.14f))
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = if (unlocked) "DAY $elapsed" else "DAY ${elapsed.coerceAtMost(14)} / 14",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NerdPalette.LimeAccent,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    if (adaptiveReport == null || !adaptiveReport.isUnlocked) {
+
+                    if (!unlocked) {
                         val remaining = adaptiveReport?.daysUntilUnlock ?: 14L
+                        val progress = (elapsed.toFloat() / 14f).coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF22252A))
+                        ) {
+                            if (progress > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(progress)
+                                        .clip(CircleShape)
+                                        .background(NerdPalette.LimeAccent)
+                                )
+                            }
+                        }
                         Text(
-                            text = "Unlocks after 14 elapsed days ($remaining days remaining). Never weakens an active commitment.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = if (remaining == 1L) "1 day remaining" else "$remaining days remaining",
+                            style = MaterialTheme.typography.labelSmall,
                             color = NerdPalette.TextSecondary
                         )
                     } else {
-                        Text(
-                            text = "Unlocked (Day ${adaptiveReport.elapsedDays}). Strictly observational.",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        if (adaptiveReport.overallPeakHours.isNotEmpty()) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "Peak hours: ${adaptiveReport.overallPeakHours.joinToString { "%02d:00".format(it) }}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = NerdPalette.LimeAccent
-                            )
+                        val report = adaptiveReport
+                        if (report.overallPeakHours.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Peak hours",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.TextSecondary
+                                )
+                                report.overallPeakHours.forEach { hour ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF1D222B))
+                                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "%02d:00".format(hour),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = NerdPalette.LimeAccent,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        adaptiveReport.perAppAnalytics.forEach { stats ->
-                            Text(
-                                text = "${resolveLabel(stats.packageName)}: avg ${stats.averageDailyMinutes.toInt()}m/day · " +
-                                    "exhausted ${stats.limitExhaustedDays}/${stats.daysTracked}d · " +
-                                    "${stats.totalOpenCount} opens",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = NerdPalette.TextSecondary
-                            )
-                            Spacer(Modifier.height(4.dp))
+
+                        val recsByPkg = report.recommendations.associateBy { it.packageName }
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            report.perAppAnalytics.forEachIndexed { idx, stats ->
+                                val rec = recsByPkg[stats.packageName]
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = resolveLabel(stats.packageName),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = NerdPalette.TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val delta = stats.trendDeltaMinutes.toInt()
+                                            if (kotlin.math.abs(delta) >= 2) {
+                                                val trendColor = if (delta < 0) NerdPalette.Success else Color(0xFFF59E0B)
+                                                Text(
+                                                    text = if (delta > 0) "+${delta}m" else "${delta}m",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = trendColor,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                        val detail = buildString {
+                                            append("avg ${stats.averageDailyMinutes.toInt()}m/d")
+                                            append(" · ${stats.limitExhaustedDays}/${stats.daysTracked}d capped")
+                                            append(" · ${stats.totalOpenCount} opens")
+                                            if (stats.totalSuspendedAttempts > 0) {
+                                                append(" · ${stats.totalSuspendedAttempts} blocked")
+                                            }
+                                        }
+                                        Text(
+                                            text = detail,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = NerdPalette.TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (rec != null) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(NerdPalette.LimeAccent.copy(alpha = 0.14f))
+                                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = "→ ${rec.suggestedNextCommitmentLimitMinutes}m",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = NerdPalette.LimeAccent,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+                                if (idx < report.perAppAnalytics.lastIndex) {
+                                    HorizontalDivider(
+                                        thickness = 0.6.dp,
+                                        color = Color(0xFF22252A)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -582,8 +722,8 @@ fun ExpirationScreen(
             LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 24.dp,
-                tintColor = Color(0xFF1F3824),
-                tintStrength = 0.45f
+                tintColor = NerdPalette.PlumGlassTint,
+                tintStrength = 0.46f
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -591,14 +731,18 @@ fun ExpirationScreen(
                             Icons.Default.Verified,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
-                            tint = NerdPalette.LimeAccent
+                            tint = NerdPalette.Success
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(text = "Commitment completed", style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            text = "Commitment completed",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = NerdPalette.TextPrimary
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Your ${expiredCommitment.originalDurationDays}-day commitment has expired. All suspensions and uninstall locks have been lifted.",
+                        text = "Your ${expiredCommitment.originalDurationDays}-day commitment has ended. All app limits and locks have been lifted.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = NerdPalette.TextSecondary
                     )
@@ -608,18 +752,52 @@ fun ExpirationScreen(
 
         if (adaptiveReport != null && adaptiveReport.recommendations.isNotEmpty()) {
             item {
-                Text(text = "Next commitment recommendations", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Next commitment recommendations",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = NerdPalette.TextPrimary
+                )
             }
             items(adaptiveReport.recommendations, key = { it.packageName }) { rec ->
-                LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 22.dp,
+                    tintColor = Color(0xFF16181C),
+                    tintStrength = 0.42f
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = resolveLabel(rec.packageName),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = NerdPalette.TextPrimary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(NerdPalette.LimeAccent.copy(alpha = 0.14f))
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "${rec.suggestedNextCommitmentLimitMinutes}m/day",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.LimeAccent,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                         Text(
-                            text = "${resolveLabel(rec.packageName)} · ${rec.suggestedNextCommitmentLimitMinutes} min/day",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = NerdPalette.LimeAccent
+                            text = rec.rationale,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NerdPalette.TextSecondary
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Text(text = rec.rationale, style = MaterialTheme.typography.bodyMedium, color = NerdPalette.TextSecondary)
                     }
                 }
             }
@@ -628,6 +806,7 @@ fun ExpirationScreen(
         item {
             GlassPillButton(
                 text = "Configure new commitment",
+                accent = true,
                 onClick = onStartNewCommitment,
                 modifier = Modifier.fillMaxWidth()
             )

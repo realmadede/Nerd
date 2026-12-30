@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.1.1
+
+- Fixed Timetable photo scanning to run 100% offline on first tap with bundled on-device OCR.
+- Improved Timetable photo scanning to accurately read 2D grid schedules and high-resolution camera photos.
+
 ## v5.1.0
 
 - Added 10-minute and 5-minute Liquid Glass warning popups for both Focus sessions and daily Shield app limits.

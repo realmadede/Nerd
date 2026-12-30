@@ -88,4 +88,29 @@ class TimetableImportParserTest {
         assertEquals(16, parsed[2].endHour)
         assertTrue(HabitGrowthMath.isScheduledOn(parsed[2].daysMask, DayOfWeek.WEDNESDAY))
     }
+
+    @Test
+    fun reconstructs2DDaysAcrossTopGridScreenshot() {
+        val boxes = listOf(
+            // Header row: Mon, Tue, Wed
+            OcrLineBox("Mon", left = 220, top = 40, right = 340, bottom = 70),
+            OcrLineBox("Tue", left = 420, top = 40, right = 540, bottom = 70),
+            OcrLineBox("Wed", left = 620, top = 40, right = 740, bottom = 70),
+            // Row 1: 08:00-10:00
+            OcrLineBox("08:00-10:00", left = 20, top = 120, right = 180, bottom = 150),
+            OcrLineBox("Operating Systems", left = 210, top = 115, right = 360, bottom = 140),
+            OcrLineBox("Hall B204", left = 220, top = 142, right = 330, bottom = 165),
+            OcrLineBox("Calculus II", left = 420, top = 120, right = 540, bottom = 150),
+            // Row 2: 10:00-12:00
+            OcrLineBox("10:00-12:00", left = 20, top = 220, right = 180, bottom = 250),
+            OcrLineBox("Physics Lab", left = 615, top = 220, right = 745, bottom = 250)
+        )
+
+        val gridText = TimetableOcrScanner.reconstruct2DGrid(boxes)
+        val parsed = TimetableImportParser.parse(gridText)
+        assertEquals(3, parsed.size)
+        assertTrue(parsed.any { it.title.contains("Operating Systems") && it.startHour == 8 && HabitGrowthMath.isScheduledOn(it.daysMask, DayOfWeek.MONDAY) })
+        assertTrue(parsed.any { it.title == "Calculus II" && it.startHour == 8 && HabitGrowthMath.isScheduledOn(it.daysMask, DayOfWeek.TUESDAY) })
+        assertTrue(parsed.any { it.title == "Physics Lab" && it.startHour == 10 && HabitGrowthMath.isScheduledOn(it.daysMask, DayOfWeek.WEDNESDAY) })
+    }
 }

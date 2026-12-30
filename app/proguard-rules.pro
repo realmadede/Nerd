@@ -22,3 +22,7 @@
 # Keep AndroidLiquidGlass backdrop shader/effect classes
 -keep class com.kyant.backdrop.** { *; }
 -dontwarn com.kyant.backdrop.**
+
+# Keep bundled ML Kit Latin text recognition classes
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**

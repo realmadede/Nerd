@@ -13,8 +13,8 @@ android {
         applicationId = "org.commitmentblocker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 69
-        versionName = "5.1.2"
+        versionCode = 70
+        versionName = "5.1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

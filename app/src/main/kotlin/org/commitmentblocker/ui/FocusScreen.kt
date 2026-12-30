@@ -1,11 +1,21 @@
 package org.commitmentblocker.ui
 
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -129,6 +139,7 @@ fun FocusAndTodoScreen(
     habitLogs: List<HabitLogEntity>,
     timetableEntries: List<TimetableEntryEntity>,
     hasDndPermission: Boolean,
+    isSystemDndActive: Boolean,
     breathArrivalEnabled: Boolean,
     currentDate: LocalDate = LocalDate.now(),
     onToggleBreathArrival: (Boolean) -> Unit,
@@ -179,10 +190,29 @@ fun FocusAndTodoScreen(
     ) -> Unit,
     onImportTimetableEntries: (List<ParsedTimetableDraft>, Boolean) -> Unit,
     onDeleteTimetableEntry: (Long) -> Unit,
-    onStartTimetableFocus: (TimetableEntryEntity) -> Unit
+    onStartTimetableFocus: (TimetableEntryEntity) -> Unit,
+    onEnableClassDnd: (TimetableEntryEntity) -> Unit,
+    onRefreshDndState: () -> Unit
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val today = currentDate
+
+    // Keep system DND state live if user toggles Do Not Disturb from Quick Settings
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) {
+                onRefreshDndState()
+            }
+        }
+        val filter = IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+        runCatching {
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
     var selectedSegment by remember { mutableIntStateOf(0) } // 0 = Session, 1 = Habits, 2 = Timetable
     var selectedTimetableDay by remember { mutableStateOf(today.dayOfWeek) }
 
@@ -863,9 +893,17 @@ fun FocusAndTodoScreen(
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 dayEntries.forEachIndexed { idx, entry ->
                                     val isLive = selectedTimetableDay == today.dayOfWeek && status.currentEntry?.id == entry.id
+                                    val showClassDndButton = selectedTimetableDay == today.dayOfWeek &&
+                                        !isSystemDndActive &&
+                                        TimetableMath.isInDndPromptWindow(entry, nowZoned)
                                     TimetableRow(
                                         entry = entry,
                                         isLiveNow = isLive,
+                                        showDndButton = showClassDndButton,
+                                        onEnableDnd = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onEnableClassDnd(entry)
+                                        },
                                         onClick = {
                                             editingTimetable = entry
                                             showTimetableEditor = true
@@ -1440,6 +1478,8 @@ private fun HabitGrowthRow(
 private fun TimetableRow(
     entry: TimetableEntryEntity,
     isLiveNow: Boolean,
+    showDndButton: Boolean,
+    onEnableDnd: () -> Unit,
     onClick: () -> Unit
 ) {
     Row(
@@ -1477,11 +1517,41 @@ private fun TimetableRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
+        AnimatedVisibility(
+            visible = showDndButton,
+            enter = fadeIn() + scaleIn(initialScale = 0.88f),
+            exit = fadeOut() + scaleOut(targetScale = 0.88f)
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(CircleShape)
+                    .background(NerdPalette.LimeAccent.copy(alpha = 0.14f))
+                    .border(0.75.dp, NerdPalette.LimeAccent.copy(alpha = 0.35f), CircleShape)
+                    .clickable(onClick = onEnableDnd)
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DoNotDisturbOn,
+                    contentDescription = "Turn on Do Not Disturb",
+                    tint = NerdPalette.LimeAccent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "DND",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NerdPalette.LimeAccent,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
         val alerts = buildList {
             if (entry.notify60MinBefore) add("1h")
             if (entry.notify30MinBefore) add("30m")
         }
-        if (alerts.isNotEmpty()) {
+        if (!showDndButton && alerts.isNotEmpty()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)

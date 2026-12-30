@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.1.3
+
+- Added a one-tap "Silence until class ends" button on the 30-minute Timetable alarm screen and notification when Do Not Disturb is off.
+- Added a live DND button directly inside the active lecture's Timetable row that automatically restores Do Not Disturb when the class ends.
+
 ## v5.1.2
 
 - Added smart per-day and time-slot duplicate detection to Timetable import, automatically marking and unchecking classes you already have.

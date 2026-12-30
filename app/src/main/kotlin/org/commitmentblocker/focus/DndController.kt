@@ -34,6 +34,13 @@ class DndController @Inject constructor(
             false
         }
 
+    fun isSystemDndActive(): Boolean =
+        try {
+            notificationManager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        } catch (_: Exception) {
+            false
+        }
+
     fun createDndSettingsIntent(): Intent =
         Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -57,10 +64,28 @@ class DndController @Inject constructor(
         }
     }
 
+    fun enableClassDndUntil(endEpochMs: Long): Boolean {
+        if (!enableFocusDnd()) return false
+        prefs.edit().putLong(KEY_CLASS_DND_END_EPOCH_MS, endEpochMs).apply()
+        return true
+    }
+
+    fun getPendingClassDndEndEpochMs(): Long =
+        prefs.getLong(KEY_CLASS_DND_END_EPOCH_MS, 0L)
+
+    fun restoreClassDndIfDue(isFocusSessionActive: Boolean): Boolean {
+        prefs.edit().remove(KEY_CLASS_DND_END_EPOCH_MS).apply()
+        if (isFocusSessionActive) return false
+        return restorePreviousDndState()
+    }
+
     fun restorePreviousDndState(): Boolean {
         val saved = previousInterruptionFilter ?: readPersistedFilter()
         previousInterruptionFilter = null
-        prefs.edit().remove(KEY_PREV_FILTER).apply()
+        prefs.edit()
+            .remove(KEY_PREV_FILTER)
+            .remove(KEY_CLASS_DND_END_EPOCH_MS)
+            .apply()
         if (!hasDndPermission()) return false
         return try {
             val target = saved ?: NotificationManager.INTERRUPTION_FILTER_ALL
@@ -76,5 +101,6 @@ class DndController @Inject constructor(
 
     companion object {
         private const val KEY_PREV_FILTER = "prev_interruption_filter"
+        private const val KEY_CLASS_DND_END_EPOCH_MS = "class_dnd_end_epoch_ms"
     }
 }

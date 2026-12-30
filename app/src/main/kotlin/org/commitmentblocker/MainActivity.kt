@@ -410,6 +410,7 @@ private fun NerdAppRoot(
                 habitLogs = state.habitLogs,
                 timetableEntries = state.timetableEntries,
                 hasDndPermission = state.hasDndPermission,
+                isSystemDndActive = state.isSystemDndActive,
                 breathArrivalEnabled = state.breathArrivalEnabled,
                 currentDate = state.currentDate,
                 onToggleBreathArrival = viewModel::toggleBreathArrival,
@@ -439,7 +440,9 @@ private fun NerdAppRoot(
                 onSaveTimetableEntry = viewModel::saveTimetableEntry,
                 onImportTimetableEntries = viewModel::importTimetableEntries,
                 onDeleteTimetableEntry = viewModel::deleteTimetableEntry,
-                onStartTimetableFocus = viewModel::startTimetablePrepFocus
+                onStartTimetableFocus = viewModel::startTimetablePrepFocus,
+                onEnableClassDnd = viewModel::enableDndForTimetableClass,
+                onRefreshDndState = viewModel::refreshDndState
             )
 
             2 -> {

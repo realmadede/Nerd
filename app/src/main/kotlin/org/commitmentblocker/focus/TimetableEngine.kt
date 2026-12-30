@@ -58,6 +58,47 @@ object TimetableMath {
     fun formatTimeRange(entry: TimetableEntryEntity): String =
         "${formatTime(entry.startHour, entry.startMinute)} – ${formatTime(entry.endHour, entry.endMinute)}"
 
+    /**
+     * Returns true when [entry] is scheduled on [now]'s day and [now] is within 30 minutes
+     * before its start time up until its end time.
+     */
+    fun isInDndPromptWindow(entry: TimetableEntryEntity, now: ZonedDateTime = ZonedDateTime.now()): Boolean {
+        val today = now.toLocalDate()
+        if (!HabitGrowthMath.isScheduledOn(entry.daysMask, today.dayOfWeek)) return false
+        val startDt = today
+            .atTime(entry.startHour.coerceIn(0, 23), entry.startMinute.coerceIn(0, 59))
+            .atZone(now.zone)
+        var endDt = today
+            .atTime(entry.endHour.coerceIn(0, 23), entry.endMinute.coerceIn(0, 59))
+            .atZone(now.zone)
+        if (!endDt.isAfter(startDt)) {
+            endDt = endDt.plusDays(1)
+        }
+        val windowStart = startDt.minusMinutes(30)
+        return !now.isBefore(windowStart) && now.isBefore(endDt)
+    }
+
+    /**
+     * Computes the exact wall-clock epoch ms when the current or upcoming instance of [entry] ends.
+     */
+    fun computeClassEndEpochMs(entry: TimetableEntryEntity, now: ZonedDateTime = ZonedDateTime.now()): Long {
+        val today = now.toLocalDate()
+        val startDt = today
+            .atTime(entry.startHour.coerceIn(0, 23), entry.startMinute.coerceIn(0, 59))
+            .atZone(now.zone)
+        var endDt = today
+            .atTime(entry.endHour.coerceIn(0, 23), entry.endMinute.coerceIn(0, 59))
+            .atZone(now.zone)
+        if (!endDt.isAfter(startDt)) {
+            endDt = endDt.plusDays(1)
+        }
+        // If today's end already passed (e.g. triggered shortly before midnight for tomorrow's class), advance a day
+        if (!endDt.isAfter(now)) {
+            endDt = endDt.plusDays(1)
+        }
+        return endDt.toInstant().toEpochMilli()
+    }
+
     fun findCurrentAndNext(
         entries: List<TimetableEntryEntity>,
         now: ZonedDateTime = ZonedDateTime.now()
@@ -209,6 +250,8 @@ object TimetableAlarmScheduler {
     const val ACTION_TIMETABLE_REMINDER = "org.commitmentblocker.action.TIMETABLE_REMINDER"
     const val ACTION_TIMETABLE_SNOOZE = "org.commitmentblocker.action.TIMETABLE_SNOOZE"
     const val ACTION_TIMETABLE_DISMISS = "org.commitmentblocker.action.TIMETABLE_DISMISS"
+    const val ACTION_TIMETABLE_SILENCE_CLASS = "org.commitmentblocker.action.TIMETABLE_SILENCE_CLASS"
+    const val ACTION_TIMETABLE_RESTORE_DND = "org.commitmentblocker.action.TIMETABLE_RESTORE_DND"
     const val ACTION_HABIT_REMINDER = "org.commitmentblocker.action.HABIT_REMINDER"
     const val EXTRA_TRIGGER_EPOCH_MS = "extra_trigger_epoch_ms"
     const val EXTRA_SNOOZE_NOW = "extra_snooze_now"
@@ -216,6 +259,7 @@ object TimetableAlarmScheduler {
     private const val REQ_TIMETABLE = 4301
     private const val REQ_HABIT = 4302
     private const val REQ_TIMETABLE_SNOOZE = 4303
+    private const val REQ_TIMETABLE_RESTORE_DND = 4304
     private const val SNOOZE_DURATION_MS = 10 * 60_000L
     private const val CHANNEL_TIMETABLE = "nerd_timetable_reminders"
     private const val CHANNEL_TIMETABLE_ALARM = "nerd_timetable_alarms"
@@ -353,6 +397,8 @@ object TimetableAlarmScheduler {
         location: String,
         startTime: String,
         timeRange: String,
+        endTime: String,
+        endEpochMs: Long,
         leadMinutes: Int,
         isSnoozed: Boolean = false
     ) {
@@ -378,6 +424,8 @@ object TimetableAlarmScheduler {
                 location = location,
                 startTime = startTime,
                 timeRange = timeRange,
+                endTime = endTime,
+                endEpochMs = endEpochMs,
                 leadMinutes = leadMinutes,
                 isSnoozed = isSnoozed,
                 notificationId = notifId
@@ -406,6 +454,8 @@ object TimetableAlarmScheduler {
                 putExtra(TimetableAlarmActivity.EXTRA_LOCATION, location)
                 putExtra(TimetableAlarmActivity.EXTRA_START_TIME, startTime)
                 putExtra(TimetableAlarmActivity.EXTRA_TIME_RANGE, timeRange)
+                putExtra(TimetableAlarmActivity.EXTRA_END_TIME, endTime)
+                putExtra(TimetableAlarmActivity.EXTRA_END_EPOCH_MS, endEpochMs)
                 putExtra(TimetableAlarmActivity.EXTRA_LEAD_MINUTES, leadMinutes)
                 putExtra(TimetableAlarmActivity.EXTRA_NOTIFICATION_ID, notifId)
             }
@@ -428,7 +478,7 @@ object TimetableAlarmScheduler {
 
             TimetableAlarmRinger.start(context)
 
-            val notification = NotificationCompat.Builder(context, CHANNEL_TIMETABLE_ALARM)
+            val builder = NotificationCompat.Builder(context, CHANNEL_TIMETABLE_ALARM)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("$title · $leadLabel")
                 .setContentText(body)
@@ -440,15 +490,46 @@ object TimetableAlarmScheduler {
                 .setContentIntent(fullScreenPi)
                 .setFullScreenIntent(fullScreenPi, true)
                 .setDeleteIntent(dismissPi)
-                .addAction(0, "Dismiss", dismissPi)
-                .addAction(0, "Snooze 10m", snoozePi)
-                .build()
-            nm.notify(notifId, notification)
+
+            val isDndActive = DndController(context.applicationContext).isSystemDndActive()
+            if ((leadMinutes <= 30 || isSnoozed) && !isDndActive) {
+                val silenceIntent = Intent(context, TimetableAlarmReceiver::class.java).apply {
+                    action = ACTION_TIMETABLE_SILENCE_CLASS
+                    putExtra(TimetableAlarmActivity.EXTRA_END_EPOCH_MS, endEpochMs)
+                    putExtra(TimetableAlarmActivity.EXTRA_NOTIFICATION_ID, notifId)
+                }
+                val silencePi = PendingIntent.getBroadcast(
+                    context,
+                    notifId + 3000,
+                    silenceIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(0, "Silence", silencePi)
+            }
+            builder.addAction(0, "Dismiss", dismissPi)
+            builder.addAction(0, "Snooze 10m", snoozePi)
+
+            nm.notify(notifId, builder.build())
 
             // Also attempt direct full-screen launch for unlocked devices when permitted
             runCatching { context.startActivity(fullScreenIntent) }
         } catch (_: Exception) {
         }
+    }
+
+    fun scheduleClassDndRestore(context: Context, endEpochMs: Long) {
+        if (endEpochMs <= System.currentTimeMillis()) return
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, TimetableAlarmReceiver::class.java).apply {
+            action = ACTION_TIMETABLE_RESTORE_DND
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            REQ_TIMETABLE_RESTORE_DND,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleExactOrFallback(am, endEpochMs, pi)
     }
 
     fun scheduleSnoozeAlarm(
@@ -458,6 +539,8 @@ object TimetableAlarmScheduler {
         location: String,
         startTime: String,
         timeRange: String,
+        endTime: String,
+        endEpochMs: Long,
         leadMinutes: Int
     ) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -470,6 +553,8 @@ object TimetableAlarmScheduler {
             putExtra(TimetableAlarmActivity.EXTRA_LOCATION, location)
             putExtra(TimetableAlarmActivity.EXTRA_START_TIME, startTime)
             putExtra(TimetableAlarmActivity.EXTRA_TIME_RANGE, timeRange)
+            putExtra(TimetableAlarmActivity.EXTRA_END_TIME, endTime)
+            putExtra(TimetableAlarmActivity.EXTRA_END_EPOCH_MS, endEpochMs)
             putExtra(TimetableAlarmActivity.EXTRA_LEAD_MINUTES, leadMinutes)
         }
         val pi = PendingIntent.getBroadcast(
@@ -522,6 +607,8 @@ object TimetableAlarmScheduler {
 class TimetableAlarmReceiver : BroadcastReceiver() {
 
     @Inject lateinit var focusAndTodoDao: FocusAndTodoDao
+    @Inject lateinit var dndController: DndController
+    @Inject lateinit var focusTimerController: FocusTimerController
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
@@ -546,6 +633,8 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
                             .filter { !it.triggerAt.isAfter(nextBaseline) }
                         dueBatch.forEach { ev ->
                             val startFormatted = TimetableMath.formatTime(ev.entry.startHour, ev.entry.startMinute)
+                            val endFormatted = TimetableMath.formatTime(ev.entry.endHour, ev.entry.endMinute)
+                            val endEpochMs = TimetableMath.computeClassEndEpochMs(ev.entry, now)
                             if (ev.entry.ringAsAlarm) {
                                 TimetableAlarmScheduler.triggerTimetableAlarm(
                                     context = context,
@@ -554,6 +643,8 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
                                     location = ev.entry.location,
                                     startTime = startFormatted,
                                     timeRange = TimetableMath.formatTimeRange(ev.entry),
+                                    endTime = endFormatted,
+                                    endEpochMs = endEpochMs,
                                     leadMinutes = ev.leadMinutes,
                                     isSnoozed = false
                                 )
@@ -569,6 +660,29 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
                             }
                         }
                         TimetableAlarmScheduler.scheduleNextTimetableAlarm(context, entries, nextBaseline)
+                    }
+                    TimetableAlarmScheduler.ACTION_TIMETABLE_SILENCE_CLASS -> {
+                        TimetableAlarmRinger.stop()
+                        val notifId = intent.getIntExtra(TimetableAlarmActivity.EXTRA_NOTIFICATION_ID, 0)
+                        if (notifId != 0) {
+                            runCatching {
+                                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                                nm.cancel(notifId)
+                            }
+                        }
+                        val endEpochMs = intent.getLongExtra(TimetableAlarmActivity.EXTRA_END_EPOCH_MS, 0L)
+                            .takeIf { it > System.currentTimeMillis() }
+                            ?: (System.currentTimeMillis() + 90 * 60_000L)
+                        if (dndController.enableClassDndUntil(endEpochMs)) {
+                            TimetableAlarmScheduler.scheduleClassDndRestore(context, endEpochMs)
+                        } else if (!dndController.hasDndPermission()) {
+                            runCatching { context.startActivity(dndController.createDndSettingsIntent()) }
+                        }
+                    }
+                    TimetableAlarmScheduler.ACTION_TIMETABLE_RESTORE_DND -> {
+                        val focusActive = focusTimerController.state.value.isRunning &&
+                            !focusTimerController.state.value.isBreakPhase
+                        dndController.restoreClassDndIfDue(isFocusSessionActive = focusActive)
                     }
                     TimetableAlarmScheduler.ACTION_TIMETABLE_DISMISS -> {
                         TimetableAlarmRinger.stop()
@@ -587,6 +701,8 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
                         val location = intent.getStringExtra(TimetableAlarmActivity.EXTRA_LOCATION).orEmpty()
                         val startTime = intent.getStringExtra(TimetableAlarmActivity.EXTRA_START_TIME).orEmpty().ifBlank { "08:00" }
                         val timeRange = intent.getStringExtra(TimetableAlarmActivity.EXTRA_TIME_RANGE).orEmpty()
+                        val endTime = intent.getStringExtra(TimetableAlarmActivity.EXTRA_END_TIME).orEmpty()
+                        val endEpochMs = intent.getLongExtra(TimetableAlarmActivity.EXTRA_END_EPOCH_MS, 0L)
                         val leadMinutes = intent.getIntExtra(TimetableAlarmActivity.EXTRA_LEAD_MINUTES, 30)
                         if (snoozeNow) {
                             TimetableAlarmRinger.stop()
@@ -604,6 +720,8 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
                                 location = location,
                                 startTime = startTime,
                                 timeRange = timeRange,
+                                endTime = endTime,
+                                endEpochMs = endEpochMs,
                                 leadMinutes = leadMinutes
                             )
                         } else {
@@ -614,6 +732,8 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
                                 location = location,
                                 startTime = startTime,
                                 timeRange = timeRange,
+                                endTime = endTime,
+                                endEpochMs = endEpochMs,
                                 leadMinutes = leadMinutes,
                                 isSnoozed = true
                             )
@@ -649,6 +769,8 @@ class TimetableAlarmReceiver : BroadcastReceiver() {
 class TimetableBootReceiver : BroadcastReceiver() {
 
     @Inject lateinit var focusAndTodoDao: FocusAndTodoDao
+    @Inject lateinit var dndController: DndController
+    @Inject lateinit var focusTimerController: FocusTimerController
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
@@ -661,6 +783,17 @@ class TimetableBootReceiver : BroadcastReceiver() {
                 val habits = focusAndTodoDao.getHabitsSnapshot()
                 val logs = focusAndTodoDao.getHabitLogsSnapshot()
                 TimetableAlarmScheduler.scheduleNextHabitReminder(context, habits, logs)
+
+                val pendingDndEnd = dndController.getPendingClassDndEndEpochMs()
+                if (pendingDndEnd > 0L) {
+                    if (pendingDndEnd <= System.currentTimeMillis()) {
+                        val focusActive = focusTimerController.state.value.isRunning &&
+                            !focusTimerController.state.value.isBreakPhase
+                        dndController.restoreClassDndIfDue(isFocusSessionActive = focusActive)
+                    } else {
+                        TimetableAlarmScheduler.scheduleClassDndRestore(context, pendingDndEnd)
+                    }
+                }
             } catch (_: Exception) {
             } finally {
                 pendingResult.finish()

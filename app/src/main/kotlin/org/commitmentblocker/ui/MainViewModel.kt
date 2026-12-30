@@ -153,6 +153,7 @@ data class CommitmentUiState(
     val currentDate: LocalDate = LocalDate.now(),
     val protectionStatus: DeviceProtectionStatus? = null,
     val hasDndPermission: Boolean = false,
+    val isSystemDndActive: Boolean = false,
     val installedApps: List<InstalledAppInfo> = emptyList(),
     val appLabels: Map<String, String> = emptyMap(),
     val draft: DraftCommitment = DraftCommitment(),
@@ -537,6 +538,7 @@ class MainViewModel @Inject constructor(
             val notifListenerEnabled = isNotificationListenerEnabled()
             val status = policyVerifier.getProtectionStatus(accessibilityEnabled)
             val dndGranted = dndController.hasDndPermission()
+            val dndActive = dndController.isSystemDndActive()
             val systemGrayscaleOn = readSystemGrayscaleState()
             val bedtime = try { bedtimeLockController.currentStatus() } catch (_: Exception) { null }
             _uiState.update { state ->
@@ -544,6 +546,7 @@ class MainViewModel @Inject constructor(
                     bedtimeStatus = bedtime,
                     protectionStatus = status,
                     hasDndPermission = dndGranted,
+                    isSystemDndActive = dndActive,
                     hasNotificationListenerPermission = notifListenerEnabled,
                     isSystemGrayscaleActive = systemGrayscaleOn
                 )
@@ -1012,6 +1015,27 @@ class MainViewModel @Inject constructor(
                 focusAndTodoDao.getTimetableEntriesSnapshot()
             )
             org.commitmentblocker.widget.NerdWidgetProvider.refreshAll(appContext)
+        }
+    }
+
+    fun refreshDndState() {
+        _uiState.update {
+            it.copy(
+                hasDndPermission = dndController.hasDndPermission(),
+                isSystemDndActive = dndController.isSystemDndActive()
+            )
+        }
+    }
+
+    fun enableDndForTimetableClass(entry: TimetableEntryEntity) {
+        if (!dndController.hasDndPermission()) {
+            runCatching { appContext.startActivity(dndController.createDndSettingsIntent()) }
+            return
+        }
+        val endEpochMs = org.commitmentblocker.focus.TimetableMath.computeClassEndEpochMs(entry)
+        if (dndController.enableClassDndUntil(endEpochMs)) {
+            TimetableAlarmScheduler.scheduleClassDndRestore(appContext, endEpochMs)
+            _uiState.update { it.copy(isSystemDndActive = true) }
         }
     }
 

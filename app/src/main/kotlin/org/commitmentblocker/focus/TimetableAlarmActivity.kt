@@ -32,6 +32,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -191,6 +192,9 @@ class TimetableAlarmActivity : ComponentActivity() {
     private var leadMinutesState by mutableIntStateOf(60)
     private var isSnoozedState by mutableStateOf(false)
     private var notifIdState by mutableIntStateOf(0)
+    private var endEpochMsState by mutableLongStateOf(0L)
+    private var endTimeLabelState by mutableStateOf("")
+    private var isDndAlreadyOnState by mutableStateOf(false)
 
     private fun readExtras(src: Intent?) {
         entryIdState = src?.getLongExtra(EXTRA_ENTRY_ID, 0L) ?: 0L
@@ -201,6 +205,26 @@ class TimetableAlarmActivity : ComponentActivity() {
         leadMinutesState = src?.getIntExtra(EXTRA_LEAD_MINUTES, 60) ?: 60
         isSnoozedState = src?.getBooleanExtra(EXTRA_IS_SNOOZED, false) ?: false
         notifIdState = src?.getIntExtra(EXTRA_NOTIFICATION_ID, 0) ?: 0
+        endEpochMsState = src?.getLongExtra(EXTRA_END_EPOCH_MS, 0L) ?: 0L
+        endTimeLabelState = src?.getStringExtra(EXTRA_END_TIME).orEmpty()
+        isDndAlreadyOnState = DndController(applicationContext).isSystemDndActive()
+    }
+
+    private fun silenceForClassAndDismiss() {
+        TimetableAlarmRinger.stop()
+        cancelAlarmNotification()
+        val dnd = DndController(applicationContext)
+        if (!dnd.hasDndPermission()) {
+            runCatching { startActivity(dnd.createDndSettingsIntent()) }
+            finish()
+            return
+        }
+        val targetEnd = endEpochMsState.takeIf { it > System.currentTimeMillis() }
+            ?: (System.currentTimeMillis() + 90 * 60_000L)
+        if (dnd.enableClassDndUntil(targetEnd)) {
+            TimetableAlarmScheduler.scheduleClassDndRestore(applicationContext, targetEnd)
+        }
+        finish()
     }
 
     private fun cancelAlarmNotification() {
@@ -228,6 +252,8 @@ class TimetableAlarmActivity : ComponentActivity() {
             location = locationState,
             startTime = startTimeState,
             timeRange = timeRangeState,
+            endTime = endTimeLabelState,
+            endEpochMs = endEpochMsState,
             leadMinutes = leadMinutesState
         )
         finish()
@@ -385,18 +411,49 @@ class TimetableAlarmActivity : ComponentActivity() {
 
                                     Spacer(Modifier.height(26.dp))
 
-                                    GlassPillButton(
-                                        text = "Dismiss",
-                                        accent = true,
-                                        onClick = { dismissAlarm() },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Spacer(Modifier.height(12.dp))
-                                    GlassOutlinedPillButton(
-                                        text = "Snooze 10m",
-                                        onClick = { snoozeAlarm() },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
+                                    val showSilencePrimary = (leadMinutesState <= 30 || isSnoozedState) && !isDndAlreadyOnState
+                                    if (showSilencePrimary) {
+                                        val silenceLabel = if (endTimeLabelState.isNotBlank()) {
+                                            "Silence until $endTimeLabelState"
+                                        } else {
+                                            "Silence for class"
+                                        }
+                                        GlassPillButton(
+                                            text = silenceLabel,
+                                            accent = true,
+                                            onClick = { silenceForClassAndDismiss() },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            GlassOutlinedPillButton(
+                                                text = "Dismiss",
+                                                onClick = { dismissAlarm() },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            GlassOutlinedPillButton(
+                                                text = "Snooze 10m",
+                                                onClick = { snoozeAlarm() },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    } else {
+                                        GlassPillButton(
+                                            text = "Dismiss",
+                                            accent = true,
+                                            onClick = { dismissAlarm() },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                        GlassOutlinedPillButton(
+                                            text = "Snooze 10m",
+                                            onClick = { snoozeAlarm() },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -415,6 +472,8 @@ class TimetableAlarmActivity : ComponentActivity() {
         const val EXTRA_LEAD_MINUTES = "extra_lead_minutes"
         const val EXTRA_IS_SNOOZED = "extra_is_snoozed"
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
+        const val EXTRA_END_EPOCH_MS = "extra_end_epoch_ms"
+        const val EXTRA_END_TIME = "extra_end_time"
 
         private val AMBER_ACCENT = Color(0xFFF59E0B)
 
@@ -425,6 +484,8 @@ class TimetableAlarmActivity : ComponentActivity() {
             location: String,
             startTime: String,
             timeRange: String,
+            endTime: String,
+            endEpochMs: Long,
             leadMinutes: Int,
             isSnoozed: Boolean,
             notificationId: Int
@@ -434,6 +495,8 @@ class TimetableAlarmActivity : ComponentActivity() {
             putExtra(EXTRA_LOCATION, location)
             putExtra(EXTRA_START_TIME, startTime)
             putExtra(EXTRA_TIME_RANGE, timeRange)
+            putExtra(EXTRA_END_TIME, endTime)
+            putExtra(EXTRA_END_EPOCH_MS, endEpochMs)
             putExtra(EXTRA_LEAD_MINUTES, leadMinutes)
             putExtra(EXTRA_IS_SNOOZED, isSnoozed)
             putExtra(EXTRA_NOTIFICATION_ID, notificationId)

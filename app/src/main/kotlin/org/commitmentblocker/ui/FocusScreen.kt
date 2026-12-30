@@ -1217,6 +1217,7 @@ fun FocusAndTodoScreen(
     // ---- Timetable Bulk Import Modal (On-Device OCR Photo Scan + Smart Paste) ----
     if (showTimetableImport) {
         TimetableImportModal(
+            existingEntries = timetableEntries,
             onDismiss = { showTimetableImport = false },
             onImport = { drafts, ringAsAlarm ->
                 onImportTimetableEntries(drafts, ringAsAlarm)
@@ -1816,6 +1817,7 @@ private fun TimetableEditorModal(
 
 @Composable
 private fun TimetableImportModal(
+    existingEntries: List<TimetableEntryEntity>,
     onDismiss: () -> Unit,
     onImport: (List<ParsedTimetableDraft>, Boolean) -> Unit
 ) {
@@ -1830,6 +1832,20 @@ private fun TimetableImportModal(
     var drafts by remember { mutableStateOf<List<ParsedTimetableDraft>>(emptyList()) }
     var excludedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var ringAsAlarm by remember { mutableStateOf(true) }
+
+    val duplicateKeys = remember(drafts, existingEntries) {
+        drafts.filter { TimetableImportParser.remainingUniqueDaysMask(it, existingEntries) == 0 }
+            .map { it.dedupKey }
+            .toSet()
+    }
+
+    fun applyParsedDrafts(nextDrafts: List<ParsedTimetableDraft>) {
+        drafts = nextDrafts
+        excludedKeys = nextDrafts
+            .filter { TimetableImportParser.remainingUniqueDaysMask(it, existingEntries) == 0 }
+            .map { it.dedupKey }
+            .toSet()
+    }
 
     val selectedDrafts = remember(drafts, excludedKeys) {
         drafts.filterNot { it.dedupKey in excludedKeys }
@@ -1850,12 +1866,11 @@ private fun TimetableImportModal(
             isScanning = false
             result.onSuccess { ocr ->
                 if (ocr.drafts.isNotEmpty()) {
-                    drafts = ocr.drafts
-                    excludedKeys = emptySet()
+                    applyParsedDrafts(ocr.drafts)
                     scanError = null
                 } else {
                     pastedText = ocr.reconstructedText
-                    drafts = emptyList()
+                    applyParsedDrafts(emptyList())
                     scanError = "Couldn't read a clean grid — try Smart paste"
                 }
             }.onFailure {
@@ -1893,8 +1908,7 @@ private fun TimetableImportModal(
                     modeIndex = idx
                     scanError = null
                     if (idx == 1 && pastedText.isNotBlank()) {
-                        drafts = TimetableImportParser.parse(pastedText)
-                        excludedKeys = emptySet()
+                        applyParsedDrafts(TimetableImportParser.parse(pastedText))
                     }
                 }
             )
@@ -1959,8 +1973,7 @@ private fun TimetableImportModal(
                             val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
                             if (clip.isNotBlank()) {
                                 pastedText = clip
-                                drafts = TimetableImportParser.parse(clip)
-                                excludedKeys = emptySet()
+                                applyParsedDrafts(TimetableImportParser.parse(clip))
                             }
                         },
                         modifier = Modifier.weight(0.65f),
@@ -1992,8 +2005,7 @@ private fun TimetableImportModal(
                             value = pastedText,
                             onValueChange = { next ->
                                 pastedText = next
-                                drafts = TimetableImportParser.parse(next)
-                                excludedKeys = emptySet()
+                                applyParsedDrafts(TimetableImportParser.parse(next))
                             },
                             textStyle = MaterialTheme.typography.bodySmall.copy(color = NerdPalette.TextPrimary),
                             cursorBrush = SolidColor(NerdPalette.LimeAccent),
@@ -2012,6 +2024,7 @@ private fun TimetableImportModal(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         drafts.forEachIndexed { idx, draft ->
+                            val isDuplicate = draft.dedupKey in duplicateKeys
                             val included = draft.dedupKey !in excludedKeys
                             Row(
                                 modifier = Modifier
@@ -2034,13 +2047,33 @@ private fun TimetableImportModal(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = draft.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = if (included) NerdPalette.TextPrimary else NerdPalette.TextMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = draft.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (included) NerdPalette.TextPrimary else NerdPalette.TextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (isDuplicate) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFF22252A))
+                                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Duplicate",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = NerdPalette.TextSecondary
+                                                )
+                                            }
+                                        }
+                                    }
                                     val sub = buildString {
                                         append(HabitGrowthMath.formatDaysSummary(draft.daysMask))
                                         append(" · ")

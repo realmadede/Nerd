@@ -1,6 +1,7 @@
 package org.commitmentblocker.focus
 
 import org.commitmentblocker.persistence.DailyHabitEntity
+import org.commitmentblocker.persistence.TimetableEntryEntity
 import java.time.DayOfWeek
 
 /**
@@ -135,7 +136,136 @@ object TimetableImportParser {
             }
         }
 
-        return results
+        return deduplicateDrafts(results)
+    }
+
+    /**
+     * Normalizes a class title for fuzzy duplicate detection (ignores case, punctuation, extra spaces).
+     */
+    fun normalizeTitle(title: String): String =
+        title.lowercase()
+            .replace(Regex("""[^a-z0-9]+"""), " ")
+            .trim()
+
+    fun titlesMatch(a: String, b: String): Boolean {
+        val na = normalizeTitle(a)
+        val nb = normalizeTitle(b)
+        if (na.isEmpty() || nb.isEmpty()) return false
+        if (na == nb) return true
+        return na.length >= 4 && nb.length >= 4 && (na.contains(nb) || nb.contains(na))
+    }
+
+    fun isDuplicateOnSameDay(
+        startHourA: Int,
+        startMinuteA: Int,
+        endHourA: Int,
+        endMinuteA: Int,
+        titleA: String,
+        startHourB: Int,
+        startMinuteB: Int,
+        endHourB: Int,
+        endMinuteB: Int,
+        titleB: String
+    ): Boolean {
+        val sA = startHourA * 60 + startMinuteA
+        val eA = endHourA * 60 + endMinuteA
+        val sB = startHourB * 60 + startMinuteB
+        val eB = endHourB * 60 + endMinuteB
+        // Exact same time slot on the same day is always a duplicate slot
+        if (sA == sB && eA == eB) return true
+        // Overlapping time on the same day with matching/similar title is also a duplicate
+        val overlaps = sA < eB && sB < eA
+        return overlaps && titlesMatch(titleA, titleB)
+    }
+
+    /**
+     * Returns the subset of [draft.daysMask] that is NOT already covered by any entry in [existing].
+     * Returns 0 if every scheduled day of [draft] is already a duplicate.
+     */
+    fun remainingUniqueDaysMask(
+        draft: ParsedTimetableDraft,
+        existing: List<TimetableEntryEntity>
+    ): Int {
+        var remaining = draft.daysMask
+        for (bitIdx in 0..6) {
+            val bit = 1 shl bitIdx
+            if ((remaining and bit) == 0) continue
+            val covered = existing.any { e ->
+                (e.daysMask and bit) != 0 && isDuplicateOnSameDay(
+                    draft.startHour, draft.startMinute, draft.endHour, draft.endMinute, draft.title,
+                    e.startHour, e.startMinute, e.endHour, e.endMinute, e.title
+                )
+            }
+            if (covered) {
+                remaining = remaining and bit.inv()
+            }
+        }
+        return remaining
+    }
+
+    /**
+     * Deduplicates parsed drafts within a single OCR scan or paste batch per day & time slot.
+     */
+    fun deduplicateDrafts(drafts: List<ParsedTimetableDraft>): List<ParsedTimetableDraft> {
+        val kept = mutableListOf<ParsedTimetableDraft>()
+        for (candidate in drafts) {
+            var remainingMask = candidate.daysMask
+            for (bitIdx in 0..6) {
+                val bit = 1 shl bitIdx
+                if ((remainingMask and bit) == 0) continue
+                val covered = kept.any { k ->
+                    (k.daysMask and bit) != 0 && isDuplicateOnSameDay(
+                        candidate.startHour, candidate.startMinute, candidate.endHour, candidate.endMinute, candidate.title,
+                        k.startHour, k.startMinute, k.endHour, k.endMinute, k.title
+                    )
+                }
+                if (covered) {
+                    remainingMask = remainingMask and bit.inv()
+                }
+            }
+            if (remainingMask > 0) {
+                kept += candidate.copy(daysMask = remainingMask)
+            }
+        }
+        return kept
+    }
+
+    /**
+     * Finds duplicate existing Room entries whose scheduled days are completely covered by a
+     * cleaner/earlier kept entry. Prefers keeping entries with a non-blank location and fuller title.
+     */
+    fun findDuplicateEntityIdsToDelete(entries: List<TimetableEntryEntity>): List<Long> {
+        if (entries.size <= 1) return emptyList()
+        val prioritized = entries.sortedWith(
+            compareByDescending<TimetableEntryEntity> { it.location.isNotBlank() }
+                .thenByDescending { Integer.bitCount(it.daysMask) }
+                .thenByDescending { it.title.length }
+                .thenBy { it.id }
+        )
+        val kept = mutableListOf<TimetableEntryEntity>()
+        val toDelete = mutableListOf<Long>()
+        for (entry in prioritized) {
+            var uncoveredMask = entry.daysMask
+            for (bitIdx in 0..6) {
+                val bit = 1 shl bitIdx
+                if ((uncoveredMask and bit) == 0) continue
+                val covered = kept.any { k ->
+                    (k.daysMask and bit) != 0 && isDuplicateOnSameDay(
+                        entry.startHour, entry.startMinute, entry.endHour, entry.endMinute, entry.title,
+                        k.startHour, k.startMinute, k.endHour, k.endMinute, k.title
+                    )
+                }
+                if (covered) {
+                    uncoveredMask = uncoveredMask and bit.inv()
+                }
+            }
+            if (uncoveredMask == 0) {
+                toDelete += entry.id
+            } else {
+                kept += entry
+            }
+        }
+        return toDelete
     }
 
     private fun isHeaderRow(line: String): Boolean {

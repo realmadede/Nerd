@@ -51,6 +51,7 @@ import org.commitmentblocker.focus.FocusTimerService
 import org.commitmentblocker.focus.HabitGrowthMath
 import org.commitmentblocker.focus.ParsedTimetableDraft
 import org.commitmentblocker.focus.TimetableAlarmScheduler
+import org.commitmentblocker.focus.TimetableImportParser
 import org.commitmentblocker.persistence.AppPreferencesDataStore
 import org.commitmentblocker.persistence.BlockedDomainEntity
 import org.commitmentblocker.persistence.CommitmentRepository
@@ -261,6 +262,7 @@ class MainViewModel @Inject constructor(
         refreshSystemState()
         observeCommitmentState()
         reconcileDueRecurringExpenses()
+        viewModelScope.launch(Dispatchers.IO) { cleanupDuplicateTimetableEntriesInternal() }
         checkAndPrefetchUpdateInBackground()
     }
 
@@ -955,26 +957,27 @@ class MainViewModel @Inject constructor(
     ) {
         if (drafts.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            val existingKeys = focusAndTodoDao.getTimetableEntriesSnapshot()
-                .map { "${it.title.trim().lowercase()}|${it.daysMask}|${it.startHour}:${it.startMinute}|${it.endHour}:${it.endMinute}" }
-                .toMutableSet()
+            cleanupDuplicateTimetableEntriesInternal()
+            val currentEntries = focusAndTodoDao.getTimetableEntriesSnapshot().toMutableList()
+            val dedupedDrafts = TimetableImportParser.deduplicateDrafts(drafts)
             var addedAny = false
-            drafts.forEach { d ->
-                if (existingKeys.add(d.dedupKey)) {
-                    focusAndTodoDao.upsertTimetableEntry(
-                        TimetableEntryEntity(
-                            title = d.title.trim(),
-                            location = d.location.trim(),
-                            daysMask = if (d.daysMask > 0) d.daysMask else DailyHabitEntity.DAYS_WEEKDAYS,
-                            startHour = d.startHour.coerceIn(0, 23),
-                            startMinute = d.startMinute.coerceIn(0, 59),
-                            endHour = d.endHour.coerceIn(0, 23),
-                            endMinute = d.endMinute.coerceIn(0, 59),
-                            notify60MinBefore = true,
-                            notify30MinBefore = true,
-                            ringAsAlarm = ringAsAlarm
-                        )
+            dedupedDrafts.forEach { d ->
+                val uniqueDays = TimetableImportParser.remainingUniqueDaysMask(d, currentEntries)
+                if (uniqueDays > 0) {
+                    val entity = TimetableEntryEntity(
+                        title = d.title.trim(),
+                        location = d.location.trim(),
+                        daysMask = uniqueDays,
+                        startHour = d.startHour.coerceIn(0, 23),
+                        startMinute = d.startMinute.coerceIn(0, 59),
+                        endHour = d.endHour.coerceIn(0, 23),
+                        endMinute = d.endMinute.coerceIn(0, 59),
+                        notify60MinBefore = true,
+                        notify30MinBefore = true,
+                        ringAsAlarm = ringAsAlarm
                     )
+                    val newId = focusAndTodoDao.upsertTimetableEntry(entity)
+                    currentEntries += entity.copy(id = newId)
                     addedAny = true
                 }
             }
@@ -985,6 +988,19 @@ class MainViewModel @Inject constructor(
                 )
                 org.commitmentblocker.widget.NerdWidgetProvider.refreshAll(appContext)
             }
+        }
+    }
+
+    private suspend fun cleanupDuplicateTimetableEntriesInternal() {
+        val all = focusAndTodoDao.getTimetableEntriesSnapshot()
+        val duplicateIds = TimetableImportParser.findDuplicateEntityIdsToDelete(all)
+        if (duplicateIds.isNotEmpty()) {
+            duplicateIds.forEach { id -> focusAndTodoDao.deleteTimetableEntry(id) }
+            TimetableAlarmScheduler.scheduleNextTimetableAlarm(
+                appContext,
+                focusAndTodoDao.getTimetableEntriesSnapshot()
+            )
+            org.commitmentblocker.widget.NerdWidgetProvider.refreshAll(appContext)
         }
     }
 

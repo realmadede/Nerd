@@ -1,5 +1,6 @@
 package org.commitmentblocker.focus
 
+import org.commitmentblocker.persistence.TimetableEntryEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -112,5 +113,48 @@ class TimetableImportParserTest {
         assertTrue(parsed.any { it.title.contains("Operating Systems") && it.startHour == 8 && HabitGrowthMath.isScheduledOn(it.daysMask, DayOfWeek.MONDAY) })
         assertTrue(parsed.any { it.title == "Calculus II" && it.startHour == 8 && HabitGrowthMath.isScheduledOn(it.daysMask, DayOfWeek.TUESDAY) })
         assertTrue(parsed.any { it.title == "Physics Lab" && it.startHour == 10 && HabitGrowthMath.isScheduledOn(it.daysMask, DayOfWeek.WEDNESDAY) })
+    }
+
+    @Test
+    fun detectsPerDayAndSlotDuplicatesAndCleansExistingRows() {
+        val monBit = HabitGrowthMath.bitFor(DayOfWeek.MONDAY)
+        val wedBit = HabitGrowthMath.bitFor(DayOfWeek.WEDNESDAY)
+        val existing = listOf(
+            TimetableEntryEntity(
+                id = 1L,
+                title = "Operating Systems",
+                location = "Hall B204",
+                daysMask = monBit,
+                startHour = 8,
+                startMinute = 0,
+                endHour = 10,
+                endMinute = 0
+            ),
+            TimetableEntryEntity(
+                id = 2L,
+                title = "Operating Systems Hall B204",
+                location = "",
+                daysMask = monBit,
+                startHour = 8,
+                startMinute = 0,
+                endHour = 10,
+                endMinute = 0
+            )
+        )
+
+        // Existing cleanup keeps id=1 (has location) and deletes id=2
+        assertEquals(listOf(2L), TimetableImportParser.findDuplicateEntityIdsToDelete(existing))
+
+        // Importing Mon+Wed at 08:00-10:00 subtracts Monday (already exists) and keeps Wednesday
+        val draft = ParsedTimetableDraft(
+            title = "Operating Systems",
+            location = "",
+            daysMask = monBit or wedBit,
+            startHour = 8,
+            startMinute = 0,
+            endHour = 10,
+            endMinute = 0
+        )
+        assertEquals(wedBit, TimetableImportParser.remainingUniqueDaysMask(draft, existing))
     }
 }

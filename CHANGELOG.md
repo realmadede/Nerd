@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.1.2
+
+- Added smart per-day and time-slot duplicate detection to Timetable import, automatically marking and unchecking classes you already have.
+- Added automatic cleanup on launch to remove any duplicate Timetable entries while keeping the most complete copy.
+
 ## v5.1.1
 
 - Fixed Timetable photo scanning to run 100% offline on first tap with bundled on-device OCR.

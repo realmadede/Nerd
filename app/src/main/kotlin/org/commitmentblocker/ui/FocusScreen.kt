@@ -190,6 +190,7 @@ fun FocusAndTodoScreen(
     ) -> Unit,
     onImportTimetableEntries: (List<ParsedTimetableDraft>, Boolean) -> Unit,
     onDeleteTimetableEntry: (Long) -> Unit,
+    onClearAllTimetableEntries: () -> Unit,
     onStartTimetableFocus: (TimetableEntryEntity) -> Unit,
     onEnableClassDnd: (TimetableEntryEntity) -> Unit,
     onRefreshDndState: () -> Unit
@@ -234,6 +235,7 @@ fun FocusAndTodoScreen(
     var pendingDeleteTask by remember { mutableStateOf<TodoTaskEntity?>(null) }
     var pendingDeleteHabit by remember { mutableStateOf<DailyHabitEntity?>(null) }
     var pendingDeleteTimetable by remember { mutableStateOf<TimetableEntryEntity?>(null) }
+    var showClearAllTimetableConfirm by remember { mutableStateOf(false) }
 
     val openTasksCount = tasks.count { !it.isCompleted }
 
@@ -621,7 +623,7 @@ fun FocusAndTodoScreen(
                     }
                 }
 
-                // Quiet Tasks intention strip above dock
+                // Tasks card above dock (matches Shield card geometry & breathing room)
                 item {
                     LiquidGlassSurface(
                         modifier = Modifier.fillMaxWidth(),
@@ -633,29 +635,49 @@ fun FocusAndTodoScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { showTasksSheet = true }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = 18.dp, vertical = 18.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Tasks ($openTasksCount)",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = NerdPalette.TextPrimary
-                                )
-                                Text(
-                                    text = focusState.linkedTaskTitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = NerdPalette.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFF1E222A)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = if (openTasksCount > 0) NerdPalette.LimeAccent else NerdPalette.TextSecondary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "Tasks ($openTasksCount)",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = NerdPalette.TextPrimary
+                                    )
+                                    Text(
+                                        text = focusState.linkedTaskTitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NerdPalette.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             Icon(
                                 imageVector = Icons.Default.ChevronRight,
                                 contentDescription = "Open Tasks",
                                 tint = NerdPalette.TextMuted,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -1260,6 +1282,10 @@ fun FocusAndTodoScreen(
             onImport = { drafts, ringAsAlarm ->
                 onImportTimetableEntries(drafts, ringAsAlarm)
                 showTimetableImport = false
+            },
+            onRequestClearAll = {
+                showTimetableImport = false
+                showClearAllTimetableConfirm = true
             }
         )
     }
@@ -1299,6 +1325,19 @@ fun FocusAndTodoScreen(
             onConfirm = {
                 onDeleteTimetableEntry(entry.id)
                 pendingDeleteTimetable = null
+            }
+        )
+    }
+
+    if (showClearAllTimetableConfirm) {
+        LiquidGlassDestructiveDialog(
+            title = "Clear timetable?",
+            description = "All ${timetableEntries.size} classes and scheduled class alarms will be removed.",
+            confirmText = "Clear all",
+            onDismiss = { showClearAllTimetableConfirm = false },
+            onConfirm = {
+                onClearAllTimetableEntries()
+                showClearAllTimetableConfirm = false
             }
         )
     }
@@ -1889,7 +1928,8 @@ private fun TimetableEditorModal(
 private fun TimetableImportModal(
     existingEntries: List<TimetableEntryEntity>,
     onDismiss: () -> Unit,
-    onImport: (List<ParsedTimetableDraft>, Boolean) -> Unit
+    onImport: (List<ParsedTimetableDraft>, Boolean) -> Unit,
+    onRequestClearAll: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1899,6 +1939,7 @@ private fun TimetableImportModal(
     var scanError by remember { mutableStateOf<String?>(null) }
     var pastedText by remember { mutableStateOf("") }
     var promptCopied by remember { mutableStateOf(false) }
+    var scheduleCopied by remember { mutableStateOf(false) }
     var drafts by remember { mutableStateOf<List<ParsedTimetableDraft>>(emptyList()) }
     var excludedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var ringAsAlarm by remember { mutableStateOf(true) }
@@ -1953,6 +1994,13 @@ private fun TimetableImportModal(
         if (promptCopied) {
             delay(2_000L)
             promptCopied = false
+        }
+    }
+
+    LaunchedEffect(scheduleCopied) {
+        if (scheduleCopied) {
+            delay(2_000L)
+            scheduleCopied = false
         }
     }
 
@@ -2177,6 +2225,37 @@ private fun TimetableImportModal(
                     modifier = Modifier.fillMaxWidth(),
                     height = 34.dp
                 )
+            }
+
+            if (existingEntries.isNotEmpty()) {
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = Color(0xFF22252A)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GlassStretchChip(
+                        text = if (scheduleCopied) "Copied" else "Copy schedule",
+                        selected = scheduleCopied,
+                        onClick = {
+                            val exported = TimetableImportParser.formatForExport(existingEntries)
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Nerd Timetable", exported))
+                            scheduleCopied = true
+                        },
+                        modifier = Modifier.weight(1f),
+                        height = 34.dp
+                    )
+                    GlassStretchChip(
+                        text = "Clear all",
+                        selected = false,
+                        onClick = onRequestClearAll,
+                        modifier = Modifier.weight(0.75f),
+                        height = 34.dp
+                    )
+                }
             }
         }
     }

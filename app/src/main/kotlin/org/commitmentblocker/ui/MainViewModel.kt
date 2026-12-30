@@ -1018,6 +1018,14 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun clearAllTimetableEntries() {
+        viewModelScope.launch(Dispatchers.IO) {
+            focusAndTodoDao.deleteAllTimetableEntries()
+            TimetableAlarmScheduler.scheduleNextTimetableAlarm(appContext, emptyList())
+            org.commitmentblocker.widget.NerdWidgetProvider.refreshAll(appContext)
+        }
+    }
+
     fun refreshDndState() {
         _uiState.update {
             it.copy(

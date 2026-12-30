@@ -268,6 +268,36 @@ object TimetableImportParser {
         return toDelete
     }
 
+    /**
+     * Exports timetable entries into clean `Day | HH:MM-HH:MM | Subject | Room` lines
+     * ready to share with classmates or re-import via Smart Paste.
+     */
+    fun formatForExport(entries: List<TimetableEntryEntity>): String {
+        if (entries.isEmpty()) return ""
+        return entries
+            .sortedWith(
+                compareBy<TimetableEntryEntity>(
+                    { firstScheduledDayOrdinal(it.daysMask) },
+                    { it.startHour },
+                    { it.startMinute },
+                    { it.title.lowercase() }
+                )
+            )
+            .joinToString("\n") { e ->
+                val days = DayOfWeek.entries
+                    .filter { HabitGrowthMath.isScheduledOn(e.daysMask, it) }
+                    .joinToString(",") { it.name.take(3).lowercase().replaceFirstChar { c -> c.uppercase() } }
+                    .ifBlank { "Mon" }
+                val time = "%02d:%02d-%02d:%02d".format(e.startHour, e.startMinute, e.endHour, e.endMinute)
+                if (e.location.isNotBlank()) "$days | $time | ${e.title} | ${e.location}"
+                else "$days | $time | ${e.title} |"
+            }
+    }
+
+    private fun firstScheduledDayOrdinal(daysMask: Int): Int =
+        DayOfWeek.entries.indexOfFirst { HabitGrowthMath.isScheduledOn(daysMask, it) }
+            .takeIf { it >= 0 } ?: 7
+
     private fun isHeaderRow(line: String): Boolean {
         val lower = line.lowercase()
         val hasSubject = "subject" in lower || "course" in lower || "class" in lower || "title" in lower

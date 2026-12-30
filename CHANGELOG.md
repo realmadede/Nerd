@@ -1,5 +1,10 @@
 # Changelog
 
+## v5.1.4
+
+- Gave Shield's Websites & Windows and Bedtime Lock cards plus Focus's Tasks card fuller breathing room and matching frosted icon badges.
+- Added 1-tap Copy Schedule and Clear All Timetable actions inside the Timetable Import modal for easy sharing and semester resets.
+
 ## v5.1.3
 
 - Added a one-tap "Silence until class ends" button on the 30-minute Timetable alarm screen and notification when Do Not Disturb is off.

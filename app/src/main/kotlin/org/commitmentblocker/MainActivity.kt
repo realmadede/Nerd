@@ -440,6 +440,7 @@ private fun NerdAppRoot(
                 onSaveTimetableEntry = viewModel::saveTimetableEntry,
                 onImportTimetableEntries = viewModel::importTimetableEntries,
                 onDeleteTimetableEntry = viewModel::deleteTimetableEntry,
+                onClearAllTimetableEntries = viewModel::clearAllTimetableEntries,
                 onStartTimetableFocus = viewModel::startTimetablePrepFocus,
                 onEnableClassDnd = viewModel::enableDndForTimetableClass,
                 onRefreshDndState = viewModel::refreshDndState

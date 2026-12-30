@@ -172,6 +172,9 @@ interface FocusAndTodoDao {
     @Query("DELETE FROM timetable_entries WHERE id = :id")
     suspend fun deleteTimetableEntry(id: Long)
 
+    @Query("DELETE FROM timetable_entries")
+    suspend fun deleteAllTimetableEntries()
+
     // Shield Blocked Domains & Schedules
     @Query("SELECT * FROM blocked_domains WHERE commitmentId = :commitmentId")
     suspend fun getBlockedDomains(commitmentId: String): List<BlockedDomainEntity>

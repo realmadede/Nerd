@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Warning
@@ -187,61 +188,83 @@ private fun TimeStepperRow(label: String, minutes: Int, onStep: (Int) -> Unit) {
     }
 }
 
-/** Compact dashboard strip for an active commitment's Bedtime Lock. */
+/** Active commitment Bedtime Lock card matching Shield's unified Liquid Glass geometry. */
 @Composable
 fun BedtimeStatusCard(
     status: BedtimeStatus,
     onFixAdmin: (() -> Unit)? = null
 ) {
     val broken = !status.adminActive
+    val accent = when {
+        broken -> NerdPalette.Danger
+        status.insideWindow -> NerdPalette.Success
+        else -> NerdPalette.LimeAccent
+    }
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 18.dp,
-        tintColor = if (broken) Color(0xFF471A1A) else Color(0xFF14171C),
-        tintStrength = if (broken) 0.52f else 0.36f
+        cornerRadius = 22.dp,
+        tintColor = if (broken) Color(0xFF471A1A) else Color(0xFF16181C),
+        tintStrength = if (broken) 0.52f else 0.42f
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 13.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .background(Color(0xFF1E222A)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NightlightRound,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Bedtime Lock",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = NerdPalette.TextPrimary
+                        )
+                        Text(
+                            text = "${status.config.formattedRange()} · ${formatMinutesCompact(status.config.durationMinutes)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NerdPalette.TextSecondary
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
                         .clip(CircleShape)
-                        .background(
-                            when {
-                                broken -> NerdPalette.Danger
-                                status.insideWindow -> NerdPalette.Success
-                                else -> NerdPalette.LimeAccent
-                            }
-                        )
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Bedtime · ${status.config.formattedRange()}",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = NerdPalette.TextPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = when {
-                        broken -> "Admin off"
-                        status.insideWindow -> "On · ${formatMinutesCompact(status.minutesUntilChange)}"
-                        else -> "In ${formatMinutesCompact(status.minutesUntilChange)}"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = when {
-                        broken -> NerdPalette.Danger
-                        status.insideWindow -> NerdPalette.Success
-                        else -> NerdPalette.TextSecondary
-                    }
-                )
+                        .background(accent.copy(alpha = 0.14f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = when {
+                            broken -> "Admin off"
+                            status.insideWindow -> "On · ${formatMinutesCompact(status.minutesUntilChange)}"
+                            else -> "In ${formatMinutesCompact(status.minutesUntilChange)}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent
+                    )
+                }
             }
             if (broken) {
                 Text(

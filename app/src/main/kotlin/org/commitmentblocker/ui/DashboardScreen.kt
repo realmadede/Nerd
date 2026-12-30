@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
@@ -697,7 +698,15 @@ fun ActiveCommitmentDashboard(
 
         // Progressive disclosure card for Blocked Websites & Lockdown Windows
         item {
-            val rulesCount = blockedDomains.size + schedules.size
+            val sitesCount = blockedDomains.size
+            val windowsCount = schedules.size
+            val rulesCount = sitesCount + windowsCount
+            val rulesSubtitle = when {
+                rulesCount == 0 -> "No sites or windows set"
+                sitesCount > 0 && windowsCount > 0 -> "$sitesCount ${if (sitesCount == 1) "site" else "sites"} · $windowsCount ${if (windowsCount == 1) "window" else "windows"}"
+                sitesCount > 0 -> "$sitesCount blocked ${if (sitesCount == 1) "site" else "sites"}"
+                else -> "$windowsCount lockdown ${if (windowsCount == 1) "window" else "windows"}"
+            }
             LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 22.dp,
@@ -708,31 +717,47 @@ fun ActiveCommitmentDashboard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { showWebsitesAndWindowsModal = true }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Language,
-                            contentDescription = null,
-                            tint = NerdPalette.TextSecondary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Text(
-                            text = if (rulesCount > 0) "Websites & Windows · $rulesCount" else "Websites & Windows",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = NerdPalette.TextPrimary
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF1E222A)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Language,
+                                contentDescription = null,
+                                tint = if (rulesCount > 0) NerdPalette.LimeAccent else NerdPalette.TextSecondary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Websites & Windows",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = NerdPalette.TextPrimary
+                            )
+                            Text(
+                                text = rulesSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NerdPalette.TextSecondary
+                            )
+                        }
                     }
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = "Manage websites and windows",
                         tint = NerdPalette.TextMuted,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -756,40 +781,64 @@ fun ActiveCommitmentDashboard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showAddBedtimeModal = true }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 18.dp, vertical = 18.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.NightlightRound,
-                                contentDescription = null,
-                                tint = NerdPalette.TextSecondary,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Text(
-                                text = "Bedtime Lock",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = NerdPalette.TextPrimary
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF1E222A)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.NightlightRound,
+                                    contentDescription = null,
+                                    tint = NerdPalette.TextSecondary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Bedtime Lock",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = NerdPalette.TextPrimary
+                                )
+                                Text(
+                                    text = "Nightly screen lock · Off",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.TextSecondary
+                                )
+                            }
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = "Off · Set",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NerdPalette.LimeAccent
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(NerdPalette.LimeAccent.copy(alpha = 0.14f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Set",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NerdPalette.LimeAccent,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                             Icon(
                                 imageVector = Icons.Default.ChevronRight,
                                 contentDescription = "Set Bedtime Lock",
                                 tint = NerdPalette.TextMuted,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
